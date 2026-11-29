@@ -274,7 +274,8 @@ class LocalStartListParser:
         current_seri_saat: Optional[str] = None
         toplam_seri: Optional[int] = None
         stil_lower = (header_info.get("stil") or "").lower()
-        is_relay = "bayrak" in stil_lower or "relay" in stil_lower
+        yaris_lower = (header_info.get("yaris") or "").lower()
+        is_relay = "bayrak" in stil_lower or "relay" in stil_lower or bool(re.search(r"\b\d+\s*x\s*\d+", yaris_lower))
         has_seen_seri_or_lane = False
         has_seen_table_header = False
 
@@ -424,6 +425,8 @@ class LocalStartListParser:
                     if is_relay:
                         idx += 1
                         entry_time, club, idx = self._extract_entry_time(lines, idx, n_lines, first_val)
+                        while idx < n_lines and self._is_relay_swimmers_line(lines[idx]):
+                            idx += 1
                         swimmers.append({
                             "seri": current_seri,
                             "kulvar": lane,
@@ -493,6 +496,8 @@ class LocalStartListParser:
                     club = line
                     idx += 1
                     entry_time, club, idx = self._extract_entry_time(lines, idx, n_lines, club)
+                    while idx < n_lines and self._is_relay_swimmers_line(lines[idx]):
+                        idx += 1
                     swimmers.append({
                         "seri": current_seri,
                         "kulvar": 0 if current_seri is not None else None,

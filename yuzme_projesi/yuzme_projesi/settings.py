@@ -97,12 +97,27 @@ DATABASES = {
     }
 }
 
-# In-Memory Cache (CPU & Disk Tasarrufu)
+# Redis Cache + Güçlü Geri Dönüş (Failover: Redis kapalıysa SQLite'a kesintisiz düşer)
+REDIS_URL = os.environ.get("REDIS_URL", "redis://127.0.0.1:6379/0")
+DJANGO_REDIS_IGNORE_EXCEPTIONS = True
+DJANGO_REDIS_LOG_IGNORED_EXCEPTIONS = True
+
 CACHES = {
     "default": {
-        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
-        "LOCATION": "swim-unique-cache",
+        "BACKEND": "django_redis.cache.RedisCache",
+        "LOCATION": REDIS_URL,
         "TIMEOUT": 600,  # 10 dakika varsayılan önbellek süresi
+        "KEY_PREFIX": "yuzme",
+        "OPTIONS": {
+            "CLIENT_CLASS": "django_redis.client.DefaultClient",
+            "IGNORE_EXCEPTIONS": True,
+            "SOCKET_CONNECT_TIMEOUT": 1,
+            "SOCKET_TIMEOUT": 1,
+            "CONNECTION_POOL_KWARGS": {
+                "max_connections": 64,
+                "retry_on_timeout": True,
+            },
+        },
     }
 }
 

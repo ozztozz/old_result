@@ -20,15 +20,23 @@ ssh-key*
 firebase-service-account.json
 *firebase-adminsdk*.json
 
-# Large Database, CSV & Archive Files
+# Large Database, CSV, Downloaded Data & Archive Files
 output/
+downloads/
+temp_test/
 *.db
+*.db-shm
+*.db-wal
 *.sqlite3
 *.csv
+*.xlsx
+*.xls
 *.pdf
+*.PDF
 *.zip
 *.tar.gz
 src/iller_pdf/
+swim_mobile_app/build/
 
 # Temporary / Scratch
 scratch/

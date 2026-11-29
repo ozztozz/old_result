@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 from django.urls import path
-from . import views
+from . import live_sse, views
 
 app_name = 'sonuclar'
 
@@ -25,6 +25,8 @@ urlpatterns = [
     path('api/sporcular/<int:sporcu_id>/', views.api_sporcu_sonuclari, name='api_sporcu_detay_api'),
     path('api/sporcu-sonuclari/', views.api_sporcu_sonuclari, name='api_sporcu_sonuclari_query'),
     path('canli/', views.canli_yaris_listesi, name='canli_yaris_listesi'),
+    path('canli/stream/', live_sse.live_meet_stream, name='canli_yaris_stream_all'),
+    path('canli/<int:pk>/stream/', live_sse.live_meet_stream, name='canli_yaris_stream'),
     path('canli/<int:pk>/tara/', views.canli_yaris_tara, name='canli_yaris_tara'),
     path('canli/<int:pk>/durdur/', views.canli_yaris_durdur, name='canli_yaris_durdur'),
     path('canli/<int:pk>/baraj-guncelle/', views.canli_yaris_baraj_guncelle, name='canli_yaris_baraj_guncelle'),

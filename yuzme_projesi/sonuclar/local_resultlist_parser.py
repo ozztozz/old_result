@@ -212,7 +212,7 @@ class LocalResultListParser:
         joined = re.sub(r"\s+", " ", " ".join(athlete_parts)).strip()
         return re.sub(r"^\d+\s+", "", joined).strip()
 
-    def _parse_dsq_block(self, full_txt: str, page_no: int) -> List[Dict[str, Any]]:
+    def _parse_dsq_block(self, full_txt: str, page_no: int, is_relay: bool = False) -> List[Dict[str, Any]]:
         results: List[Dict[str, Any]] = []
         tokens = re.split(
             r"(?<=\))\s*(?=(?:DSQ|DNS|DNF|EXH)\b)|(?<=[a-zçğıöşü])\s+(?=(?:DSQ|DNS|DNF|EXH)\b)",
@@ -281,12 +281,26 @@ class LocalResultListParser:
                 rest = m_dy.group(2).strip()
 
             sporcu_val = rest
-            kulup_val = rest if "(Tk)" in rest else None
-            if not kulup_val and " - " in rest:
+            kulup_val = rest if ("(Tk)" in rest or is_relay) else None
+            if " - " in rest:
                 sp_part, cl_part = rest.split(" - ", 1)
-                if sp_part.strip() and len(cl_part.strip()) > 2:
-                    sporcu_val = sp_part.strip()
-                    kulup_val = cl_part.strip()
+                if is_relay:
+                    if sp_part.strip() and len(cl_part.strip()) > 2:
+                        sporcu_val = sp_part.strip()
+                        kulup_val = sporcu_val
+                        reason = f"{cl_part.strip()} {reason}".strip() if reason else cl_part.strip()
+                elif not kulup_val:
+                    if sp_part.strip() and len(cl_part.strip()) > 2:
+                        sporcu_val = sp_part.strip()
+                        kulup_val = cl_part.strip()
+
+            if sporcu_val:
+                m_open_clock = re.search(r"\s+\((\d{1,2}:\d{2})$", sporcu_val)
+                if m_open_clock:
+                    sporcu_val = sporcu_val[:m_open_clock.start()].strip()
+                    if is_relay:
+                        kulup_val = sporcu_val
+                    reason = f"{m_open_clock.group(1)} - {reason}".strip(" -") if reason else m_open_clock.group(1)
 
             results.append({
                 "sira": None,
@@ -303,6 +317,166 @@ class LocalResultListParser:
             })
         return results
 
+    @staticmethod
+    def _time_to_seconds(time_str: str) -> float:
+        """Derece metnini (ör. '1:05.23' veya '29.45') saniyeye çevirir."""
+        if not time_str:
+            return float("inf")
+        clean = time_str.strip().replace(",", ".")
+        parts = clean.split(":")
+        try:
+            if len(parts) == 2:
+                return int(parts[0]) * 60.0 + float(parts[1])
+            return float(parts[0])
+        except ValueError:
+            return float("inf")
+
+    @classmethod
+    def _assign_temporary_ranks(cls, results: List[Dict[str, Any]]) -> None:
+        """PDF'te hiç sıra (rank) yoksa OK sonuçlarını dereceye göre geçici olarak sıralar."""
+        ok_rows = [r for r in results if r.get("durum") == "OK" and r.get("derece")]
+        if not ok_rows or any(r.get("sira") is not None for r in ok_rows):
+            return
+        ranked = sorted(
+            enumerate(ok_rows),
+            key=lambda item: (cls._time_to_seconds(item[1]["derece"]), item[0]),
+        )
+        prev_sec: Optional[float] = None
+        current_rank = 0
+        for pos, (_, row) in enumerate(ranked, start=1):
+            sec = cls._time_to_seconds(row["derece"])
+            if prev_sec is None or abs(sec - prev_sec) > 1e-6:
+                current_rank = pos
+                prev_sec = sec
+            row["sira"] = current_rank
+
+    def _parse_relay_after_lane(
+        self,
+        lines: List[str],
+        idx: int,
+        n_lines: int,
+        sira: Optional[int],
+        kulvar: Optional[int],
+        seri: Optional[int],
+        pno: int,
+    ):
+        """Kulvar/KS bilgisinden sonraki bayrak satırlarını (Format A ve B) ayrıştırır."""
+        if idx >= n_lines:
+            return None, idx
+
+        derece = None
+        club = ""
+        fina_puan = None
+
+        if self.RE_TIME.match(lines[idx]):
+            derece = lines[idx]
+            idx += 1
+
+            if idx < n_lines and re.match(r"^\d{2,4}$", lines[idx]):
+                fina_puan = int(lines[idx])
+                idx += 1
+
+            club_parts: List[str] = []
+            while (
+                idx < n_lines
+                and len(club_parts) < 2
+                and not self.RE_INT.match(lines[idx])
+                and not self.RE_TIME.match(lines[idx])
+                and not self.RE_STATUS_START.match(lines[idx])
+                and not self.RE_PAGE_FOOTER.match(lines[idx])
+                and not self.RE_TABLE_HEADER.match(lines[idx])
+                and not self.RE_SPLIT_LINE.match(lines[idx])
+                and not re.match(r"^\d{2,4}$", lines[idx])
+                and (
+                    not club_parts
+                    or (
+                        "*" not in lines[idx]
+                        and "," not in lines[idx]
+                        and not re.search(r"\(\s*(?:\d{1,2}:)?\d{2}[.,]\d{2}\s*\)", lines[idx])
+                    )
+                )
+            ):
+                club_parts.append(re.sub(r"\s+", " ", lines[idx]).strip())
+                idx += 1
+            club = " ".join(club_parts).strip()
+
+            if (
+                fina_puan is None
+                and idx < n_lines
+                and re.match(r"^\d{2,4}$", lines[idx])
+                and not (
+                    idx + 2 < n_lines
+                    and (self.RE_INT.match(lines[idx + 1]) or self.RE_KS.match(lines[idx + 1]))
+                    and not (self.RE_INT.match(lines[idx + 2]) or self.RE_KS.match(lines[idx + 2]))
+                )
+            ):
+                fina_puan = int(lines[idx])
+                idx += 1
+        else:
+            t_idx = None
+            scan = idx
+            limit = min(n_lines, idx + 5)
+            while scan < limit:
+                sl = lines[scan]
+                if self.RE_TIME.match(sl):
+                    t_idx = scan
+                    break
+                if (
+                    self.RE_INT.match(sl)
+                    or self.RE_STATUS_START.match(sl)
+                    or self.RE_PAGE_FOOTER.match(sl)
+                    or self.RE_TABLE_HEADER.match(sl)
+                    or self.RE_SPLIT_LINE.match(sl)
+                ):
+                    break
+                scan += 1
+            if t_idx is not None and t_idx > idx:
+                club = re.sub(r"\s+", " ", " ".join(lines[idx:t_idx])).strip()
+                derece = lines[t_idx]
+                idx = t_idx + 1
+                if (
+                    idx < n_lines
+                    and re.match(r"^\d{2,4}$", lines[idx])
+                    and not (
+                        idx + 2 < n_lines
+                        and (self.RE_INT.match(lines[idx + 1]) or self.RE_KS.match(lines[idx + 1]))
+                        and not (self.RE_INT.match(lines[idx + 2]) or self.RE_KS.match(lines[idx + 2]))
+                    )
+                ):
+                    fina_puan = int(lines[idx])
+                    idx += 1
+
+        if derece is None:
+            return None, idx
+
+        swimmer_notes: List[str] = []
+        while idx < n_lines:
+            nxt = lines[idx]
+            if (
+                self.RE_PAGE_FOOTER.match(nxt)
+                or self.RE_STATUS_START.match(nxt)
+                or self.RE_TABLE_HEADER.match(nxt)
+                or self.RE_INT.match(nxt)
+                or self.RE_KS.match(nxt)
+            ):
+                break
+            swimmer_notes.append(nxt)
+            idx += 1
+
+        return {
+            "sira": sira,
+            "kulvar": kulvar,
+            "seri": seri,
+            "dogum_yili": None,
+            "sporcu": club,
+            "kulup": club,
+            "derece": derece,
+            "puan": fina_puan,
+            "durum": "OK",
+            "notlar": " ".join(swimmer_notes).strip(),
+            "sayfa": pno,
+        }, idx
+
     def _extract_results(
         self,
         page_lines_list: List[List[str]],
@@ -310,7 +484,8 @@ class LocalResultListParser:
     ) -> List[Dict[str, Any]]:
         results: List[Dict[str, Any]] = []
         stil_lower = (header_info.get("stil") or "").lower()
-        is_relay = "bayrak" in stil_lower or "relay" in stil_lower
+        yaris_lower = (header_info.get("yaris") or "").lower()
+        is_relay = "bayrak" in stil_lower or "relay" in stil_lower or bool(re.search(r"\b\d+\s*x\s*\d+", yaris_lower))
 
         for page_idx, lines in enumerate(page_lines_list):
             pno = page_idx + 1
@@ -342,74 +517,29 @@ class LocalResultListParser:
                             break
                         dsq_lines.append(nxt)
                         idx += 1
-                    results.extend(self._parse_dsq_block(" ".join(dsq_lines), pno))
+                    results.extend(self._parse_dsq_block(" ".join(dsq_lines), pno, is_relay=is_relay))
                     continue
 
                 # 2. Sıra numarası ile başlayan sonuç satırı
                 if self.RE_INT.match(line):
                     sira = int(line)
 
-                    # 2a. Bayrak (Relay) Sonucu: Sıra -> Kulvar (veya K/S) -> Derece -> Kulüp -> Takım Sporcuları
+                    # 2a. Bayrak (Relay) Sonucu:
                     if is_relay and idx + 2 < n_lines:
                         nxt1 = lines[idx + 1]
-                        nxt2 = lines[idx + 2]
-                        if (self.RE_INT.match(nxt1) or self.RE_KS.match(nxt1)) and self.RE_TIME.match(nxt2):
+                        if self.RE_INT.match(nxt1) or self.RE_KS.match(nxt1):
                             if self.RE_KS.match(nxt1):
                                 k_str, s_str = nxt1.split("/")
-                                kulvar = int(k_str)
-                                seri = int(s_str)
+                                kulvar, seri = int(k_str), int(s_str)
                             else:
-                                kulvar = int(nxt1)
-                                seri = None
-                            derece = nxt2
-                            idx += 3
-
-                            fina_puan = None
-                            if idx < n_lines and re.match(r"^\d{2,4}$", lines[idx]):
-                                fina_puan = int(lines[idx])
-                                idx += 1
-
-                            club = ""
-                            if (
-                                idx < n_lines
-                                and not self.RE_INT.match(lines[idx])
-                                and not self.RE_STATUS_START.match(lines[idx])
-                                and not self.RE_PAGE_FOOTER.match(lines[idx])
-                            ):
-                                club = re.sub(r"\s+", " ", lines[idx]).strip()
-                                idx += 1
-
-                            if fina_puan is None and idx < n_lines and re.match(r"^\d{2,4}$", lines[idx]):
-                                fina_puan = int(lines[idx])
-                                idx += 1
-
-                            swimmer_notes: List[str] = []
-                            while idx < n_lines:
-                                nxt = lines[idx]
-                                if (
-                                    self.RE_PAGE_FOOTER.match(nxt)
-                                    or self.RE_STATUS_START.match(nxt)
-                                    or self.RE_TABLE_HEADER.match(nxt)
-                                    or self.RE_INT.match(nxt)
-                                ):
-                                    break
-                                swimmer_notes.append(nxt)
-                                idx += 1
-
-                            results.append({
-                                "sira": sira,
-                                "kulvar": kulvar,
-                                "seri": seri,
-                                "dogum_yili": None,
-                                "sporcu": club,
-                                "kulup": club,
-                                "derece": derece,
-                                "puan": fina_puan,
-                                "durum": "OK",
-                                "notlar": " ".join(swimmer_notes).strip(),
-                                "sayfa": pno,
-                            })
-                            continue
+                                kulvar, seri = int(nxt1), None
+                            relay_row, next_idx = self._parse_relay_after_lane(
+                                lines, idx + 2, n_lines, sira, kulvar, seri, pno
+                            )
+                            if relay_row is not None:
+                                results.append(relay_row)
+                                idx = next_idx
+                                continue
 
                     # 2b. Bireysel Sporcu Sonucu: Sıra -> (K/S veya Kulvar) -> (D.Yılı) -> Sporcu -> Kulüp -> [Baraj] -> Derece
                     if idx + 2 < n_lines:
@@ -469,6 +599,7 @@ class LocalResultListParser:
                                     self.RE_PAGE_FOOTER.match(sl)
                                     or self.RE_STATUS_START.match(sl)
                                     or self.RE_TABLE_HEADER.match(sl)
+                                    or self.RE_KS.match(sl)
                                 ):
                                     break
                                 # Yeni bir sporcu satırına geçildiğini fark edersek dur
@@ -589,8 +720,96 @@ class LocalResultListParser:
                                 idx = scan
                                 continue
 
+                # 3. Sıra numarası olmayan (geçici sıralama gerektiren) satırlar:
+                #    K/S (ör. "4/1") veya Kulvar (1..10) + D.Yılı/Derece
+                rankless_kulvar: Optional[int] = None
+                rankless_seri: Optional[int] = None
+                rankless_d_yili: Optional[str] = None
+                rankless_prefix: Optional[str] = None
+                rankless_cur: Optional[int] = None
+
+                if self.RE_KS.match(line):
+                    k_str, s_str = line.split("/")
+                    rankless_kulvar, rankless_seri = int(k_str), int(s_str)
+                    rankless_cur = idx + 1
+                elif self.RE_INT.match(line) and 1 <= int(line) <= 10 and idx + 1 < n_lines:
+                    nxt1 = lines[idx + 1]
+                    if is_relay and not self.RE_INT.match(nxt1) and not self.RE_KS.match(nxt1):
+                        rankless_kulvar = int(line)
+                        rankless_cur = idx + 1
+                    elif not is_relay and (self.RE_YEAR.match(nxt1) or self.RE_YEAR_PREFIX.match(nxt1)):
+                        rankless_kulvar = int(line)
+                        rankless_cur = idx + 1
+
+                if rankless_cur is not None:
+                    if is_relay:
+                        relay_row, next_idx = self._parse_relay_after_lane(
+                            lines, rankless_cur, n_lines, None, rankless_kulvar, rankless_seri, pno
+                        )
+                        if relay_row is not None:
+                            results.append(relay_row)
+                            idx = next_idx
+                            continue
+                    else:
+                        if rankless_cur < n_lines:
+                            if self.RE_YEAR.match(lines[rankless_cur]):
+                                rankless_d_yili = lines[rankless_cur]
+                                rankless_cur += 1
+                            else:
+                                m_yp = self.RE_YEAR_PREFIX.match(lines[rankless_cur])
+                                if m_yp:
+                                    rankless_d_yili = m_yp.group(1)
+                                    rankless_prefix = m_yp.group(2).strip()
+                                    rankless_cur += 1
+                        mid_lines = [rankless_prefix] if rankless_prefix else []
+                        scan = rankless_cur
+                        derece = None
+                        while scan < n_lines:
+                            sl = lines[scan]
+                            if self.RE_TIME.match(sl):
+                                derece = sl
+                                scan += 1
+                                break
+                            if (
+                                self.RE_PAGE_FOOTER.match(sl)
+                                or self.RE_STATUS_START.match(sl)
+                                or self.RE_TABLE_HEADER.match(sl)
+                                or self.RE_KS.match(sl)
+                            ):
+                                break
+                            if self.RE_INT.match(sl) and 1 <= int(sl) <= 10 and scan + 1 < n_lines and (
+                                self.RE_YEAR.match(lines[scan + 1]) or self.RE_YEAR_PREFIX.match(lines[scan + 1])
+                            ):
+                                break
+                            mid_lines.append(sl)
+                            scan += 1
+                        if derece is not None and mid_lines:
+                            club = mid_lines.pop() if len(mid_lines) >= 2 else None
+                            athlete_name = self._join_athlete_parts(mid_lines)
+                            fina_puan = None
+                            if scan < n_lines and re.match(r"^\d{2,4}$", lines[scan]) and lines[scan] != rankless_d_yili:
+                                fina_puan = int(lines[scan])
+                                scan += 1
+                            results.append({
+                                "sira": None,
+                                "kulvar": rankless_kulvar,
+                                "seri": rankless_seri,
+                                "dogum_yili": rankless_d_yili,
+                                "sporcu": athlete_name,
+                                "kulup": club,
+                                "derece": derece,
+                                "puan": fina_puan,
+                                "durum": "OK",
+                                "notlar": None,
+                                "ara_dereceler": None,
+                                "sayfa": pno,
+                            })
+                            idx = scan
+                            continue
+
                 idx += 1
 
+        self._assign_temporary_ranks(results)
         return results
 
     def _apply_unmasking(self, sonuclar: List[Dict[str, Any]], gender: Optional[str]):

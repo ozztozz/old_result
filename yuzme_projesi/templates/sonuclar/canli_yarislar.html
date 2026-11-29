@@ -389,6 +389,37 @@ document.addEventListener("DOMContentLoaded", function() {
     }
 
     if (getRunningCount() > 0) {
+        pollInterval = setInterval(checkLiveStatus, 15000);
+    }
+
+    if (typeof EventSource !== "undefined") {
+        let liveEs = null;
+        function connectLiveStream() {
+            liveEs = new EventSource("{% url 'sonuclar:canli_yaris_stream_all' %}");
+            liveEs.addEventListener("result_update", function(ev) {
+                try {
+                    const payload = JSON.parse(ev.data || "{}");
+                    checkLiveStatus();
+                    if (currentModalMeetId && (!payload.meet_id || Number(payload.meet_id) === Number(currentModalMeetId))) {
+                        refreshCurrentModal();
+                    }
+                } catch (e) {
+                    console.debug("SSE parse err:", e);
+                }
+            });
+            liveEs.addEventListener("fallback", function() {
+                if (!pollInterval && getRunningCount() > 0) {
+                    pollInterval = setInterval(checkLiveStatus, 5000);
+                }
+            });
+            liveEs.onerror = function() {
+                if (!pollInterval && getRunningCount() > 0) {
+                    pollInterval = setInterval(checkLiveStatus, 5000);
+                }
+            };
+        }
+        connectLiveStream();
+    } else if (getRunningCount() > 0) {
         pollInterval = setInterval(checkLiveStatus, 5000);
     }
 });

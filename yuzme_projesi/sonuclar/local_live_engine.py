@@ -1124,6 +1124,25 @@ class LocalLiveEngine:
                 f"(Start: {islenen_start}/{all_start_count}, Sonuç: {islenen_sonuc}/{all_result_count})"
             )
 
+            if stats.get("eklenen_kayit", 0) > 0 or stats.get("islenen_pdf", 0) > 0 or notified_result_files:
+                try:
+                    from sonuclar.live_redis import publish_live_update
+
+                    publish_live_update(
+                        yaris.id,
+                        event_type="result_update",
+                        payload={
+                            "added_count": int(stats.get("eklenen_kayit", 0)),
+                            "processed_pdfs": int(stats.get("islenen_pdf", 0)),
+                            "start_done": islenen_start,
+                            "start_total": all_start_count,
+                            "result_done": islenen_sonuc,
+                            "result_total": all_result_count,
+                        },
+                    )
+                except Exception as pub_exc:
+                    logger.debug(f"  [!] Redis anlık yayın atlandı: {pub_exc}")
+
             if notified_result_files or club_result_events_by_club:
                 meet_title = (
                     (yaris.musabaka_adi or "").strip()
@@ -2421,6 +2440,12 @@ def run_daemon_worker(poll_interval: int = DEFAULT_POLL_INTERVAL, end_hour: int 
                     if yaris.id in catalogs and catalogs[yaris.id] is None:
                         continue
                     engine.process_meet(yaris, force=False, prefetched_catalog=catalogs.get(yaris.id))
+
+            try:
+                from sonuclar.live_redis import set_engine_heartbeat
+                set_engine_heartbeat("local_live", {"active_meets": len(active_meets)})
+            except Exception:
+                pass
 
             time.sleep(poll_interval)
 

@@ -8,6 +8,7 @@ import '../../core/components/app_bottom_sheet.dart';
 import '../../core/components/empty_state_widget.dart';
 import '../../core/components/soft_glass_panel.dart';
 import '../../core/services/favorite_live_meets_service.dart';
+import '../../core/services/live_sse_service.dart';
 import '../../core/services/notification_service.dart';
 import '../../core/theme/tokens/tokens.dart';
 import '../../core/utils/responsive.dart';
@@ -87,6 +88,8 @@ class _LiveScreenState extends State<LiveScreen>
   String? _selectedAthleteName;
   bool _onlySelectedFocus = false;
   Timer? _autoRefreshTimer;
+  LiveSseClient? _sseClient;
+  StreamSubscription<LiveSseEvent>? _sseSub;
 
   late final TabController _feedTabController;
 
@@ -102,6 +105,16 @@ class _LiveScreenState extends State<LiveScreen>
       const Duration(seconds: 30),
       (_) => _autoRefreshSelectedFeed(),
     );
+    _sseClient = LiveSseClient();
+    _sseSub = _sseClient!.stream.listen((ev) {
+      if (ev.event != 'result_update' || !mounted || !_isAppResumed) return;
+      final evMeetId = ev.data['meet_id'];
+      if (_selectedStoryMeetId != null &&
+          (evMeetId == null || evMeetId == _selectedStoryMeetId)) {
+        _loadSelectedFeed(_selectedStoryMeetId!, forceRefresh: true, silent: true);
+      }
+    });
+    _sseClient!.connect();
     _loadLiveMeets();
   }
 
@@ -114,6 +127,8 @@ class _LiveScreenState extends State<LiveScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _autoRefreshTimer?.cancel();
+    _sseSub?.cancel();
+    _sseClient?.dispose();
     widget.selectedMeetListenable?.removeListener(_onRequestedMeetChanged);
     widget.selectedMeetIdListenable?.removeListener(_onRequestedMeetIdChanged);
     FavoriteLiveMeetsService.instance

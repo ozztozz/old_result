@@ -211,9 +211,10 @@ def safe_club_stem(name: str) -> str:
     s = unicodedata.normalize("NFC", name or "").replace("\u0307", "")
     s = tr_fold(s)
     s = re.sub(r"[.\-,/()]+", " ", s)
+    s = re.sub(r"(spor|sporlari|yuzme|genclik)(kulub[ui]?|klub[ui]?|ihtisas)", r"\1 \2", s)
     s = re.sub(r"\s+", " ", s).strip()
     s = re.sub(r"\bbelediye\s+spor\b", "belediyespor", s)
-    for w in ("genclik", "ve", "spor", "kulubu", "kulup", "dernegi", "dernek", "sk", "gsk", "ysk"):
+    for w in ("genclik", "ve", "spor", "kulubu", "kulubi", "kulub", "klubu", "kulup", "dernegi", "dernek", "sk", "gsk", "ysk"):
         s = re.sub(r"\b" + w + r"\b", "", s)
     return re.sub(r"\s+", " ", s).strip()
 

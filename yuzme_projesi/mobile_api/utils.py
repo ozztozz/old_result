@@ -184,6 +184,12 @@ def cache_api_response(ttl: int):
                 return view_func(request, *args, **kwargs)
 
             raw_key = f"{request.scheme}://{request.get_host()}{request.get_full_path()}"
+            if '/live/' in request.path:
+                try:
+                    from sonuclar.live_redis import get_live_global_version
+                    raw_key = f"{raw_key}|lv={get_live_global_version()}"
+                except Exception:
+                    pass
             cache_key = f"mobile_api:v1:{hashlib.md5(raw_key.encode('utf-8')).hexdigest()}"
             cached = cache.get(cache_key)
             if cached is not None:

@@ -317,6 +317,75 @@ class StartResultMatchingTests(TransactionTestCase):
         self.assertEqual(sl_header["mesafe"], 400)
         self.assertEqual(sl_header["stil"], "Karışık Bayrak")
 
+    def test_relay_club_before_time_and_dsq_reason_not_club(self):
+        from sonuclar.local_resultlist_parser import LocalResultListParser
+        from sonuclar.local_startlist_parser import LocalStartListParser
+
+        rl_parser = LocalResultListParser()
+        header = {"stil": "Serbest Bayrak", "yaris": "Erkekler 200m Serbest Bayrak"}
+        lines = [
+            "Sıra", "Kulvar", "Kulüp", "Derece", "Fina",
+            "1", "4", "Ankara Üniversitesi Spor Kulübü", "2:29.21",
+            "2", "8", "Ankara Yüzme Kulübü Spor Kulübü", "2:32.97",
+            "DSQ Pursaklar Belediye Spor Kulübü - Sinyalden önce başlangıç (çıkış)", "yaptığından",
+        ]
+        res = rl_parser._extract_results([lines], header)
+        self.assertEqual(len(res), 3)
+        self.assertEqual(res[0]["sporcu"], "Ankara Üniversitesi Spor Kulübü")
+        self.assertEqual(res[0]["kulup"], "Ankara Üniversitesi Spor Kulübü")
+        self.assertEqual(res[0]["derece"], "2:29.21")
+        self.assertEqual(res[1]["sporcu"], "Ankara Yüzme Kulübü Spor Kulübü")
+        self.assertEqual(res[1]["derece"], "2:32.97")
+        self.assertEqual(res[2]["durum"], "DSQ")
+        self.assertEqual(res[2]["sporcu"], "Pursaklar Belediye Spor Kulübü")
+        self.assertEqual(res[2]["kulup"], "Pursaklar Belediye Spor Kulübü")
+        self.assertIn("Sinyalden önce başlangıç", res[2]["notlar"])
+
+        sl_parser = LocalStartListParser()
+        sl_header = {"musabaka_adi": "TEST", "stil": "Serbest Bayrak", "yaris": "Erkekler 200m Serbest Bayrak"}
+        sl_lines = [
+            "Seri 1/1", "Kulvar", "Kulüp", "Giriş",
+            "3 Tan Okulları Spor Kulübü", "2:14.09",
+            "Ali *ok*et*n, Eren H**, Ömer *a*uş*u, Poyraz ****a",
+            "4 Yıldırım Belediyesi Jimnastik S.K.", "2:05.57",
+        ]
+        sl_res = sl_parser._extract_swimmers([sl_lines], sl_header)
+        self.assertEqual(len(sl_res), 2)
+        self.assertEqual(sl_res[0]["kulup"], "Tan Okulları Spor Kulübü")
+        self.assertEqual(sl_res[1]["kulup"], "Yıldırım Belediyesi Jimnastik S.K.")
+
+    def test_rankless_results_get_temporary_sorted_ranks(self):
+        from sonuclar.local_resultlist_parser import LocalResultListParser
+
+        rl_parser = LocalResultListParser()
+        # 1. Bireysel rankless (K/S ile + beraberlik)
+        ind_header = {"stil": "Serbest", "yaris": "Erkekler 50m Serbest"}
+        ind_lines = [
+            "K/S", "D.Yılı", "Sporcu", "Kulüp", "Derece",
+            "4/1", "2014", "Ali Y*lm*z", "Enka Spor Kulübü", "29.50",
+            "5/1", "2014", "Veli K*y*", "Galatasaray Spor Kulübü", "28.10",
+            "3/1", "2014", "Can D*m*r", "Fenerbahçe Spor Kulübü", "29.50",
+        ]
+        ind_res = rl_parser._extract_results([ind_lines], ind_header)
+        self.assertEqual(len(ind_res), 3)
+        by_name = {r["sporcu"]: r["sira"] for r in ind_res}
+        self.assertEqual(by_name["Veli K*y*"], 1)
+        self.assertEqual(by_name["Ali Y*lm*z"], 2)
+        self.assertEqual(by_name["Can D*m*r"], 2)
+
+        # 2. Bayrak rankless (Kulvar ile)
+        rel_header = {"stil": "Serbest Bayrak", "yaris": "Kadınlar 4x50m Serbest Bayrak"}
+        rel_lines = [
+            "Kulvar", "Kulüp", "Derece",
+            "3", "Hitit Su Sporları Spor Kulübü", "2:38.70",
+            "4", "Çorum Gençlik Spor Kulübü", "2:22.42",
+        ]
+        rel_res = rl_parser._extract_results([rel_lines], rel_header)
+        self.assertEqual(len(rel_res), 2)
+        by_club = {r["kulup"]: r["sira"] for r in rel_res}
+        self.assertEqual(by_club["Çorum Gençlik Spor Kulübü"], 1)
+        self.assertEqual(by_club["Hitit Su Sporları Spor Kulübü"], 2)
+
     def test_masked_athlete_deduplication_across_and_within_startlists(self):
         # 1. StartList (50m): DB'de olmayan sporcu A*** Y*lm*z olarak geliyor -> yeni Maskeli sporcu oluşmalı
         self._run_prefetched(

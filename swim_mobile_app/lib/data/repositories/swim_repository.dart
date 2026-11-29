@@ -104,15 +104,35 @@ class SwimRepository {
     int? distance,
     String? year,
     int page = 1,
+    int pageSize = 100,
+    bool fetchAll = false,
   }) async {
-    final query = <String, dynamic>{'page': page};
-    if (stroke != null && stroke.isNotEmpty) query['stroke'] = stroke;
-    if (distance != null) query['distance'] = distance;
-    if (year != null && year.isNotEmpty) query['year'] = year;
+    final allItems = <AthleteRaceHistoryItem>[];
+    var currentPage = page;
 
-    final res = await apiClient.get('/athletes/$athleteId/races/', queryParameters: query);
-    final list = res.data['data'] as List<dynamic>? ?? [];
-    return list.map((e) => AthleteRaceHistoryItem.fromJson(e as Map<String, dynamic>)).toList();
+    while (true) {
+      final query = <String, dynamic>{
+        'page': currentPage,
+        'page_size': pageSize,
+      };
+      if (stroke != null && stroke.isNotEmpty) query['stroke'] = stroke;
+      if (distance != null) query['distance'] = distance;
+      if (year != null && year.isNotEmpty) query['year'] = year;
+
+      final res = await apiClient.get('/athletes/$athleteId/races/', queryParameters: query);
+      final list = res.data['data'] as List<dynamic>? ?? [];
+      allItems.addAll(
+        list.map((e) => AthleteRaceHistoryItem.fromJson(e as Map<String, dynamic>)),
+      );
+
+      final hasNext = res.data['has_next'] == true;
+      if (!fetchAll || !hasNext || list.isEmpty) {
+        break;
+      }
+      currentPage++;
+    }
+
+    return allItems;
   }
 
   /// Sporcunun branş/mesafe bazlı veya tüm sezon hedef reglaman barajları

@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 from django.urls import path
 from . import views_config, views_meets, views_athletes, views_live, views_tools
+from sonuclar import live_sse
 
 app_name = 'mobile_api'
 
@@ -24,8 +25,10 @@ urlpatterns = [
 
     # 4. Canlı Yarış Takibi
     path('live/', views_live.get_live_meets, name='live_meets'),
+    path('live/stream/', live_sse.live_meet_stream, name='live_stream_all'),
     path('live/club/', views_live.get_club_live_meets, name='club_live_meets'),
     path('live/<int:live_id>/feed/', views_live.get_live_feed, name='live_feed'),
+    path('live/<int:live_id>/stream/', live_sse.live_meet_stream, name='live_stream'),
 
     # 5. Bayrak Simülatörü, Sıralamalar & Özet Akışı
     path('clubs/', views_config.get_clubs_list, name='clubs_list'),

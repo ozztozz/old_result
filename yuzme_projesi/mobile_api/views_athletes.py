@@ -234,7 +234,7 @@ def get_athlete_races(request, athlete_id: int):
     if year.isdigit():
         qs = qs.filter(event__yaris_tarihi_baslangic__startswith=year)
 
-    page_size = min(int(request.GET.get('page_size', 30)), 100)
+    page_size = min(max(int(request.GET.get('page_size', 30)), 1), 500)
     page_num = int(request.GET.get('page', 1))
 
     paginator = Paginator(qs, page_size)

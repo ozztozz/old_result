@@ -6,6 +6,7 @@ import '../../core/components/app_skeleton.dart';
 import '../../core/components/empty_state_widget.dart';
 import '../../core/components/section_header.dart';
 import '../../core/components/soft_glass_panel.dart';
+import '../../core/services/live_sse_service.dart';
 import '../../core/services/selected_club_service.dart';
 import '../../core/theme/tokens/tokens.dart';
 import '../../core/utils/race_result_sorter.dart';
@@ -77,6 +78,8 @@ class _LiveRaceResultsScreenState extends State<LiveRaceResultsScreen> {
   String? _errorMessage;
   bool _isAutoRefresh = false;
   Timer? _refreshTimer;
+  LiveSseClient? _sseClient;
+  StreamSubscription<LiveSseEvent>? _sseSub;
 
   List<RaceResult> _allResults = [];
   List<RaceResult> _filteredResults = [];
@@ -95,6 +98,15 @@ class _LiveRaceResultsScreenState extends State<LiveRaceResultsScreen> {
     _searchFocusNode = FocusNode()..addListener(_handleSearchFocusChange);
     SelectedClubService.instance.addListener(_onClubChanged);
     _loadResults();
+    if (widget.live.id > 0) {
+      _sseClient = LiveSseClient(meetId: widget.live.id);
+      _sseSub = _sseClient!.stream.listen((ev) {
+        if (ev.event == 'result_update' && mounted) {
+          _loadResults(silent: true);
+        }
+      });
+      _sseClient!.connect();
+    }
   }
 
   @override
@@ -103,6 +115,8 @@ class _LiveRaceResultsScreenState extends State<LiveRaceResultsScreen> {
     _searchFocusNode.dispose();
     SelectedClubService.instance.removeListener(_onClubChanged);
     _refreshTimer?.cancel();
+    _sseSub?.cancel();
+    _sseClient?.dispose();
     _searchController.dispose();
     super.dispose();
   }
