@@ -8,6 +8,7 @@ class PersonalBest {
   final int? timeCs;
   final int? points;
   final int? rudolphPoints;
+  final int? trPoints;
   final String date;
   final String meetName;
   final String course; // 'SC' veya 'LC'
@@ -20,6 +21,7 @@ class PersonalBest {
     this.timeCs,
     this.points,
     this.rudolphPoints,
+    this.trPoints,
     required this.date,
     required this.meetName,
     required this.course,
@@ -34,6 +36,7 @@ class PersonalBest {
       timeCs: json['time_cs'] as int?,
       points: json['points'] as int?,
       rudolphPoints: json['rudolph_points'] as int?,
+      trPoints: json['tr_points'] as int?,
       date: json['date'] as String? ?? '',
       meetName: json['meet_name'] as String? ?? '',
       course: json['course'] as String? ?? 'LC',
@@ -136,6 +139,7 @@ class AthleteRaceHistoryItem {
   final String resultStatus;
   final int? points;
   final int? rudolphPoints;
+  final int? trPoints;
   final String clubName;
 
   AthleteRaceHistoryItem({
@@ -156,6 +160,7 @@ class AthleteRaceHistoryItem {
     required this.resultStatus,
     this.points,
     this.rudolphPoints,
+    this.trPoints,
     required this.clubName,
   });
 
@@ -178,6 +183,7 @@ class AthleteRaceHistoryItem {
       resultStatus: json['result_status'] as String? ?? 'OK',
       points: json['points'] as int?,
       rudolphPoints: json['rudolph_points'] as int?,
+      trPoints: json['tr_points'] as int?,
       clubName: json['club_name'] as String? ?? '',
     );
   }

@@ -8,6 +8,7 @@ from django.utils import timezone
 from sonuclar.models import Sporcu, YarisSonucu, CanliYaris
 from sonuclar.local_baraj_parser import _fold_tr, _normalize_stil
 from sonuclar.rudolph_calc import compute_rudolph_points
+from sonuclar.tr_score_calc import compute_tr_points
 from .utils import (
     api_response,
     api_error,
@@ -92,10 +93,13 @@ def get_athlete_detail(request, athlete_id: int):
             t_cs = seconds_to_cs(r.derece_saniye)
             pb_date = r.event.yaris_tarihi_baslangic if r.event else ''
             pb_age = None
+            pb_month = None
             if athlete.dogum_yili and athlete.dogum_yili > 1900:
                 ref_year = None
                 if pb_date and len(pb_date) >= 4 and pb_date[:4].isdigit():
                     ref_year = int(pb_date[:4])
+                    if len(pb_date) >= 7 and pb_date[4] == '-' and pb_date[5:7].isdigit():
+                        pb_month = int(pb_date[5:7])
                 else:
                     ref_year = timezone.now().year
                 pb_age = ref_year - athlete.dogum_yili
@@ -106,6 +110,15 @@ def get_athlete_detail(request, athlete_id: int):
                 stroke=stroke_code,
                 distance=r.mesafe,
                 time_cs=t_cs,
+                month=pb_month,
+            )
+            tr_pts = compute_tr_points(
+                gender=athlete.cinsiyet,
+                age=pb_age,
+                stroke=stroke_code,
+                distance=r.mesafe,
+                time_cs=t_cs,
+                month=pb_month,
             )
             item = {
                 'distance': r.mesafe,
@@ -115,6 +128,7 @@ def get_athlete_detail(request, athlete_id: int):
                 'time_cs': t_cs,
                 'points': r.puan if (r.puan and r.puan > 0) else None,
                 'rudolph_points': rudolph_pts,
+                'tr_points': tr_pts,
                 'date': pb_date,
                 'meet_name': r.event.musabaka_adi if r.event else '',
                 'course': c,
@@ -249,14 +263,30 @@ def get_athlete_races(request, athlete_id: int):
         race_date = r.event.yaris_tarihi_baslangic if r.event else ''
         stroke_code = map_stroke(r.stil)
         rudolph_pts = None
+        tr_pts = None
         if res_status == 'OK' and time_cs and athlete.dogum_yili and athlete.dogum_yili > 1900:
-            ref_yr = int(race_date[:4]) if (race_date and len(race_date) >= 4 and race_date[:4].isdigit()) else timezone.now().year
+            has_yr = bool(race_date and len(race_date) >= 4 and race_date[:4].isdigit())
+            ref_yr = int(race_date[:4]) if has_yr else timezone.now().year
+            race_month = (
+                int(race_date[5:7])
+                if has_yr and len(race_date) >= 7 and race_date[4] == '-' and race_date[5:7].isdigit()
+                else None
+            )
             rudolph_pts = compute_rudolph_points(
                 gender=athlete.cinsiyet,
                 age=ref_yr - athlete.dogum_yili,
                 stroke=stroke_code,
                 distance=r.mesafe,
                 time_cs=time_cs,
+                month=race_month,
+            )
+            tr_pts = compute_tr_points(
+                gender=athlete.cinsiyet,
+                age=ref_yr - athlete.dogum_yili,
+                stroke=stroke_code,
+                distance=r.mesafe,
+                time_cs=time_cs,
+                month=race_month,
             )
 
         races_data.append({
@@ -277,6 +307,7 @@ def get_athlete_races(request, athlete_id: int):
             'result_status': res_status,
             'points': r.puan if (r.puan and r.puan > 0) else None,
             'rudolph_points': rudolph_pts,
+            'tr_points': tr_pts,
             'qualifying_standard': standard,
             'club_name': r.kulup.kulup_adi if r.kulup else '',
         })

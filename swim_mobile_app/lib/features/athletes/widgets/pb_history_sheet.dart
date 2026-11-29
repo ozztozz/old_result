@@ -335,8 +335,7 @@ class _PbHistorySheetState extends State<PbHistorySheet> {
                                     ? palette.successText
                                     : palette.textSecondary,
                               ),
-                              if (widget.pb.rudolphPoints != null &&
-                                  widget.pb.rudolphPoints! > 0) ...[
+                              if (widget.pb.rudolphPoints != null) ...[
                                 AppSpacing.hSm,
                                 _buildKpiBox(
                                   palette,
@@ -345,6 +344,17 @@ class _PbHistorySheetState extends State<PbHistorySheet> {
                                   label: 'Rudolph',
                                   value: '${widget.pb.rudolphPoints}/20',
                                   accent: palette.primary,
+                                ),
+                              ],
+                              if (widget.pb.trPoints != null) ...[
+                                AppSpacing.hSm,
+                                _buildKpiBox(
+                                  palette,
+                                  fill: palette.surface,
+                                  shadow: cardShadow,
+                                  label: 'TR Puan',
+                                  value: '${widget.pb.trPoints}/100',
+                                  accent: palette.accent,
                                 ),
                               ],
                               AppSpacing.hSm,
@@ -407,8 +417,10 @@ class _PbHistorySheetState extends State<PbHistorySheet> {
                                             d.localPosition.dx,
                                             constraints.maxWidth,
                                             points.length,
-                                            hasRudolph: points.any(
-                                              (p) => (p.rudolphPoints ?? 0) > 0,
+                                            hasRightAxis: points.any(
+                                              (p) =>
+                                                  p.rudolphPoints != null ||
+                                                  p.trPoints != null,
                                             ),
                                           ),
                                           onHorizontalDragUpdate: (d) =>
@@ -416,8 +428,10 @@ class _PbHistorySheetState extends State<PbHistorySheet> {
                                             d.localPosition.dx,
                                             constraints.maxWidth,
                                             points.length,
-                                            hasRudolph: points.any(
-                                              (p) => (p.rudolphPoints ?? 0) > 0,
+                                            hasRightAxis: points.any(
+                                              (p) =>
+                                                  p.rudolphPoints != null ||
+                                                  p.trPoints != null,
                                             ),
                                           ),
                                           child: CustomPaint(
@@ -435,6 +449,7 @@ class _PbHistorySheetState extends State<PbHistorySheet> {
                                               primaryColor: palette.primary,
                                               pbColor: palette.successText,
                                               rudolphColor: palette.secondary,
+                                              trColor: palette.accent,
                                               gridColor: palette.divider,
                                               labelColor: palette.textSecondary,
                                               surfaceColor: palette.surface,
@@ -445,23 +460,37 @@ class _PbHistorySheetState extends State<PbHistorySheet> {
                                     ),
                                   ),
                                   if (points.any(
-                                    (p) => (p.rudolphPoints ?? 0) > 0,
+                                    (p) =>
+                                        p.rudolphPoints != null ||
+                                        p.trPoints != null,
                                   )) ...[
                                     const SizedBox(height: 6),
-                                    Row(
-                                      mainAxisAlignment: MainAxisAlignment.center,
+                                    Wrap(
+                                      alignment: WrapAlignment.center,
+                                      spacing: 14,
+                                      runSpacing: 4,
                                       children: [
                                         _buildChartLegendItem(
                                           palette.primary,
                                           'Süre',
                                           palette.textSecondary,
                                         ),
-                                        const SizedBox(width: 14),
-                                        _buildChartLegendItem(
-                                          palette.secondary,
-                                          'Rudolph (1-20)',
-                                          palette.textSecondary,
-                                        ),
+                                        if (points.any(
+                                          (p) => p.trPoints != null,
+                                        ))
+                                          _buildChartLegendItem(
+                                            palette.accent,
+                                            'TR (0-100)',
+                                            palette.textSecondary,
+                                          ),
+                                        if (points.any(
+                                          (p) => p.rudolphPoints != null,
+                                        ))
+                                          _buildChartLegendItem(
+                                            palette.secondary,
+                                            'Rudolph (0-20)',
+                                            palette.textSecondary,
+                                          ),
                                       ],
                                     ),
                                   ],
@@ -555,9 +584,9 @@ class _PbHistorySheetState extends State<PbHistorySheet> {
                                                       if (r.rank.isNotEmpty &&
                                                           r.rank != '-')
                                                         '${r.rank}. sıra',
-                                                      if (r.rudolphPoints !=
-                                                              null &&
-                                                          r.rudolphPoints! > 0)
+                                                      if (r.trPoints != null)
+                                                        'TR ${r.trPoints}/100',
+                                                      if (r.rudolphPoints != null)
                                                         'Rudolph ${r.rudolphPoints}/20',
                                                       if (r.points != null)
                                                         '${r.points} FINA',
@@ -611,11 +640,11 @@ class _PbHistorySheetState extends State<PbHistorySheet> {
     double dx,
     double width,
     int count, {
-    bool hasRudolph = false,
+    bool hasRightAxis = false,
   }) {
     if (count < 2) return;
     const leftPad = 48.0;
-    final rightPad = hasRudolph ? 26.0 : 12.0;
+    final rightPad = hasRightAxis ? 30.0 : 12.0;
     final chartW = math.max(1.0, width - leftPad - rightPad);
     final ratio = ((dx - leftPad) / chartW).clamp(0.0, 1.0);
     final idx = (ratio * (count - 1)).round();
@@ -808,7 +837,8 @@ class _PbHistorySheetState extends State<PbHistorySheet> {
                 Text(
                   [
                     _formatShortDate(item.date),
-                    if (item.rudolphPoints != null && item.rudolphPoints! > 0)
+                    if (item.trPoints != null) 'TR ${item.trPoints}/100',
+                    if (item.rudolphPoints != null)
                       'Rudolph ${item.rudolphPoints}/20',
                     if (item.points != null) '${item.points} FINA',
                   ].join(' • '),
@@ -963,6 +993,7 @@ class _RaceChartPainter extends CustomPainter {
   final Color primaryColor;
   final Color pbColor;
   final Color rudolphColor;
+  final Color trColor;
   final Color gridColor;
   final Color labelColor;
   final Color surfaceColor;
@@ -975,6 +1006,7 @@ class _RaceChartPainter extends CustomPainter {
     required this.primaryColor,
     required this.pbColor,
     required this.rudolphColor,
+    required this.trColor,
     required this.gridColor,
     required this.labelColor,
     required this.surfaceColor,
@@ -984,9 +1016,10 @@ class _RaceChartPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (points.length < 2) return;
 
-    final hasRudolph = points.any((e) => (e.rudolphPoints ?? 0) > 0);
+    final hasRudolph = points.any((e) => e.rudolphPoints != null);
+    final hasTr = points.any((e) => e.trPoints != null);
     const leftPad = 48.0;
-    final rightPad = hasRudolph ? 26.0 : 12.0;
+    final rightPad = (hasRudolph || hasTr) ? 30.0 : 12.0;
     const topPad = 14.0;
     const bottomPad = 24.0;
 
@@ -1156,91 +1189,137 @@ class _RaceChartPainter extends CustomPainter {
       );
     }
 
-    // İkinci çizgi: Rudolph Puanı (1-20)
-    final rudolphOffsets = <({int idx, Offset pt, int val})>[];
-    final rudolphVals = points
-        .map((e) => e.rudolphPoints)
-        .whereType<int>()
-        .where((v) => v > 0)
-        .toList();
-    if (rudolphVals.isNotEmpty) {
-      final rMinRaw = rudolphVals.reduce(math.min).toDouble();
-      final rMaxRaw = rudolphVals.reduce(math.max).toDouble();
-      final rMin = math.max(0.0, rMinRaw - 2.0);
-      final rMax = math.min(20.0, rMaxRaw + 2.0);
-      final rSpan = math.max(2.0, rMax - rMin);
+    // İkinci çizgi: Rudolph Puanı (0-20)
+    _drawScoreSeries(
+      canvas: canvas,
+      size: size,
+      leftPad: leftPad,
+      rightPad: rightPad,
+      topPad: topPad,
+      chartW: chartW,
+      chartH: chartH,
+      scores: points.map((e) => e.rudolphPoints).toList(),
+      maxScale: 20.0,
+      minSpan: 2.0,
+      tickSuffix: 'R',
+      color: rudolphColor,
+      drawAxisTicks: !hasTr,
+    );
 
-      // Sağ Y ekseni Rudolph ölçeği
-      for (final rTick in [rMax.round(), rMin.round()]) {
-        final yNormR = (rTick - rMin) / rSpan;
-        final yR = topPad + (1.0 - yNormR) * chartH;
-        final rTp = TextPainter(
+    // Üçüncü çizgi: Türkiye Aylık Puanı (0-100)
+    _drawScoreSeries(
+      canvas: canvas,
+      size: size,
+      leftPad: leftPad,
+      rightPad: rightPad,
+      topPad: topPad,
+      chartW: chartW,
+      chartH: chartH,
+      scores: points.map((e) => e.trPoints).toList(),
+      maxScale: 100.0,
+      minSpan: 10.0,
+      tickSuffix: '',
+      color: trColor,
+      drawAxisTicks: true,
+    );
+  }
+
+  void _drawScoreSeries({
+    required Canvas canvas,
+    required Size size,
+    required double leftPad,
+    required double rightPad,
+    required double topPad,
+    required double chartW,
+    required double chartH,
+    required List<int?> scores,
+    required double maxScale,
+    required double minSpan,
+    required String tickSuffix,
+    required Color color,
+    required bool drawAxisTicks,
+  }) {
+    final validVals = scores.whereType<int>().where((v) => v >= 0).toList();
+    if (validVals.isEmpty) return;
+
+    final pad = maxScale >= 100.0 ? 8.0 : 2.0;
+    final minRaw = validVals.reduce(math.min).toDouble();
+    final maxRaw = validVals.reduce(math.max).toDouble();
+    final sMin = math.max(0.0, minRaw - pad);
+    final sMax = math.min(maxScale, maxRaw + pad);
+    final sSpan = math.max(minSpan, sMax - sMin);
+
+    if (drawAxisTicks) {
+      for (final tick in [sMax.round(), sMin.round()]) {
+        final yNorm = (tick - sMin) / sSpan;
+        final y = topPad + (1.0 - yNorm) * chartH;
+        final tp = TextPainter(
           text: TextSpan(
-            text: '${rTick}R',
+            text: '$tick$tickSuffix',
             style: TextStyle(
               fontFamily: AppTextStyles.fontFamily,
               fontSize: 9.5,
               fontWeight: FontWeight.w700,
-              color: rudolphColor.withValues(alpha: 0.85),
+              color: color.withValues(alpha: 0.85),
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
           textDirection: TextDirection.ltr,
         )..layout();
-        rTp.paint(
+        tp.paint(
           canvas,
-          Offset(size.width - rightPad + 4, yR - rTp.height / 2),
+          Offset(size.width - rightPad + 4, y - tp.height / 2),
         );
       }
+    }
 
-      for (int i = 0; i < points.length; i++) {
-        final r = points[i].rudolphPoints;
-        if (r == null || r <= 0) continue;
-        final x = leftPad + (i / (points.length - 1)) * chartW;
-        final yNormR = (r - rMin) / rSpan;
-        final yR = topPad + (1.0 - yNormR) * chartH;
-        rudolphOffsets.add((idx: i, pt: Offset(x, yR), val: r));
+    final offsets = <({int idx, Offset pt})>[];
+    for (int i = 0; i < scores.length; i++) {
+      final v = scores[i];
+      if (v == null || v < 0) continue;
+      final x = leftPad + (i / (scores.length - 1)) * chartW;
+      final yNorm = (v - sMin) / sSpan;
+      final y = topPad + (1.0 - yNorm) * chartH;
+      offsets.add((idx: i, pt: Offset(x, y)));
+    }
+
+    if (offsets.length >= 2) {
+      final path = Path()..moveTo(offsets.first.pt.dx, offsets.first.pt.dy);
+      for (int i = 0; i < offsets.length - 1; i++) {
+        final p0 = offsets[i].pt;
+        final p1 = offsets[i + 1].pt;
+        final midX = (p0.dx + p1.dx) / 2;
+        path.cubicTo(midX, p0.dy, midX, p1.dy, p1.dx, p1.dy);
       }
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = color
+          ..strokeWidth = 2.0
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round,
+      );
+    }
 
-      if (rudolphOffsets.length >= 2) {
-        final rPath = Path()
-          ..moveTo(rudolphOffsets.first.pt.dx, rudolphOffsets.first.pt.dy);
-        for (int i = 0; i < rudolphOffsets.length - 1; i++) {
-          final p0 = rudolphOffsets[i].pt;
-          final p1 = rudolphOffsets[i + 1].pt;
-          final midX = (p0.dx + p1.dx) / 2;
-          rPath.cubicTo(midX, p0.dy, midX, p1.dy, p1.dx, p1.dy);
-        }
-        canvas.drawPath(
-          rPath,
-          Paint()
-            ..color = rudolphColor
-            ..strokeWidth = 2.0
-            ..style = PaintingStyle.stroke
-            ..strokeCap = StrokeCap.round,
-        );
-      }
-
-      for (final ro in rudolphOffsets) {
-        final isSel = selectedIndex == ro.idx;
-        if (isSel) {
-          canvas.drawCircle(
-            ro.pt,
-            7,
-            Paint()..color = rudolphColor.withValues(alpha: 0.22),
-          );
-        }
+    for (final o in offsets) {
+      final isSel = selectedIndex == o.idx;
+      if (isSel) {
         canvas.drawCircle(
-          ro.pt,
-          isSel ? 4.4 : 3.2,
-          Paint()..color = surfaceColor,
-        );
-        canvas.drawCircle(
-          ro.pt,
-          isSel ? 3.5 : 2.5,
-          Paint()..color = rudolphColor,
+          o.pt,
+          7,
+          Paint()..color = color.withValues(alpha: 0.22),
         );
       }
+      canvas.drawCircle(
+        o.pt,
+        isSel ? 4.4 : 3.2,
+        Paint()..color = surfaceColor,
+      );
+      canvas.drawCircle(
+        o.pt,
+        isSel ? 3.5 : 2.5,
+        Paint()..color = color,
+      );
     }
   }
 

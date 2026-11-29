@@ -1170,33 +1170,77 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
                                             ),
                                           ),
                                         ],
-                                        if (pb.rudolphPoints != null &&
-                                            pb.rudolphPoints! > 0) ...[
+                                        if (pb.rudolphPoints != null ||
+                                            pb.trPoints != null) ...[
                                           const SizedBox(height: 3),
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 6,
-                                              vertical: 1.5,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: palette.primary
-                                                  .withValues(alpha: 0.14),
-                                              borderRadius:
-                                                  BorderRadius.circular(6),
-                                            ),
-                                            child: Text(
-                                              'Rudolph ${pb.rudolphPoints}',
-                                              style: TextStyle(
-                                                fontFamily:
-                                                    AppTextStyles.fontFamily,
-                                                fontSize: 9.5,
-                                                fontWeight: FontWeight.w700,
-                                                color: palette.primary,
-                                                fontFeatures: const [
-                                                  FontFeature.tabularFigures(),
-                                                ],
-                                              ),
-                                            ),
+                                          Wrap(
+                                            spacing: 4,
+                                            runSpacing: 2,
+                                            alignment: WrapAlignment.end,
+                                            children: [
+                                              if (pb.rudolphPoints != null)
+                                                Container(
+                                                  padding: const EdgeInsets
+                                                      .symmetric(
+                                                    horizontal: 6,
+                                                    vertical: 1.5,
+                                                  ),
+                                                  decoration: BoxDecoration(
+                                                    color: palette.primary
+                                                        .withValues(
+                                                            alpha: 0.14),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                            6),
+                                                  ),
+                                                  child: Text(
+                                                    'Rudolph ${pb.rudolphPoints}',
+                                                    style: TextStyle(
+                                                      fontFamily: AppTextStyles
+                                                          .fontFamily,
+                                                      fontSize: 9.5,
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                      color: palette.primary,
+                                                      fontFeatures: const [
+                                                        FontFeature
+                                                            .tabularFigures(),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                ),
+                                              if (pb.trPoints != null)
+                                                Container(
+                                                  padding: const EdgeInsets
+                                                      .symmetric(
+                                                    horizontal: 6,
+                                                    vertical: 1.5,
+                                                  ),
+                                                  decoration: BoxDecoration(
+                                                    color: palette.accent
+                                                        .withValues(
+                                                            alpha: 0.14),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                            6),
+                                                  ),
+                                                  child: Text(
+                                                    'TR ${pb.trPoints}/100',
+                                                    style: TextStyle(
+                                                      fontFamily: AppTextStyles
+                                                          .fontFamily,
+                                                      fontSize: 9.5,
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                      color: palette.accent,
+                                                      fontFeatures: const [
+                                                        FontFeature
+                                                            .tabularFigures(),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                ),
+                                            ],
                                           ),
                                         ],
                                       ],
@@ -1231,7 +1275,7 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
         ? allPbs.first
         : null;
     final rudolphPbs = allPbs
-        .where((e) => (e.rudolphPoints ?? 0) > 0)
+        .where((e) => e.rudolphPoints != null)
         .toList()
       ..sort(
         (x, y) => (y.rudolphPoints ?? 0).compareTo(x.rudolphPoints ?? 0),
@@ -1587,17 +1631,19 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
     List<PersonalBest> allPbs,
   ) {
     final strokeBestScore = <String, int>{};
-    final hasAnyRudolph = allPbs.any((pb) => (pb.rudolphPoints ?? 0) > 0);
+    final hasAnyRudolph = allPbs.any((pb) => pb.rudolphPoints != null);
     final hasAnyFina =
         !hasAnyRudolph && allPbs.any((pb) => (pb.points ?? 0) > 0);
     for (final pb in allPbs) {
       final key = pb.strokeLabel.isNotEmpty ? pb.strokeLabel : pb.stroke;
       if (key.isEmpty) continue;
       if (hasAnyRudolph) {
-        final r = pb.rudolphPoints ?? 0;
-        if (r > 0) {
+        final r = pb.rudolphPoints;
+        if (r != null) {
           strokeBestScore[key] =
-              (strokeBestScore[key] ?? 0) > r ? strokeBestScore[key]! : r;
+              strokeBestScore.containsKey(key) && strokeBestScore[key]! > r
+                  ? strokeBestScore[key]!
+                  : r;
         }
       } else if (hasAnyFina) {
         final pts = pb.points ?? 0;
@@ -1897,8 +1943,8 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
         ? (finaPoints.reduce((a, b) => a + b) / finaPoints.length).round()
         : 0;
     final rudolphList = allPbs
-        .map((e) => e.rudolphPoints ?? 0)
-        .where((p) => p > 0)
+        .map((e) => e.rudolphPoints)
+        .whereType<int>()
         .toList();
     final avgRudolph = rudolphList.isNotEmpty
         ? (rudolphList.reduce((a, b) => a + b) / rudolphList.length)
@@ -1906,7 +1952,7 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
 
     if (recentPbs.isEmpty &&
         avgFina == 0 &&
-        avgRudolph == 0 &&
+        rudolphList.isEmpty &&
         latestPb == null) {
       return const [];
     }
@@ -1930,7 +1976,7 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
                     label: 'Son 6 Ayda PB',
                     value: '${recentPbs.length}',
                   ),
-                if (avgRudolph > 0)
+                if (rudolphList.isNotEmpty)
                   _buildMetricDetail(
                     palette: palette,
                     label: 'Ort. Rudolph',
@@ -1964,7 +2010,7 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
                   Expanded(
                     child: Text(
                       'En Güncel PB: ${latestPb.distance}m ${latestPb.strokeLabel} (${SwimTimeFormatter.formatCs(latestPb.timeCs)})'
-                      '${(latestPb.rudolphPoints ?? 0) > 0 ? ' · Rudolph ${latestPb.rudolphPoints}/20' : ''}'
+                      '${latestPb.rudolphPoints != null ? ' · Rudolph ${latestPb.rudolphPoints}/20' : ''}'
                       ' · ${_formatPbDate(latestPb.date)}',
                       style: TextStyle(
                         fontFamily: AppTextStyles.fontFamily,

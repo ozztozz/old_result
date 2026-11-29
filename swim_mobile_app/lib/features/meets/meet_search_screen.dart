@@ -20,12 +20,14 @@ class MeetSearchScreen extends StatefulWidget {
   final SwimRepository repository;
   final ValueChanged<MeetSummary>? onMeetSelected;
   final String? initialClub;
+  final int? initialClubId;
 
   const MeetSearchScreen({
     super.key,
     required this.repository,
     this.onMeetSelected,
     this.initialClub,
+    this.initialClubId,
   });
 
   @override
@@ -41,6 +43,8 @@ class _MeetSearchScreenState extends State<MeetSearchScreen> {
   String _selectedYear = 'Tümü';
   String _selectedGender = 'Tümü';
   bool _filtersExpanded = true;
+  int? _selectedClubId;
+  String? _selectedClubIdName;
 
   bool _isLoading = true;
   bool _isLoadingMore = false;
@@ -71,6 +75,10 @@ class _MeetSearchScreenState extends State<MeetSearchScreen> {
     if (widget.initialClub != null && widget.initialClub!.trim().isNotEmpty) {
       _clubController.text = widget.initialClub!.trim();
     }
+    if (widget.initialClubId != null && widget.initialClubId! > 0) {
+      _selectedClubId = widget.initialClubId;
+      _selectedClubIdName = widget.initialClub?.trim();
+    }
     _fetchMeets(reset: true);
   }
 
@@ -93,6 +101,11 @@ class _MeetSearchScreenState extends State<MeetSearchScreen> {
       _selectedGender != 'Tümü';
 
   void _onFilterTextChanged() {
+    if (_selectedClubId != null &&
+        _clubController.text.trim() != (_selectedClubIdName ?? '')) {
+      _selectedClubId = null;
+      _selectedClubIdName = null;
+    }
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 350), () {
       _fetchMeets(reset: true);
@@ -109,6 +122,8 @@ class _MeetSearchScreenState extends State<MeetSearchScreen> {
     setState(() {
       _selectedYear = 'Tümü';
       _selectedGender = 'Tümü';
+      _selectedClubId = null;
+      _selectedClubIdName = null;
     });
     _fetchMeets(reset: true);
   }
@@ -127,13 +142,18 @@ class _MeetSearchScreenState extends State<MeetSearchScreen> {
     }
 
     final targetPage = reset ? 1 : _page + 1;
+    final clubText = _clubController.text.trim();
+    final useClubId = _selectedClubId != null &&
+        _selectedClubId! > 0 &&
+        clubText == (_selectedClubIdName ?? '');
     try {
       final list = await widget.repository.searchMeets(
         page: targetPage,
         year: _selectedYear == 'Tümü' ? null : _selectedYear,
         city: _cityController.text.trim(),
         q: _queryController.text.trim(),
-        club: _clubController.text.trim(),
+        clubId: useClubId ? _selectedClubId : null,
+        club: useClubId ? null : (clubText.isNotEmpty ? clubText : null),
         athlete: _athleteController.text.trim(),
         gender: _selectedGender == 'Tümü' ? null : _selectedGender,
       );
@@ -508,8 +528,11 @@ class _MeetSearchScreenState extends State<MeetSearchScreen> {
                     AppSpacing.vSm,
                     GestureDetector(
                       onTap: () {
-                        _clubController.text =
-                            SelectedClubService.instance.clubName ?? '';
+                        final selectedName =
+                            (SelectedClubService.instance.clubName ?? '').trim();
+                        _clubController.text = selectedName;
+                        _selectedClubId = SelectedClubService.instance.clubId;
+                        _selectedClubIdName = selectedName;
                         _onFilterTextChanged();
                       },
                       child: Row(

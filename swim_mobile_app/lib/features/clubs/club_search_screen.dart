@@ -153,6 +153,7 @@ class ClubSearchScreen extends StatefulWidget {
                     builder: (_) => MeetSearchScreen(
                       repository: repository,
                       initialClub: club.name,
+                      initialClubId: club.id,
                       onMeetSelected: onMeetSelected,
                     ),
                   ),

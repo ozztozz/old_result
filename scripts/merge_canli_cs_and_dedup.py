@@ -33,6 +33,8 @@ from yuzme_projesi.sonuclar.sqlite_tr import normalize_il_adi
 MERGED_DB = BASE_DIR / "database" / "yuzme_veritabani_merged.db"
 CANLI_STAGING_DB = BASE_DIR / "downloads" / "canli_cs_staging.db"
 CANLI_OCR_DB = BASE_DIR / "downloads" / "canli_cs_ocr.db"
+MERKEZ_STAGING_DB = BASE_DIR / "downloads" / "tyf_merkez_staging.db"
+MERKEZ_OCR_DB = BASE_DIR / "downloads" / "tyf_merkez_ocr.db"
 REPORT_PATH = BASE_DIR / "downloads" / "canli_cs_merge_dedup_report.json"
 
 
@@ -108,9 +110,13 @@ def merge_canli_source(
     sconn = sqlite3.connect(f"file:{src_db}?mode=ro", uri=True)
     scur = sconn.cursor()
 
-    has_tbl = scur.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='cs_files'").fetchone()
-    if not has_tbl:
-        print(f"{src_db.name}: cs_files tablosu yok, atlaniyor.", flush=True)
+    tbls = {r[0] for r in scur.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+    if "cs_files" in tbls and "cs_results" in tbls:
+        ftbl, rtbl, fk_col = "cs_files", "cs_results", "cs_file_id"
+    elif "cs_ocr_files" in tbls and "cs_ocr_results" in tbls:
+        ftbl, rtbl, fk_col = "cs_ocr_files", "cs_ocr_results", "cs_ocr_file_id"
+    else:
+        print(f"{src_db.name}: uygun tablo yok, atlaniyor.", flush=True)
         sconn.close()
         return
 
@@ -163,9 +169,9 @@ def merge_canli_source(
 
     # cs_files'ı (il, cs_id) bazında grupla (bir müsabakanın tüm ResultList_*.pdf dosyaları tek müsabaka)
     files = scur.execute(
-        """
+        f"""
         SELECT id, pdf_path, il, cs_id, musabaka_adi, sehir, yaris_tarihi_baslangic, yaris_tarihi_bitis
-        FROM cs_files
+        FROM {ftbl}
         WHERE status = 'OK'
         ORDER BY il, cs_id, id
         """
@@ -180,8 +186,10 @@ def merge_canli_source(
     for (il_slug, cs_id), flist in meets.items():
         # Müsabaka meta verisini en dolu kayıttan seç
         madi = next((f[4] for f in flist if f[4] and f[4].strip()), None)
-        sehir_raw = next((f[5] for f in flist if f[5] and f[5].strip()), None) or il_slug.title()
-        n_city = normalize_il_adi(sehir_raw) or sehir_raw
+        sehir_raw = next((f[5] for f in flist if f[5] and f[5].strip()), None) or (
+            None if il_slug.lower() in ("tyf", "merkez", "") else il_slug.title()
+        )
+        n_city = normalize_il_adi(sehir_raw or "") or sehir_raw
         ybas = min((f[6] for f in flist if f[6]), default=None)
         ybit = max((f[7] or f[6] for f in flist if (f[7] or f[6])), default=None)
         norm_madi = normalize_tr(madi or "")
@@ -190,11 +198,11 @@ def merge_canli_source(
         ph = ",".join("?" * len(file_ids))
         r_rows = scur.execute(
             f"""
-            SELECT r.cs_file_id, r.yaris_no, r.cinsiyet, r.mesafe, r.stil, r.sira,
+            SELECT r.{fk_col}, r.yaris_no, r.cinsiyet, r.mesafe, r.stil, r.sira,
                    r.sporcu_id, r.sporcu_adi, r.dogum_yili, r.kulup_id, r.kulup_adi,
                    r.derece, r.derece_saniye, r.puan, r.zaman_kontrolu, r.ham_satir
-            FROM cs_results r
-            WHERE r.cs_file_id IN ({ph}) AND r.is_valid = 1
+            FROM {rtbl} r
+            WHERE r.{fk_col} IN ({ph}) AND r.is_valid = 1
             """,
             file_ids,
         ).fetchall()
@@ -504,6 +512,22 @@ def main() -> int:
         print("Adim 1b: canli_cs_ocr.db birlestiriliyor...", flush=True)
         merge_canli_source(
             conn, CANLI_OCR_DB, "CANLI_CS_OCR",
+            club_by_norm, ath_by_key, ath_by_norm, events_list,
+            existing_keys, existing_row_map, stats,
+        )
+
+    if MERKEZ_STAGING_DB.exists():
+        print("Adim 1c: tyf_merkez_staging.db birlestiriliyor...", flush=True)
+        merge_canli_source(
+            conn, MERKEZ_STAGING_DB, "TYF_MERKEZ",
+            club_by_norm, ath_by_key, ath_by_norm, events_list,
+            existing_keys, existing_row_map, stats,
+        )
+
+    if MERKEZ_OCR_DB.exists():
+        print("Adim 1d: tyf_merkez_ocr.db birlestiriliyor...", flush=True)
+        merge_canli_source(
+            conn, MERKEZ_OCR_DB, "TYF_MERKEZ_OCR",
             club_by_norm, ath_by_key, ath_by_norm, events_list,
             existing_keys, existing_row_map, stats,
         )

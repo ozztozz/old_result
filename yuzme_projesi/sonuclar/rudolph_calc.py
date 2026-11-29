@@ -49,10 +49,15 @@ def compute_rudolph_points(
     stroke: Optional[str],
     distance: Optional[int],
     time_cs: Optional[int],
+    month: Optional[int] = None,
 ) -> Optional[int]:
     """
-    Verilen sporcu ve yarış parametreleri için 1-20 arası Rudolph puanını döndürür.
-    Yaş < 8, desteklenmeyen branş veya 1 puan barajının dışındaki süreler için None döner.
+    Verilen sporcu ve yarış parametreleri için 0-20 arası Rudolph puanını döndürür.
+    `month` (1-12) verildiğinde ve bir önceki yaş tablosu mevcutsa, yıl geçişindeki
+    ani baraj düşüşünü önlemek için önceki yaş ile güncel yaş barajı arasında
+    aylık doğrusal enterpolasyon (m / 12) uygular.
+    Geçerli yarışta 1 puan barajının dışındaki (yavaş) süreler için 0 döner.
+    Yaş < 8, eksik bilgi veya desteklenmeyen branş/mesafe için None döner.
     """
     if not _RUDOLPH_TABLE or age is None or not distance or not time_cs or time_cs <= 0:
         return None
@@ -79,8 +84,23 @@ def compute_rudolph_points(
     if not thresholds:
         return None
 
+    prev_thresholds = None
+    ratio = 1.0
+    if month is not None and 1 <= month < 12 and 9 <= age <= 19:
+        prev_age_key = str(age - 1)
+        prev_thresholds = _RUDOLPH_TABLE.get(g_key, {}).get(prev_age_key, {}).get(ev_key)
+        if prev_thresholds:
+            ratio = month / 12.0
+
     for pkt in range(20, 0, -1):
-        limit_cs = thresholds.get(str(pkt))
-        if limit_cs is not None and time_cs <= limit_cs:
+        pkt_key = str(pkt)
+        limit_cs = thresholds.get(pkt_key)
+        if limit_cs is None:
+            continue
+        if prev_thresholds is not None and ratio < 1.0:
+            prev_cs = prev_thresholds.get(pkt_key)
+            if prev_cs is not None:
+                limit_cs = round(prev_cs + (limit_cs - prev_cs) * ratio)
+        if time_cs <= limit_cs:
             return pkt
-    return None
+    return 0

@@ -357,6 +357,7 @@ class _ClubDetailScreenState extends State<ClubDetailScreen> {
                     builder: (_) => MeetSearchScreen(
                       repository: widget.repository,
                       initialClub: club.name,
+                      initialClubId: widget.clubId,
                       onMeetSelected: widget.onMeetSelected,
                     ),
                   ),

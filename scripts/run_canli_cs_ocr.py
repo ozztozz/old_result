@@ -8,6 +8,7 @@ ocr_cache + OCREnhancedValidator ile işleyip ayrı `downloads/canli_cs_ocr.db`
 veritabanına yazar (kaldığı yerden devam / resume destekli).
 """
 
+import argparse
 import gzip
 import json
 import os
@@ -111,14 +112,22 @@ def init_db(db_path: Path) -> sqlite3.Connection:
 
 
 def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--staging-db", type=str, default=str(CS_STAGING_DB))
+    ap.add_argument("--out-db", type=str, default=str(OUT_OCR_DB))
+    args = ap.parse_args()
+
+    staging_db = Path(args.staging_db)
+    out_ocr_db = Path(args.out_db)
+
     t0 = time.time()
-    src_conn = sqlite3.connect(f"file:{CS_STAGING_DB}?mode=ro", uri=True)
+    src_conn = sqlite3.connect(f"file:{staging_db}?mode=ro", uri=True)
     scanned_rows = src_conn.execute(
         "SELECT pdf_path, il, cs_id FROM cs_files WHERE status = 'SCANNED_SKIP' ORDER BY pdf_path"
     ).fetchall()
     src_conn.close()
 
-    conn = init_db(OUT_OCR_DB)
+    conn = init_db(out_ocr_db)
     cur = conn.cursor()
     done = {r[0] for r in cur.execute("SELECT pdf_path FROM cs_ocr_files WHERE status = 'OK'").fetchall()}
     targets = [(p, il, cid) for p, il, cid in scanned_rows if p not in done]
@@ -315,7 +324,7 @@ def main() -> int:
 
     conn.commit()
     conn.close()
-    print(f"Tamamlandi! ({time.time()-t0:.1f}s) | Sayfa: {tot_pages} | Gecerli: {tot_valid} | DB: {OUT_OCR_DB}")
+    print(f"Tamamlandi! ({time.time()-t0:.1f}s) | Sayfa: {tot_pages} | Gecerli: {tot_valid} | DB: {out_ocr_db}")
     return 0
 
 

@@ -7,6 +7,7 @@ HybridPDFParser + DBValidator ile ayrıştırıp ayrı `downloads/canli_cs_stagi
 veritabanına yazar.
 """
 
+import argparse
 import json
 import sqlite3
 import sys
@@ -77,9 +78,21 @@ def init_db(db_path: Path) -> sqlite3.Connection:
 
 
 def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--cs-dir", type=str, default=str(CS_DIR))
+    ap.add_argument("--db", type=str, default=str(OUT_DB))
+    args = ap.parse_args()
+
+    cs_dir = Path(args.cs_dir)
+    if not cs_dir.is_absolute():
+        cs_dir = (BASE_DIR / cs_dir).resolve()
+    out_db = Path(args.db)
+    if not out_db.is_absolute():
+        out_db = (BASE_DIR / out_db).resolve()
+
     t0 = time.time()
-    pdfs = sorted(CS_DIR.rglob("*.pdf"))
-    conn = init_db(OUT_DB)
+    pdfs = sorted(cs_dir.rglob("*.pdf"))
+    conn = init_db(out_db)
     cur = conn.cursor()
     done = {r[0] for r in cur.execute("SELECT pdf_path FROM cs_files WHERE status IN ('OK', 'SCANNED_SKIP')").fetchall()}
     targets = [p for p in pdfs if str(p.relative_to(BASE_DIR)).replace("\\", "/") not in done]
@@ -161,7 +174,7 @@ def main() -> int:
 
     conn.commit()
     conn.close()
-    print(f"Tamamlandi! ({time.time()-t0:.1f}s) | Gecerli: {tot_valid} | Taranmis: {tot_scanned} | DB: {OUT_DB}")
+    print(f"Tamamlandi! ({time.time()-t0:.1f}s) | Gecerli: {tot_valid} | Taranmis: {tot_scanned} | DB: {out_db}")
     return 0
 
 
