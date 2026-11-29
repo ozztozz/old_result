@@ -308,3 +308,48 @@ sudo nginx -t
 sudo systemctl reload nginx
 ```
 
+---
+
+## 8. Redis Önbellek, RAM Barajı ve Anlık SSE Yayını (`yuzme-stream`)
+
+Sunucu üzerindeki **24 GB ARM** kaynaklarda Oracle Cloud Free Tier boşta kalma (idle) barajının (%20 RAM) güvenli şekilde üzerinde kalmak, SQLite yükünü azaltmak ve canlı sonuçları anlık itmek için **Redis + Uvicorn SSE** altyapısı çalışmaktadır.
+
+### Mimari Özeti
+- **Redis (`redis-server`):** `/etc/redis/redis.conf` sonunda `maxmemory 8gb`, `maxmemory-policy allkeys-lru`, `save ""`, `appendonly no` ve `bind 127.0.0.1 ::1` ayarlarıyla çalışır.
+- **Paylaşımlı Önbellek & Failover:** `yuzme_projesi/settings.py` içinde `django_redis.cache.RedisCache` (`IGNORE_EXCEPTIONS: True`, `1 sn` timeout) tanımlıdır. Redis durursa uygulama hata vermeden doğrudan SQLite üzerinden çalışmaya devam eder.
+- **Anlık Canlı Yayın (`yuzme-stream.service`):** `127.0.0.1:8001` üzerinde `uvicorn yuzme_projesi.asgi:application` çalışır. `local_live_engine.py` yeni sonuç kaydettiğinde Redis Pub/Sub (`yuzme:live:updates`) üzerinden web (`/canli/stream/`) ve mobil (`/api/v1/live/stream/`) istemcilere anlık `result_update` olayı gönderir.
+
+### Hızlı Kontrol ve Yönetim Komutları
+```bash
+# Servis durumlarını kontrol et
+sudo systemctl status redis-server yuzme-stream
+
+# Redis'i veya SSE servisini yeniden başlat
+sudo systemctl restart redis-server
+sudo systemctl restart yuzme-stream
+
+# SSE servisinin canlı loglarını izle
+journalctl -u yuzme-stream -f
+
+# Redis bağlantı ve bellek durumunu gör
+redis-cli ping
+redis-cli dbsize
+redis-cli info memory | grep -E "used_memory_human|used_memory_rss_human|maxmemory_human|maxmemory_policy"
+redis-cli info stats | grep -E "keyspace_hits|keyspace_misses|evicted_keys"
+```
+
+### Redis Cache Warmup (RAM Tabanı Yükleme)
+Sunucu yeniden başladığında veya her 6 saatte bir `crontab` üzerinden otomatik çalışarak sporcu, kulüp, baraj ve son müsabaka verilerini Redis'e yükler:
+```bash
+cd /home/ubuntu/app/yuzme_projesi
+/home/ubuntu/app/venv/bin/python manage.py warmup_redis --target-mb 5500
+```
+*(Cron çıktıları `/home/ubuntu/app/warmup_redis.log` dosyasına yazılır.)*
+
+### Canlı SSE Akışını Test Etme
+```bash
+# HTTPS üzerinden SSE bağlantısının açıldığını doğrula
+curl -sN --max-time 3 https://yuzme.duckdns.org/canli/stream/
+```
+
+
