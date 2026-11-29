@@ -354,7 +354,9 @@ class _PbHistorySheetState extends State<PbHistorySheet> {
                                   shadow: cardShadow,
                                   label: 'TR Puan',
                                   value: '${widget.pb.trPoints}/100',
-                                  accent: palette.accent,
+                                  accent: palette.isDark
+                                      ? const Color(0xFFA78BFA)
+                                      : const Color(0xFF7C3AED),
                                 ),
                               ],
                               AppSpacing.hSm,
@@ -449,7 +451,9 @@ class _PbHistorySheetState extends State<PbHistorySheet> {
                                               primaryColor: palette.primary,
                                               pbColor: palette.successText,
                                               rudolphColor: palette.secondary,
-                                              trColor: palette.accent,
+                                              trColor: palette.isDark
+                                                  ? const Color(0xFFA78BFA)
+                                                  : const Color(0xFF7C3AED),
                                               gridColor: palette.divider,
                                               labelColor: palette.textSecondary,
                                               surfaceColor: palette.surface,
@@ -479,7 +483,9 @@ class _PbHistorySheetState extends State<PbHistorySheet> {
                                           (p) => p.trPoints != null,
                                         ))
                                           _buildChartLegendItem(
-                                            palette.accent,
+                                            palette.isDark
+                                                ? const Color(0xFFA78BFA)
+                                                : const Color(0xFF7C3AED),
                                             'TR (0-100)',
                                             palette.textSecondary,
                                           ),

@@ -1217,7 +1217,11 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
                                                     vertical: 1.5,
                                                   ),
                                                   decoration: BoxDecoration(
-                                                    color: palette.accent
+                                                    color: (palette.isDark
+                                                            ? const Color(
+                                                                0xFFA78BFA)
+                                                            : const Color(
+                                                                0xFF7C3AED))
                                                         .withValues(
                                                             alpha: 0.14),
                                                     borderRadius:
@@ -1232,7 +1236,11 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
                                                       fontSize: 9.5,
                                                       fontWeight:
                                                           FontWeight.w700,
-                                                      color: palette.accent,
+                                                      color: palette.isDark
+                                                          ? const Color(
+                                                              0xFFA78BFA)
+                                                          : const Color(
+                                                              0xFF7C3AED),
                                                       fontFeatures: const [
                                                         FontFeature
                                                             .tabularFigures(),
