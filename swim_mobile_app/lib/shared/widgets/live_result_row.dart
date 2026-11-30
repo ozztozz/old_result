@@ -248,6 +248,205 @@ class _LiveResultRowState extends State<LiveResultRow> {
     return legs;
   }
 
+  void _showQualifyingInfoSheet(
+    BuildContext context,
+    AppColorPalette palette,
+    QualifyingStandard standard,
+    String athleteTitle,
+    String formattedTime,
+  ) {
+    final details = standard.details;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: palette.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.md,
+              AppSpacing.md,
+              AppSpacing.md,
+              AppSpacing.lg,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: palette.statusSuccess.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(
+                        Icons.verified_rounded,
+                        size: 20,
+                        color: palette.statusSuccess,
+                      ),
+                    ),
+                    AppSpacing.h12,
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Geçilen Katılım Barajları',
+                            style: TextStyle(
+                              fontFamily: AppTextStyles.displayFontFamily,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              color: palette.textPrimary,
+                            ),
+                          ),
+                          Text(
+                            '$athleteTitle • $formattedTime',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: AppTextStyles.fontFamily,
+                              fontSize: 12.5,
+                              color: palette.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.of(ctx).pop(),
+                      icon: Icon(
+                        Icons.close_rounded,
+                        color: palette.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+                AppSpacing.v12,
+                if (details.isEmpty)
+                  Container(
+                    padding: const EdgeInsets.all(AppSpacing.md),
+                    decoration: BoxDecoration(
+                      color: palette.surfaceSecondary,
+                      borderRadius: AppRadius.cardRadius,
+                      border: Border.all(
+                        color: palette.border.withValues(alpha: 0.6),
+                      ),
+                    ),
+                    child: Text(
+                      StringUtils.toTitleCase(standard.badge),
+                      style: TextStyle(
+                        fontFamily: AppTextStyles.fontFamily,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        color: palette.textPrimary,
+                      ),
+                    ),
+                  )
+                else
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 340),
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: details.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 8),
+                      itemBuilder: (_, idx) {
+                        final item = details[idx];
+                        final metaParts = <String>[];
+                        if ((item.date ?? '').isNotEmpty) {
+                          metaParts.add(item.date!);
+                        }
+                        if ((item.pool ?? '').isNotEmpty) {
+                          metaParts.add(item.pool!);
+                        }
+                        if ((item.ageLabel ?? '').isNotEmpty) {
+                          metaParts.add(item.ageLabel!);
+                        }
+                        return Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.md,
+                            vertical: AppSpacing.s12,
+                          ),
+                          decoration: BoxDecoration(
+                            color: palette.surfaceSecondary,
+                            borderRadius: AppRadius.cardRadius,
+                            border: Border.all(
+                              color: palette.border.withValues(alpha: 0.6),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      StringUtils.toTitleCase(item.meetName),
+                                      style: TextStyle(
+                                        fontFamily: AppTextStyles.fontFamily,
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                        color: palette.textPrimary,
+                                      ),
+                                    ),
+                                    if (metaParts.isNotEmpty) ...[
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        metaParts.join(' • '),
+                                        style: TextStyle(
+                                          fontFamily: AppTextStyles.fontFamily,
+                                          fontSize: 11.5,
+                                          color: palette.textSecondary,
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                              if ((item.standardTime ?? '').isNotEmpty) ...[
+                                AppSpacing.hSm,
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: palette.statusSuccess
+                                        .withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Text(
+                                    item.standardTime!,
+                                    style: TextStyle(
+                                      fontFamily:
+                                          AppTextStyles.displayFontFamily,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: palette.statusSuccess,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
@@ -633,6 +832,83 @@ class _LiveResultRowState extends State<LiveResultRow> {
                                   ),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                              if (isCompleted &&
+                                  result.qualifyingStandard != null &&
+                                  result.qualifyingStandard!.passed &&
+                                  result.qualifyingStandard!.badge
+                                      .trim()
+                                      .isNotEmpty) ...[
+                                const SizedBox(height: 4),
+                                Builder(
+                                  builder: (ctx) {
+                                    final qs = result.qualifyingStandard!;
+                                    final badgeTitle = StringUtils.toTitleCase(
+                                      qs.badge.trim(),
+                                    );
+                                    final countSuffix = qs.details.length > 1
+                                        ? ' (${qs.details.length})'
+                                        : '';
+                                    return InkWell(
+                                      onTap: () => _showQualifyingInfoSheet(
+                                        ctx,
+                                        palette,
+                                        qs,
+                                        primaryTitle,
+                                        formattedTime,
+                                      ),
+                                      borderRadius: BorderRadius.circular(5),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 6,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: palette.statusSuccess
+                                              .withValues(alpha: 0.12),
+                                          borderRadius:
+                                              BorderRadius.circular(5),
+                                          border: Border.all(
+                                            color: palette.statusSuccess
+                                                .withValues(alpha: 0.30),
+                                            width: 0.8,
+                                          ),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(
+                                              Icons.check_circle_rounded,
+                                              size: 11,
+                                              color: palette.statusSuccess,
+                                            ),
+                                            const SizedBox(width: 4),
+                                            Flexible(
+                                              child: Text(
+                                                '$badgeTitle$countSuffix',
+                                                style: TextStyle(
+                                                  fontFamily:
+                                                      AppTextStyles.fontFamily,
+                                                  fontSize: 10.5,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: palette.statusSuccess,
+                                                ),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 4),
+                                            Icon(
+                                              Icons.info_outline_rounded,
+                                              size: 11,
+                                              color: palette.statusSuccess,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    );
+                                  },
                                 ),
                               ],
                             ],

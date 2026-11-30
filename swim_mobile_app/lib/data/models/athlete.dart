@@ -9,6 +9,9 @@ class PersonalBest {
   final int? points;
   final int? rudolphPoints;
   final int? trPoints;
+  final String trPointsStatus;
+  final bool trPointsLowConfidence;
+  final String? trPointsNote;
   final String date;
   final String meetName;
   final String course; // 'SC' veya 'LC'
@@ -22,6 +25,9 @@ class PersonalBest {
     this.points,
     this.rudolphPoints,
     this.trPoints,
+    this.trPointsStatus = 'veri_yok',
+    this.trPointsLowConfidence = false,
+    this.trPointsNote,
     required this.date,
     required this.meetName,
     required this.course,
@@ -37,6 +43,10 @@ class PersonalBest {
       points: json['points'] as int?,
       rudolphPoints: json['rudolph_points'] as int?,
       trPoints: json['tr_points'] as int?,
+      trPointsStatus: json['tr_points_status'] as String? ??
+          (json['tr_points'] != null ? 'ok' : 'veri_yok'),
+      trPointsLowConfidence: json['tr_points_low_confidence'] as bool? ?? false,
+      trPointsNote: json['tr_points_note'] as String?,
       date: json['date'] as String? ?? '',
       meetName: json['meet_name'] as String? ?? '',
       course: json['course'] as String? ?? 'LC',
@@ -140,6 +150,9 @@ class AthleteRaceHistoryItem {
   final int? points;
   final int? rudolphPoints;
   final int? trPoints;
+  final String trPointsStatus;
+  final bool trPointsLowConfidence;
+  final String? trPointsNote;
   final String clubName;
 
   AthleteRaceHistoryItem({
@@ -161,6 +174,9 @@ class AthleteRaceHistoryItem {
     this.points,
     this.rudolphPoints,
     this.trPoints,
+    this.trPointsStatus = 'veri_yok',
+    this.trPointsLowConfidence = false,
+    this.trPointsNote,
     required this.clubName,
   });
 
@@ -184,6 +200,10 @@ class AthleteRaceHistoryItem {
       points: json['points'] as int?,
       rudolphPoints: json['rudolph_points'] as int?,
       trPoints: json['tr_points'] as int?,
+      trPointsStatus: json['tr_points_status'] as String? ??
+          (json['tr_points'] != null ? 'ok' : 'veri_yok'),
+      trPointsLowConfidence: json['tr_points_low_confidence'] as bool? ?? false,
+      trPointsNote: json['tr_points_note'] as String?,
       clubName: json['club_name'] as String? ?? '',
     );
   }

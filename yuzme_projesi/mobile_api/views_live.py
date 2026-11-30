@@ -4,9 +4,9 @@ from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone as dt_timezone
 from django.db.models import Count, Min, Q
 from django.views.decorators.http import require_GET
-from sonuclar.models import CanliYaris, YarisSonucu
+from sonuclar.models import BarajKurali, CanliYaris, YarisSonucu
 from sonuclar.live_engine import parse_tr_date_range
-from sonuclar.local_baraj_parser import _fold_tr
+from sonuclar.local_baraj_parser import _fold_tr, _normalize_stil, evaluate_baraj_for_result
 from .utils import (
     api_response,
     api_error,
@@ -15,10 +15,227 @@ from .utils import (
     map_result_status,
     map_stroke,
     parse_qualifying_standard,
+    detect_course,
     compute_age_group_info,
 )
 
 TR_TIMEZONE = dt_timezone(timedelta(hours=3))
+
+
+def _norm_baraj_gender(raw_gender: str) -> str:
+    g = _fold_tr(raw_gender or "")
+    if "erkek" in g:
+        return "erkek"
+    if "kadin" in g or "bayan" in g:
+        return "kadin"
+    return ""
+
+
+def _is_relay_or_corrupted_baraj(baraj_text: str, stil_text: str) -> bool:
+    s_low = (stil_text or "").lower()
+    if "bayrak" in s_low or "4x" in s_low or "4 x" in s_low:
+        return True
+    b_raw = (baraj_text or "").strip()
+    if not b_raw:
+        return False
+    # Bayrak yarışı sporcu listelerinin yanlışlıkla baraj sütununa yazıldığı kayıtları ele
+    if "*" in b_raw or ("(" in b_raw and ")" in b_raw and "," in b_raw):
+        return True
+    return False
+
+
+_TR_SHORT_MONTHS = {
+    "01": "Oca",
+    "02": "Şub",
+    "03": "Mar",
+    "04": "Nis",
+    "05": "May",
+    "06": "Haz",
+    "07": "Tem",
+    "08": "Ağu",
+    "09": "Eyl",
+    "10": "Eki",
+    "11": "Kas",
+    "12": "Ara",
+}
+
+
+def _format_short_tr_date(date_iso: str) -> str:
+    m = re.match(r"^(\d{4})-(\d{2})-\d{2}$", str(date_iso or "").strip())
+    if not m:
+        return ""
+    year, month = m.group(1), m.group(2)
+    m_name = _TR_SHORT_MONTHS.get(month)
+    return f"{m_name} {year}" if m_name else year
+
+
+def _format_baraj_meet_name(rule, rule_date: str = "") -> str:
+    """Baraj kuralı için en okunaklı şampiyona/belge adını ve kısa tarihini döndürür."""
+    if rule.belge and getattr(rule.belge, "baslik", None):
+        name = str(rule.belge.baslik).strip()
+    elif rule.event and getattr(rule.event, "musabaka_adi", None):
+        name = str(rule.event.musabaka_adi).strip()
+    else:
+        name = str(rule.baraj_adi or "Katılım Barajı").strip()
+
+    short_dt = _format_short_tr_date(rule_date)
+    if short_dt and short_dt.lower() not in name.lower():
+        name = f"{name} ({short_dt})"
+    return name
+
+
+def _extract_rule_date_iso(rule) -> str:
+    """Baraj kuralının başlangıç tarihini YYYY-MM-DD olarak döndürür."""
+    for cand in (
+        getattr(rule.belge, "baslangic_tarihi", None) if rule.belge else None,
+        getattr(rule.event, "yaris_tarihi_baslangic", None) if rule.event else None,
+    ):
+        s = str(cand or "").strip()
+        if re.match(r"^\d{4}-\d{2}-\d{2}$", s):
+            return s
+    return ""
+
+
+def _build_baraj_rule_index(course_label: str, min_date_iso: str = ""):
+    """Aktif havuz tipine ve yarış tarihinden sonrasına göre Katılım Barajı kurallarını indeksler."""
+    index = defaultdict(list)
+    qs = (
+        BarajKurali.objects.select_related("belge", "event")
+        .filter(havuz=course_label, sure_saniye__gt=0)
+        .exclude(baraj_turu__icontains="Harc")
+        .only(
+            "baraj_adi",
+            "baraj_turu",
+            "havuz",
+            "cinsiyet",
+            "yas_etiketi",
+            "mesafe",
+            "stil",
+            "dogum_yillari",
+            "max_dogum_yili",
+            "min_yas",
+            "max_yas",
+            "sure",
+            "sure_saniye",
+            "belge__baslik",
+            "belge__baslangic_tarihi",
+            "event__musabaka_adi",
+            "event__yaris_tarihi_baslangic",
+        )
+    )
+    for rule in qs:
+        rule_date = _extract_rule_date_iso(rule)
+        if min_date_iso and rule_date and rule_date < min_date_iso:
+            continue
+        g_key = _norm_baraj_gender(rule.cinsiyet)
+        s_key = _normalize_stil(rule.stil or "")
+        if not g_key or not s_key or not rule.mesafe:
+            continue
+        index[(g_key, int(rule.mesafe), s_key)].append((rule_date, rule))
+    return index
+
+
+def _match_baraj_kurali(rule_index, gender_key: str, mesafe: int, stil_key: str, derece_sn: float, birth_year, age):
+    rules = rule_index.get((gender_key, mesafe, stil_key))
+    if not rules:
+        return []
+    matched = []
+    seen_meets = set()
+    # Tarihe göre en yakın şampiyonalar önce gelsin
+    sorted_rules = sorted(rules, key=lambda item: (item[0] or "9999-99-99", float(item[1].sure_saniye)))
+    for rule_date, rule in sorted_rules:
+        if derece_sn > float(rule.sure_saniye):
+            continue
+        has_age_constraint = False
+        matched_age = False
+        if rule.dogum_yillari:
+            has_age_constraint = True
+            if birth_year and birth_year in rule.dogum_yillari:
+                matched_age = True
+        if not matched_age and rule.max_dogum_yili:
+            has_age_constraint = True
+            if birth_year and birth_year <= int(rule.max_dogum_yili):
+                matched_age = True
+        if not matched_age and (rule.min_yas is not None or rule.max_yas is not None):
+            has_age_constraint = True
+            if age is not None:
+                lo_ok = rule.min_yas is None or age >= int(rule.min_yas)
+                hi_ok = rule.max_yas is None or age <= int(rule.max_yas)
+                if lo_ok and hi_ok:
+                    matched_age = True
+        if has_age_constraint and not matched_age:
+            continue
+
+        meet_name = _format_baraj_meet_name(rule, rule_date)
+        dedup_key = (meet_name.lower(), rule_date)
+        if dedup_key in seen_meets:
+            continue
+        seen_meets.add(dedup_key)
+        matched.append({
+            "meet_name": meet_name,
+            "date": rule_date or None,
+            "standard_time": (rule.sure or "").strip() or None,
+            "pool": rule.havuz or None,
+            "age_label": (rule.yas_etiketi or "").strip() or None,
+        })
+    return matched
+
+
+def _evaluate_live_qualifying_standard(r, live, course_code: str, event_year: int, rule_index):
+    """Canlı sonuç satırı için Katılım Barajı geçti/geçmedi bilgisini döndürür."""
+    stil_text = (r.stil or "").strip()
+    if _is_relay_or_corrupted_baraj(r.baraj, stil_text):
+        return None
+
+    stored = parse_qualifying_standard(r.baraj)
+    if stored:
+        if "harc" in _fold_tr(stored.get("badge", "")):
+            return None
+        return stored
+
+    sec = r.derece_saniye
+    if not sec or sec <= 0 or not r.mesafe or not stil_text:
+        return None
+
+    birth_year = r.sporcu.dogum_yili if (r.sporcu and r.sporcu.dogum_yili) else None
+    eff_age = r.hesaplanan_yas or r.sporcu_yas
+    if not birth_year and eff_age and eff_age > 0 and event_year:
+        birth_year = event_year - int(eff_age)
+    if not eff_age and birth_year and event_year:
+        eff_age = event_year - int(birth_year)
+
+    if isinstance(live.barajlar, dict) and live.barajlar.get("barajlar"):
+        passed_label = evaluate_baraj_for_result(
+            live.barajlar,
+            cinsiyet=r.cinsiyet or "",
+            mesafe=int(r.mesafe),
+            stil=stil_text,
+            derece_saniye=float(sec),
+            birth_year=birth_year,
+            course=course_code,
+        )
+        if passed_label and "harc" not in _fold_tr(passed_label):
+            return {"passed": True, "badge": passed_label, "details": []}
+
+    g_key = _norm_baraj_gender(r.cinsiyet or "")
+    s_key = _normalize_stil(stil_text)
+    if g_key and s_key:
+        details = _match_baraj_kurali(
+            rule_index,
+            g_key,
+            int(r.mesafe),
+            s_key,
+            float(sec),
+            birth_year,
+            eff_age,
+        )
+        if details:
+            return {
+                "passed": True,
+                "badge": "Katılım Barajı",
+                "details": details,
+            }
+    return None
 
 
 def _extract_live_meet_dates(m: CanliYaris):
@@ -341,8 +558,8 @@ def get_live_feed(request, live_id: int):
         }, request=request, cache_seconds=10)
 
     only_fields = [
-        'id', 'event_id', 'yaris_no', 'gun', 'tahmini_saat', 'mesafe', 'stil', 'seri', 'kulvar', 'sira',
-        'derece', 'derece_saniye', 'giris_derecesi', 'puan', 'uyari_notu',
+        'id', 'event_id', 'yaris_no', 'gun', 'tahmini_saat', 'mesafe', 'stil', 'cinsiyet', 'seri', 'kulvar', 'sira',
+        'derece', 'derece_saniye', 'giris_derecesi', 'puan', 'baraj', 'uyari_notu',
         'hesaplanan_yas', 'sporcu_yas', 'yas_grubu',
         'sporcu_id', 'sporcu__sporcu_adi', 'sporcu__dogum_yili',
         'kulup_id', 'kulup__kulup_adi',
@@ -462,6 +679,16 @@ def get_live_feed(request, live_id: int):
     if not event_year:
         event_year = datetime.now(TR_TIMEZONE).year
 
+    meet_start_iso, _ = _extract_live_meet_dates(live)
+    course_source = (
+        (live.event.havuz if live.event and live.event.havuz in ('25m', '50m') else None)
+        or (live.event.musabaka_adi if live.event else None)
+        or live.musabaka_adi
+    )
+    course_code = 'SC' if course_source == '25m' else ('LC' if course_source == '50m' else detect_course(course_source))
+    course_label = '25m' if course_code == 'SC' else '50m'
+    baraj_rule_index = _build_baraj_rule_index(course_label, meet_start_iso) if results_raw else {}
+
     feed_data = []
 
     for r in results_raw:
@@ -469,6 +696,11 @@ def get_live_feed(request, live_id: int):
         seed_cs = seconds_to_cs(r.giris_derecesi)
         res_status = map_result_status(r.derece, r.sira)
         age_group_label, age_group_order = compute_age_group_info(r, event_year)
+        qualifying_standard = (
+            _evaluate_live_qualifying_standard(r, live, course_code, event_year, baraj_rule_index)
+            if res_status == 'OK'
+            else None
+        )
 
         feed_data.append({
             'id': r.id,
@@ -488,6 +720,7 @@ def get_live_feed(request, live_id: int):
             'result_status': res_status,
             'warning_note': (r.uyari_notu or '').strip() or None,
             'points': r.puan if (r.puan and r.puan > 0) else None,
+            'qualifying_standard': qualifying_standard,
             'split_times': None if summary_only else (r.ara_dereceler if isinstance(r.ara_dereceler, dict) and r.ara_dereceler else None),
             'age_group': age_group_label,
             'age_group_order': age_group_order,

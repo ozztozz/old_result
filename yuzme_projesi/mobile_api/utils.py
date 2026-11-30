@@ -184,7 +184,7 @@ def cache_api_response(ttl: int):
                 return view_func(request, *args, **kwargs)
 
             raw_key = f"{request.scheme}://{request.get_host()}{request.get_full_path()}"
-            if '/live/' in request.path:
+            if '/live/' in request.path or '/athletes/' in request.path:
                 try:
                     from sonuclar.live_redis import get_live_global_version
                     raw_key = f"{raw_key}|lv={get_live_global_version()}"

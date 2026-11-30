@@ -1209,7 +1209,6 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
                                                     ),
                                                   ),
                                                 ),
-                                              if (pb.trPoints != null)
                                                 Container(
                                                   padding: const EdgeInsets
                                                       .symmetric(
@@ -1217,11 +1216,13 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
                                                     vertical: 1.5,
                                                   ),
                                                   decoration: BoxDecoration(
-                                                    color: (palette.isDark
-                                                            ? const Color(
-                                                                0xFFA78BFA)
-                                                            : const Color(
-                                                                0xFF7C3AED))
+                                                    color: (pb.trPoints != null
+                                                            ? (palette.isDark
+                                                                ? const Color(
+                                                                    0xFFA78BFA)
+                                                                : const Color(
+                                                                    0xFF7C3AED))
+                                                            : palette.textMuted)
                                                         .withValues(
                                                             alpha: 0.14),
                                                     borderRadius:
@@ -1229,18 +1230,22 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
                                                             6),
                                                   ),
                                                   child: Text(
-                                                    'TR ${pb.trPoints}/100',
+                                                    pb.trPoints != null
+                                                        ? 'TR ${pb.trPoints}/100${pb.trPointsLowConfidence ? ' · Düşük güven' : ''}'
+                                                        : 'TR veri yok',
                                                     style: TextStyle(
                                                       fontFamily: AppTextStyles
                                                           .fontFamily,
                                                       fontSize: 9.5,
                                                       fontWeight:
                                                           FontWeight.w700,
-                                                      color: palette.isDark
-                                                          ? const Color(
-                                                              0xFFA78BFA)
-                                                          : const Color(
-                                                              0xFF7C3AED),
+                                                      color: pb.trPoints != null
+                                                          ? (palette.isDark
+                                                              ? const Color(
+                                                                  0xFFA78BFA)
+                                                              : const Color(
+                                                                  0xFF7C3AED))
+                                                          : palette.textMuted,
                                                       fontFeatures: const [
                                                         FontFeature
                                                             .tabularFigures(),

@@ -346,19 +346,23 @@ class _PbHistorySheetState extends State<PbHistorySheet> {
                                   accent: palette.primary,
                                 ),
                               ],
-                              if (widget.pb.trPoints != null) ...[
-                                AppSpacing.hSm,
-                                _buildKpiBox(
-                                  palette,
-                                  fill: palette.surface,
-                                  shadow: cardShadow,
-                                  label: 'TR Puan',
-                                  value: '${widget.pb.trPoints}/100',
-                                  accent: palette.isDark
-                                      ? const Color(0xFFA78BFA)
-                                      : const Color(0xFF7C3AED),
-                                ),
-                              ],
+                              AppSpacing.hSm,
+                              _buildKpiBox(
+                                palette,
+                                fill: palette.surface,
+                                shadow: cardShadow,
+                                label: widget.pb.trPointsLowConfidence
+                                    ? 'TR (Düşük Güven)'
+                                    : 'TR Puan',
+                                value: widget.pb.trPoints != null
+                                    ? '${widget.pb.trPoints}/100'
+                                    : 'veri yok',
+                                accent: widget.pb.trPoints != null
+                                    ? (palette.isDark
+                                        ? const Color(0xFFA78BFA)
+                                        : const Color(0xFF7C3AED))
+                                    : palette.textMuted,
+                              ),
                               AppSpacing.hSm,
                               _buildKpiBox(
                                 palette,
@@ -370,6 +374,17 @@ class _PbHistorySheetState extends State<PbHistorySheet> {
                               ),
                             ],
                           ),
+                          if (widget.pb.trPointsNote != null) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              widget.pb.trPointsNote!,
+                              style: TextStyle(
+                                fontFamily: AppTextStyles.fontFamily,
+                                fontSize: 11,
+                                color: palette.textMuted,
+                              ),
+                            ),
+                          ],
                           AppSpacing.v12,
 
                           // Hedef Reglaman Barajı Kartları

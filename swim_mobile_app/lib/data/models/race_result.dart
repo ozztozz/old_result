@@ -1,15 +1,51 @@
 // Yarış Sonucu ve Baraj Modelleri
 
+class QualifyingStandardDetail {
+  final String meetName;
+  final String? date;
+  final String? standardTime;
+  final String? pool;
+  final String? ageLabel;
+
+  QualifyingStandardDetail({
+    required this.meetName,
+    this.date,
+    this.standardTime,
+    this.pool,
+    this.ageLabel,
+  });
+
+  factory QualifyingStandardDetail.fromJson(Map<String, dynamic> json) {
+    return QualifyingStandardDetail(
+      meetName: json['meet_name'] as String? ?? 'Katılım Barajı',
+      date: json['date'] as String?,
+      standardTime: json['standard_time'] as String?,
+      pool: json['pool'] as String?,
+      ageLabel: json['age_label'] as String?,
+    );
+  }
+}
+
 class QualifyingStandard {
   final bool passed;
   final String badge;
+  final List<QualifyingStandardDetail> details;
 
-  QualifyingStandard({required this.passed, required this.badge});
+  QualifyingStandard({
+    required this.passed,
+    required this.badge,
+    this.details = const [],
+  });
 
   factory QualifyingStandard.fromJson(Map<String, dynamic> json) {
+    final detailsRaw = json['details'] as List<dynamic>? ?? const [];
     return QualifyingStandard(
       passed: json['passed'] as bool? ?? false,
       badge: json['badge'] as String? ?? '',
+      details: detailsRaw
+          .whereType<Map<String, dynamic>>()
+          .map(QualifyingStandardDetail.fromJson)
+          .toList(),
     );
   }
 }

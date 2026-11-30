@@ -8,7 +8,7 @@ from django.utils import timezone
 from sonuclar.models import Sporcu, YarisSonucu, CanliYaris
 from sonuclar.local_baraj_parser import _fold_tr, _normalize_stil
 from sonuclar.rudolph_calc import compute_rudolph_points
-from sonuclar.tr_score_calc import compute_tr_points
+from sonuclar.tr_score_calc import compute_tr_points_detail
 from .utils import (
     api_response,
     api_error,
@@ -112,23 +112,40 @@ def get_athlete_detail(request, athlete_id: int):
                 time_cs=t_cs,
                 month=pb_month,
             )
-            tr_pts = compute_tr_points(
+            tr_detail = compute_tr_points_detail(
                 gender=athlete.cinsiyet,
                 age=pb_age,
                 stroke=stroke_code,
                 distance=r.mesafe,
                 time_cs=t_cs,
                 month=pb_month,
+                course=c,
+                year=ref_year,
             )
+            fina_pts = r.puan if (r.puan and r.puan > 0) else None
             item = {
                 'distance': r.mesafe,
                 'stroke': stroke_code,
                 'stroke_label': r.stil.strip(),
                 'time': r.derece,
                 'time_cs': t_cs,
-                'points': r.puan if (r.puan and r.puan > 0) else None,
+                'points': fina_pts,
                 'rudolph_points': rudolph_pts,
-                'tr_points': tr_pts,
+                'tr_points': tr_detail['points'],
+                'tr_points_status': tr_detail['status'],
+                'tr_points_low_confidence': tr_detail['low_confidence'],
+                'tr_points_note': tr_detail['note'],
+                'tr_points_pooled_years': tr_detail['pooled_years_points'],
+                'tr_points_pooled_years_label': tr_detail['pooled_years_label'],
+                'tr_points_method_used': tr_detail['method_used'],
+                'tr_points_n_own': tr_detail['n_own'],
+                'tr_points_n_effective': tr_detail['n_effective'],
+                'tr_points_confidence_flag': tr_detail['confidence_flag'],
+                'tr_points_partial_year': tr_detail['partial_year'],
+                'international_reference': {
+                    'fina': fina_pts,
+                    'rudolph': rudolph_pts,
+                },
                 'date': pb_date,
                 'meet_name': r.event.musabaka_adi if r.event else '',
                 'course': c,
@@ -263,7 +280,19 @@ def get_athlete_races(request, athlete_id: int):
         race_date = r.event.yaris_tarihi_baslangic if r.event else ''
         stroke_code = map_stroke(r.stil)
         rudolph_pts = None
-        tr_pts = None
+        tr_detail = {
+            'points': None,
+            'status': 'veri_yok',
+            'low_confidence': False,
+            'note': None,
+            'pooled_years_points': None,
+            'pooled_years_label': None,
+            'method_used': None,
+            'n_own': None,
+            'n_effective': None,
+            'confidence_flag': None,
+            'partial_year': False,
+        }
         if res_status == 'OK' and time_cs and athlete.dogum_yili and athlete.dogum_yili > 1900:
             has_yr = bool(race_date and len(race_date) >= 4 and race_date[:4].isdigit())
             ref_yr = int(race_date[:4]) if has_yr else timezone.now().year
@@ -280,15 +309,18 @@ def get_athlete_races(request, athlete_id: int):
                 time_cs=time_cs,
                 month=race_month,
             )
-            tr_pts = compute_tr_points(
+            tr_detail = compute_tr_points_detail(
                 gender=athlete.cinsiyet,
                 age=ref_yr - athlete.dogum_yili,
                 stroke=stroke_code,
                 distance=r.mesafe,
                 time_cs=time_cs,
                 month=race_month,
+                course=course,
+                year=ref_yr,
             )
 
+        fina_pts = r.puan if (r.puan and r.puan > 0) else None
         races_data.append({
             'id': r.id,
             'meet_id': r.event_id,
@@ -305,9 +337,23 @@ def get_athlete_races(request, athlete_id: int):
             'time': r.derece if r.derece != 'Bekleniyor' else None,
             'time_cs': time_cs if res_status == 'OK' else None,
             'result_status': res_status,
-            'points': r.puan if (r.puan and r.puan > 0) else None,
+            'points': fina_pts,
             'rudolph_points': rudolph_pts,
-            'tr_points': tr_pts,
+            'tr_points': tr_detail['points'],
+            'tr_points_status': tr_detail['status'],
+            'tr_points_low_confidence': tr_detail['low_confidence'],
+            'tr_points_note': tr_detail['note'],
+            'tr_points_pooled_years': tr_detail['pooled_years_points'],
+            'tr_points_pooled_years_label': tr_detail['pooled_years_label'],
+            'tr_points_method_used': tr_detail['method_used'],
+            'tr_points_n_own': tr_detail['n_own'],
+            'tr_points_n_effective': tr_detail['n_effective'],
+            'tr_points_confidence_flag': tr_detail['confidence_flag'],
+            'tr_points_partial_year': tr_detail['partial_year'],
+            'international_reference': {
+                'fina': fina_pts,
+                'rudolph': rudolph_pts,
+            },
             'qualifying_standard': standard,
             'club_name': r.kulup.kulup_adi if r.kulup else '',
         })
