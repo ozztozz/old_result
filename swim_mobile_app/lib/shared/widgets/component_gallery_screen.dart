@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../core/theme/swim_theme.dart';
 import '../../data/models/race_result.dart';
+import 'live_result_row.dart';
 import 'status_badge.dart';
-import 'swim_result_card.dart';
 
 /// Bileşen Galerisi Ekranı (Component Gallery / Design System Showcase)
 /// Tüm tasarım sistemi bileşenlerini, renklerini, rozetlerini ve dinamik font taşma testlerini tek yerde sunar.
@@ -132,7 +132,8 @@ class _ComponentGalleryScreenState extends State<ComponentGalleryScreen> {
             // 5. Örnek Sonuç Kartları
             const Text('4. Sonuç Kartları (FittedBox Taşma Korumalı)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
             const SizedBox(height: 8),
-            SwimResultCard(
+            LiveResultRow(
+              showDivider: true,
               result: RaceResult(
                 id: 1,
                 eventNo: '1',
@@ -153,7 +154,8 @@ class _ComponentGalleryScreenState extends State<ComponentGalleryScreen> {
                 clubName: 'Fenerbahçe Spor Kulübü',
               ),
             ),
-            SwimResultCard(
+            LiveResultRow(
+              showDivider: true,
               result: RaceResult(
                 id: 2,
                 eventNo: '1',
@@ -174,7 +176,8 @@ class _ComponentGalleryScreenState extends State<ComponentGalleryScreen> {
                 clubName: 'Galatasaray Spor Kulübü',
               ),
             ),
-            SwimResultCard(
+            LiveResultRow(
+              showDivider: true,
               result: RaceResult(
                 id: 3,
                 eventNo: '1',
@@ -195,7 +198,8 @@ class _ComponentGalleryScreenState extends State<ComponentGalleryScreen> {
                 clubName: 'Enka Spor Kulübü',
               ),
             ),
-            SwimResultCard(
+            LiveResultRow(
+              showDivider: true,
               result: RaceResult(
                 id: 4,
                 eventNo: '1',
@@ -212,7 +216,8 @@ class _ComponentGalleryScreenState extends State<ComponentGalleryScreen> {
                 clubName: 'Ankara Yüzme Kulübü',
               ),
             ),
-            SwimResultCard(
+            LiveResultRow(
+              showDivider: true,
               result: RaceResult(
                 id: 5,
                 eventNo: '1',

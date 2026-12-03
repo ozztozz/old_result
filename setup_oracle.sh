@@ -86,6 +86,13 @@ server {
 
     client_max_body_size 50M;
 
+    gzip on;
+    gzip_vary on;
+    gzip_proxied any;
+    gzip_min_length 1024;
+    gzip_comp_level 6;
+    gzip_types text/plain text/css application/json application/javascript text/xml application/xml application/wasm font/ttf font/otf image/svg+xml;
+
     location = /favicon.ico { access_log off; log_not_found off; }
 
     location /static/ {

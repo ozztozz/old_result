@@ -1,19 +1,23 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'core/network/api_client.dart';
 import 'core/services/favorite_athletes_service.dart';
 import 'core/services/favorite_live_meets_service.dart';
 import 'core/services/notification_service.dart';
+import 'core/services/selected_athlete_service.dart';
 import 'core/services/selected_club_service.dart';
 import 'core/services/theme_service.dart';
 import 'data/models/live_meet.dart';
 import 'data/models/meet.dart';
 import 'data/repositories/swim_repository.dart';
+import 'features/home/athlete_home_screen.dart';
 import 'features/home/home_screen.dart';
 import 'features/live/live_screen.dart';
 import 'features/favorites/favorites_screen.dart';
+import 'features/onboarding/onboarding_screen.dart';
 import 'features/splash/splash_screen.dart';
 import 'shared/widgets/app_scaffold.dart';
 
@@ -21,10 +25,11 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
 
-  // Global Tercihler, Tema, Kulüp ve Favori Sporcular Servisi
+  // Global Tercihler, Tema, Kulüp, Seçili Sporcu ve Favori Sporcular Servisi
   await Future.wait([
     ThemeService.instance.init(),
     SelectedClubService.instance.init(),
+    SelectedAthleteService.instance.init(),
     FavoriteAthletesService.instance.init(),
     FavoriteLiveMeetsService.instance.init(),
   ]);
@@ -107,7 +112,26 @@ class SwimApp extends StatelessWidget {
             theme: themeService.lightTheme,
             darkTheme: themeService.darkTheme,
             themeMode: themeService.themeMode,
-            home: SplashScreen(repository: repository),
+            builder: (context, child) {
+              final mq = MediaQuery.of(context);
+              final maxScale = mq.size.width < 360
+                  ? 1.1
+                  : (mq.size.width < 400 ? 1.15 : 1.25);
+              return MediaQuery(
+                data: mq.copyWith(
+                  textScaler: mq.textScaler.clamp(
+                    minScaleFactor: 0.85,
+                    maxScaleFactor: maxScale,
+                  ),
+                ),
+                child: child ?? const SizedBox.shrink(),
+              );
+            },
+            home: kIsWeb
+                ? (SelectedAthleteService.instance.hasSelectedAthlete
+                    ? MainNavigationContainer(repository: repository)
+                    : OnboardingScreen(repository: repository))
+                : SplashScreen(repository: repository),
           ),
         );
       },
@@ -224,11 +248,13 @@ class _MainNavigationContainerState extends State<MainNavigationContainer> {
         screens: [
           _buildTabNavigator(
             0,
-            HomeScreen(
-              repository: widget.repository,
-              onOpenLiveMeet: _openLiveMeetInLiveTab,
-              onOpenMeetInLive: _openMeetInLiveTab,
-            ),
+            SelectedAthleteService.instance.hasSelectedAthlete
+                ? AthleteHomeScreen(repository: widget.repository)
+                : HomeScreen(
+                    repository: widget.repository,
+                    onOpenLiveMeet: _openLiveMeetInLiveTab,
+                    onOpenMeetInLive: _openMeetInLiveTab,
+                  ),
           ),
           _buildTabNavigator(
             1,

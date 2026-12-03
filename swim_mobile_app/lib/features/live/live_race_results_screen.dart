@@ -9,9 +9,11 @@ import '../../core/components/soft_glass_panel.dart';
 import '../../core/services/live_sse_service.dart';
 import '../../core/services/selected_club_service.dart';
 import '../../core/theme/tokens/tokens.dart';
+import '../../core/utils/baraj_matcher.dart';
 import '../../core/utils/race_result_sorter.dart';
 import '../../core/utils/responsive.dart';
 import '../../core/utils/string_utils.dart';
+import '../../data/models/baraj_rule.dart';
 import '../../data/models/live_meet.dart';
 import '../../data/models/race_result.dart';
 import '../../data/repositories/swim_repository.dart';
@@ -32,6 +34,8 @@ class LiveRaceResultsScreen extends StatefulWidget {
   final SwimRepository repository;
   final bool asSheet;
   final ScrollController? sheetScrollController;
+  final String? selectedBarajName;
+  final List<BarajRule> selectedBarajRules;
 
   const LiveRaceResultsScreen({
     super.key,
@@ -40,6 +44,8 @@ class LiveRaceResultsScreen extends StatefulWidget {
     required this.repository,
     this.asSheet = false,
     this.sheetScrollController,
+    this.selectedBarajName,
+    this.selectedBarajRules = const [],
   });
 
   static Future<void> showSheet(
@@ -47,6 +53,8 @@ class LiveRaceResultsScreen extends StatefulWidget {
     required LiveMeetSummary live,
     required LiveEventProgramItem event,
     required SwimRepository repository,
+    String? selectedBarajName,
+    List<BarajRule> selectedBarajRules = const [],
   }) {
     return AppBottomSheet.show<void>(
       context,
@@ -63,6 +71,8 @@ class LiveRaceResultsScreen extends StatefulWidget {
             repository: repository,
             asSheet: true,
             sheetScrollController: scrollController,
+            selectedBarajName: selectedBarajName,
+            selectedBarajRules: selectedBarajRules,
           ),
         ),
       ),
@@ -193,6 +203,19 @@ class _LiveRaceResultsScreenState extends State<LiveRaceResultsScreen> {
   }
 
   bool _hasValidRaceTime(RaceResult r) => LiveResultRow.hasValidRaceTime(r);
+
+  BarajMatchResult? _evaluateBaraj(RaceResult result) {
+    if (widget.selectedBarajRules.isEmpty) return null;
+    return BarajMatcher.evaluate(
+      result,
+      widget.selectedBarajRules,
+      fallbackDistance: widget.event.distance,
+      fallbackStroke: widget.event.stroke.isNotEmpty
+          ? widget.event.stroke
+          : widget.event.strokeLabel,
+      fallbackGender: widget.event.gender,
+    );
+  }
 
   void _applyFilter() {
     var filtered = List<RaceResult>.from(_allResults);
@@ -730,7 +753,7 @@ class _LiveRaceResultsScreenState extends State<LiveRaceResultsScreen> {
       } else {
         pending++;
       }
-      if (r.qualifyingStandard?.passed == true) {
+      if (_evaluateBaraj(r)?.passed == true) {
         passedStandard++;
       }
       final club = r.clubName.trim().isNotEmpty
@@ -897,16 +920,21 @@ class _LiveRaceResultsScreenState extends State<LiveRaceResultsScreen> {
             leftColor: palette.statusSuccess,
             rightColor: palette.statusWarning,
           ),
-          Divider(height: 1, color: palette.divider),
-          buildDualStatRow(
-            title: 'Baraj Durumu',
-            leftLabel: 'Barajı Geçen',
-            leftVal: passedStandard,
-            rightLabel: 'Diğer',
-            rightVal: (total - passedStandard).clamp(0, total),
-            leftColor: palette.accent,
-            rightColor: palette.textSecondary,
-          ),
+          if (widget.selectedBarajRules.isNotEmpty) ...[
+            Divider(height: 1, color: palette.divider),
+            buildDualStatRow(
+              title: widget.selectedBarajName != null &&
+                      widget.selectedBarajName!.trim().isNotEmpty
+                  ? 'Baraj (${widget.selectedBarajName!.trim()})'
+                  : 'Baraj Durumu',
+              leftLabel: 'Barajı Geçen',
+              leftVal: passedStandard,
+              rightLabel: 'Diğer',
+              rightVal: (total - passedStandard).clamp(0, total),
+              leftColor: palette.accent,
+              rightColor: palette.textSecondary,
+            ),
+          ],
           if (topClubs.isNotEmpty) ...[
             Divider(height: 1, color: palette.divider),
             const SizedBox(height: 12),
@@ -1202,6 +1230,7 @@ class _LiveRaceResultsScreenState extends State<LiveRaceResultsScreen> {
                     isMultiGroup ? (index + 1) : _getOverallRank(result),
                 showDivider: !isLast,
                 eventDistance: widget.event.distance,
+                barajMatch: _evaluateBaraj(result),
                 onTap: () => _openAthleteProfile(result),
               );
             }).toList(),
@@ -1281,6 +1310,7 @@ class _LiveRaceResultsScreenState extends State<LiveRaceResultsScreen> {
                 showDivider: !isLast,
                 isPinnedClubRow: true,
                 eventDistance: widget.event.distance,
+                barajMatch: _evaluateBaraj(result),
                 onTap: () => _openAthleteProfile(result),
               );
             }).toList(),

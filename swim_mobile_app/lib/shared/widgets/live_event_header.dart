@@ -37,6 +37,10 @@ class LiveEventHeader extends StatelessWidget {
     final dayText =
         (event.day != null && event.day! > 0) ? '${event.day}. Gün' : '';
     final timeText = (event.estimatedTime ?? '').trim();
+    final dayTimeText = [
+      if (dayText.isNotEmpty) dayText,
+      if (timeText.isNotEmpty) timeText,
+    ].join(' · ');
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -102,58 +106,93 @@ class LiveEventHeader extends StatelessWidget {
               const SizedBox(width: 8),
             ],
             Expanded(
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Flexible(
-                    child: Text(
-                      strokeText,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: AppTextStyles.displayFontFamily,
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
-                        color: palette.textPrimary,
-                      ),
-                    ),
-                  ),
-                  if (genderText.isNotEmpty) ...[
-                    const SizedBox(width: 7),
-                    Tooltip(
-                      message: genderText,
-                      child: Container(
-                        width: 24,
-                        height: 24,
-                        decoration: BoxDecoration(
-                          color: (isFemale
-                                  ? palette.statusLive
-                                  : (isMale
-                                      ? palette.accent
-                                      : palette.infoCyan))
-                              .withValues(alpha: 0.14),
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: (isFemale
-                                    ? palette.statusLive
-                                    : (isMale
-                                        ? palette.accent
-                                        : palette.infoCyan))
-                                .withValues(alpha: 0.35),
-                            width: 1.2,
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          strokeText,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: AppTextStyles.displayFontFamily,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: palette.textPrimary,
                           ),
                         ),
-                        child: Icon(
-                          isFemale
-                              ? Icons.female_rounded
-                              : (isMale
-                                  ? Icons.male_rounded
-                                  : Icons.wc_rounded),
-                          size: 16,
-                          color: isFemale
-                              ? palette.statusLive
-                              : (isMale ? palette.accent : palette.infoCyan),
-                        ),
                       ),
+                      if (genderText.isNotEmpty) ...[
+                        const SizedBox(width: 7),
+                        Tooltip(
+                          message: genderText,
+                          child: Container(
+                            width: 24,
+                            height: 24,
+                            decoration: BoxDecoration(
+                              color: (isFemale
+                                      ? palette.statusLive
+                                      : (isMale
+                                          ? palette.accent
+                                          : palette.infoCyan))
+                                  .withValues(alpha: 0.14),
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: (isFemale
+                                        ? palette.statusLive
+                                        : (isMale
+                                            ? palette.accent
+                                            : palette.infoCyan))
+                                    .withValues(alpha: 0.35),
+                                width: 1.2,
+                              ),
+                            ),
+                            child: Icon(
+                              isFemale
+                                  ? Icons.female_rounded
+                                  : (isMale
+                                      ? Icons.male_rounded
+                                      : Icons.wc_rounded),
+                              size: 16,
+                              color: isFemale
+                                  ? palette.statusLive
+                                  : (isMale ? palette.accent : palette.infoCyan),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  if (dayTimeText.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.schedule_rounded,
+                          size: 11,
+                          color: palette.textSecondary,
+                        ),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            dayTimeText,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: AppTextStyles.fontFamily,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: palette.textSecondary,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ],
@@ -215,81 +254,12 @@ class LiveEventHeader extends StatelessWidget {
             ],
           ],
         ),
-        if (dayText.isNotEmpty ||
-            timeText.isNotEmpty ||
-            ageText.isNotEmpty ||
-            athleteCountBadge != null) ...[
+        if (ageText.isNotEmpty || athleteCountBadge != null) ...[
           const SizedBox(height: 6),
           Wrap(
             spacing: 6,
             runSpacing: 6,
             children: [
-              if (dayText.isNotEmpty)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: palette.accent.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(7),
-                    border: Border.all(
-                      color: palette.accent.withValues(alpha: 0.25),
-                      width: 1,
-                    ),
-                  ),
-                  child: Text(
-                    dayText,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: AppTextStyles.fontFamily,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: palette.accent,
-                    ),
-                  ),
-                ),
-              if (timeText.isNotEmpty)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: palette.surface,
-                    borderRadius: BorderRadius.circular(7),
-                    border: Border.all(
-                      color: palette.border.withValues(alpha: 0.7),
-                      width: 1,
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.schedule_rounded,
-                        size: 11.5,
-                        color: palette.textSecondary,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        timeText,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontFamily: AppTextStyles.fontFamily,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: palette.textSecondary,
-                          fontFeatures: const [
-                            FontFeature.tabularFigures(),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
               if (ageText.isNotEmpty)
                 Container(
                   padding: const EdgeInsets.symmetric(

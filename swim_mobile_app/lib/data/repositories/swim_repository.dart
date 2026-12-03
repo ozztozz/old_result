@@ -220,18 +220,22 @@ class SwimRepository {
     return LiveFeedResponse.fromJson(res.data as Map<String, dynamic>);
   }
 
-  /// Canlı müsabaka özet akışı (yarış başlıkları + her yarışın ilk 3'ü + seçili kulüp/sporcu)
+  /// Canlı müsabaka özet akışı (yarış başlıkları + seçili kulüp/sporcu/favori sporcular)
   Future<LiveFeedResponse> getLiveSummary(
     int liveId, {
     int? clubId,
     String? clubName,
     String? athleteName,
+    List<int>? athleteIds,
   }) async {
     final query = <String, dynamic>{'summary': '1'};
     if (clubId != null) query['club_id'] = clubId;
     if (clubName != null && clubName.isNotEmpty) query['club_name'] = clubName;
     if (athleteName != null && athleteName.isNotEmpty) {
       query['athlete_name'] = athleteName;
+    }
+    if (athleteIds != null && athleteIds.isNotEmpty) {
+      query['athlete_ids'] = athleteIds.join(',');
     }
 
     final res = await apiClient.get('/live/$liveId/feed/', queryParameters: query);

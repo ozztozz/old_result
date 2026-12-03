@@ -57,6 +57,7 @@ class _TabletFakeRepository implements SwimRepository {
     int? clubId,
     String? clubName,
     String? athleteName,
+    List<int>? athleteIds,
   }) async =>
       LiveFeedResponse(
         liveId: liveMeetId,

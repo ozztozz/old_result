@@ -9,7 +9,6 @@ abstract final class AppTextStyles {
   static const String monoFontFamily = 'JetBrainsMono';
   static const List<String> fontFamilyFallback = [
     'NotoSansSymbols2',
-    'NotoColorEmoji',
   ];
 
   // 1. Uygulama Başlığı

@@ -34,17 +34,19 @@ class SectionHeader extends StatelessWidget {
         Expanded(
           child: Text(
             title,
-            maxLines: 1,
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontFamily: AppTextStyles.fontFamily,
               fontSize: 16,
               fontWeight: FontWeight.w600,
+              height: 1.2,
               letterSpacing: -0.2,
               color: palette.textPrimary,
             ),
           ),
         ),
+        if (trailing != null || trailingText != null) const SizedBox(width: 8),
         if (trailing != null)
           trailing!
         else if (trailingText != null)

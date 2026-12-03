@@ -178,12 +178,12 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
                               height: _profileTabBarHeight,
                               tabs: const [
                                 TabItemData(
-                                  title: 'Takvim',
-                                  icon: Icons.calendar_month_outlined,
-                                ),
-                                TabItemData(
                                   title: 'Best Time',
                                   icon: Icons.timer_outlined,
+                                ),
+                                TabItemData(
+                                  title: 'Takvim',
+                                  icon: Icons.calendar_month_outlined,
                                 ),
                                 TabItemData(
                                   title: 'Barajlar',
@@ -200,6 +200,7 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
                             child: TabBarView(
                               controller: _tabController,
                               children: [
+                                _buildBestTimesTab(context, palette, _athlete!),
                                 EventCalendarScreen(
                                   repository: widget.repository,
                                   initialAge: (_athlete!.birthYear != null &&
@@ -208,7 +209,6 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
                                       : null,
                                   embedded: true,
                                 ),
-                                _buildBestTimesTab(context, palette, _athlete!),
                                 _buildBarajlarTab(context, palette),
                                 _buildScoutAnalysisTab(context, palette, _athlete!),
                               ],

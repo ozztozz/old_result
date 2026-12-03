@@ -195,7 +195,6 @@ def get_relay_simulator(request):
 
 
 @require_GET
-@cache_api_response(120)
 def get_rankings(request):
     """
     Branş, mesafe, cinsiyet, kulvar, il ve doğum yılına göre Top 25 sporcu sıralaması.
@@ -276,7 +275,7 @@ def get_rankings(request):
     for idx, item in enumerate(ranked, start=1):
         item['rank'] = idx
 
-    return api_response({'data': ranked}, request=request, cache_seconds=60)
+    return api_response({'data': ranked}, request=request, cache_seconds=0)
 
 
 @require_GET

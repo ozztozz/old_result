@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:swim_mobile_app/core/services/favorite_athletes_service.dart';
 import 'package:swim_mobile_app/core/services/favorite_live_meets_service.dart';
+import 'package:swim_mobile_app/core/services/selected_club_service.dart';
 import 'package:swim_mobile_app/core/theme/app_theme.dart';
 import 'package:swim_mobile_app/data/models/live_meet.dart';
 import 'package:swim_mobile_app/data/models/meet.dart';
@@ -13,13 +15,14 @@ import 'package:swim_mobile_app/shared/widgets/modern_filter_chips.dart';
 
 class _FakeLiveScreenRepository implements SwimRepository {
   final List<LiveMeetSummary> meets;
+  final List<RaceResult> summaryResults;
   int getLiveEventsCalls = 0;
   int getLiveSummaryCalls = 0;
   int getLiveFeedFullCalls = 0;
   int getMeetDetailCalls = 0;
   int getMeetResultsCalls = 0;
 
-  _FakeLiveScreenRepository(this.meets);
+  _FakeLiveScreenRepository(this.meets, {this.summaryResults = const []});
 
   @override
   Future<MeetDetail> getMeetDetail(int meetId) async {
@@ -73,6 +76,7 @@ class _FakeLiveScreenRepository implements SwimRepository {
     int? clubId,
     String? clubName,
     String? athleteName,
+    List<int>? athleteIds,
   }) async {
     getLiveSummaryCalls++;
     return LiveFeedResponse(
@@ -91,7 +95,7 @@ class _FakeLiveScreenRepository implements SwimRepository {
           totalAthletes: 16,
         ),
       ],
-      data: const [],
+      data: summaryResults,
     );
   }
 
@@ -425,6 +429,123 @@ void main() {
       expect(find.textContaining('Serbest'), findsWidgets);
       expect(find.byType(LiveMeetDetailScreen), findsNothing);
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'LiveScreen race cards hide top-3 and show deduplicated selected club & favorite athletes',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      await SelectedClubService.instance.setClub(id: 10, name: 'Fenerbahçe SK');
+      await FavoriteAthletesService.instance.clearAll();
+      await FavoriteAthletesService.instance.toggleFavorite(102); // both team & fav
+      await FavoriteAthletesService.instance.toggleFavorite(103); // fav only
+
+      addTearDown(() async {
+        await SelectedClubService.instance.clearClub();
+        await FavoriteAthletesService.instance.clearAll();
+      });
+
+      final results = [
+        RaceResult(
+          id: 1,
+          eventNo: '1',
+          stroke: 'free',
+          strokeLabel: 'Serbest',
+          heat: '1',
+          lane: 4,
+          rank: '1',
+          time: '50.10',
+          resultStatus: 'OK',
+          source: 'live',
+          athleteId: 100,
+          athleteName: 'DIĞER BIRINCI',
+          clubId: 99,
+          clubName: 'Rakip Kulüp',
+        ),
+        RaceResult(
+          id: 2,
+          eventNo: '1',
+          stroke: 'free',
+          strokeLabel: 'Serbest',
+          heat: '1',
+          lane: 5,
+          rank: '2',
+          time: '50.50',
+          resultStatus: 'OK',
+          source: 'live',
+          athleteId: 101,
+          athleteName: 'TAKIM SPORCUSU',
+          clubId: 10,
+          clubName: 'Fenerbahçe SK',
+        ),
+        RaceResult(
+          id: 3,
+          eventNo: '1',
+          stroke: 'free',
+          strokeLabel: 'Serbest',
+          heat: '1',
+          lane: 3,
+          rank: '3',
+          time: '51.00',
+          resultStatus: 'OK',
+          source: 'live',
+          athleteId: 102,
+          athleteName: 'ORTAK SPORCU',
+          clubId: 10,
+          clubName: 'Fenerbahçe SK',
+        ),
+        RaceResult(
+          id: 4,
+          eventNo: '1',
+          stroke: 'free',
+          strokeLabel: 'Serbest',
+          heat: '2',
+          lane: 2,
+          rank: '6',
+          time: '52.40',
+          resultStatus: 'OK',
+          source: 'live',
+          athleteId: 103,
+          athleteName: 'FAVORI SPORCU',
+          clubId: 88,
+          clubName: 'Başka Kulüp',
+        ),
+      ];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(const CoolSophisticatedLightPalette()),
+          home: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(360, 780),
+              disableAnimations: true,
+            ),
+            child: LiveScreen(
+              repository: _FakeLiveScreenRepository(
+                _sampleMeets(),
+                summaryResults: results,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      // 1st place from another club (not favorite) must NOT be shown
+      expect(find.text('Diger Birinci'), findsNothing);
+      expect(find.text('50.10'), findsNothing);
+
+      // Selected club athlete & favorite athlete ARE shown
+      expect(find.text('Takim Sporcusu'), findsOneWidget);
+      expect(find.text('50.50'), findsOneWidget);
+      expect(find.text('Favori Sporcu'), findsOneWidget);
+      expect(find.text('52.40'), findsOneWidget);
+
+      // Athlete in both selected club and favorites is deduplicated (shown once)
+      expect(find.text('Ortak Sporcu'), findsOneWidget);
+      expect(find.text('51.00'), findsOneWidget);
     },
   );
 }

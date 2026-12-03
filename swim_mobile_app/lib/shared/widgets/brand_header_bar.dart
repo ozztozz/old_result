@@ -12,9 +12,9 @@ class BrandHeaderBar extends StatelessWidget {
     this.actions = const [],
     this.padding = const EdgeInsets.fromLTRB(
       AppSpacing.s20,
-      10,
+      6,
       AppSpacing.s20,
-      AppSpacing.xs,
+      4,
     ),
   });
 
@@ -46,8 +46,8 @@ class BrandHeaderBar extends StatelessWidget {
             const SizedBox(width: 10),
           ],
           SizedBox(
-            width: 38,
-            height: 38,
+            width: 32,
+            height: 32,
             child: ClipOval(
               child: Image.asset(
                 'assets/images/app_logo.png',
@@ -55,7 +55,7 @@ class BrandHeaderBar extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 8),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -66,7 +66,7 @@ class BrandHeaderBar extends StatelessWidget {
                     style: TextStyle(
                       fontFamily: AppTextStyles.displayFontFamily,
                       fontFamilyFallback: AppTextStyles.fontFamilyFallback,
-                      fontSize: 20,
+                      fontSize: 17,
                       fontWeight: FontWeight.w800,
                       letterSpacing: -0.5,
                       height: 1.0,
@@ -83,7 +83,7 @@ class BrandHeaderBar extends StatelessWidget {
                     ],
                   ),
                 ),
-                const SizedBox(height: 2),
+                const SizedBox(height: 1),
                 Text(
                   subtitle,
                   maxLines: 1,
@@ -91,7 +91,7 @@ class BrandHeaderBar extends StatelessWidget {
                   style: TextStyle(
                     fontFamily: AppTextStyles.displayFontFamily,
                     fontFamilyFallback: AppTextStyles.fontFamilyFallback,
-                    fontSize: 11.5,
+                    fontSize: 10.5,
                     fontWeight: FontWeight.w600,
                     color: palette.accent,
                     letterSpacing: 0.2,

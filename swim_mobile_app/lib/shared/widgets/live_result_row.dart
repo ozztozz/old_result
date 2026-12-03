@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/services/selected_club_service.dart';
 import '../../core/theme/tokens/tokens.dart';
+import '../../core/utils/baraj_matcher.dart';
 import '../../core/utils/string_utils.dart';
 import '../../core/utils/swim_time_formatter.dart';
 import '../../data/models/race_result.dart';
@@ -21,6 +22,7 @@ class LiveResultRow extends StatefulWidget {
   final String? leadingBadgeText;
   final VoidCallback? onTap;
   final Future<Map<String, String>?> Function()? onLoadSplits;
+  final BarajMatchResult? barajMatch;
 
   const LiveResultRow({
     super.key,
@@ -35,6 +37,7 @@ class LiveResultRow extends StatefulWidget {
     this.leadingBadgeText,
     this.onTap,
     this.onLoadSplits,
+    this.barajMatch,
   });
 
   /// Verilen sonucun geçerli bir yarış derecesi içerip içermediğini döndürür.
@@ -643,8 +646,8 @@ class _LiveResultRowState extends State<LiveResultRow> {
               softWrap: false,
               textAlign: TextAlign.right,
               style: TextStyle(
-                fontFamily: AppTextStyles.displayFontFamily,
-                fontSize: 15,
+                fontFamily: AppTextStyles.fontFamily,
+                fontSize: 14,
                 fontWeight: FontWeight.w600,
                 color: palette.textSecondary,
                 fontFeatures: const [FontFeature.tabularFigures()],
@@ -679,8 +682,8 @@ class _LiveResultRowState extends State<LiveResultRow> {
             softWrap: false,
             textAlign: TextAlign.right,
             style: TextStyle(
-              fontFamily: AppTextStyles.displayFontFamily,
-              fontSize: 16,
+              fontFamily: AppTextStyles.fontFamily,
+              fontSize: 14.5,
               fontWeight: FontWeight.w700,
               color: palette.textPrimary,
               fontFeatures: const [FontFeature.tabularFigures()],
@@ -689,6 +692,35 @@ class _LiveResultRowState extends State<LiveResultRow> {
           if (seedDisplay != null && seedDisplay.isNotEmpty) ...[
             const SizedBox(height: 2),
             buildSeedRow(compare: true),
+          ],
+          if (widget.barajMatch != null) ...[
+            const SizedBox(height: 3),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+              decoration: BoxDecoration(
+                color: (widget.barajMatch!.passed
+                        ? palette.statusSuccess
+                        : palette.statusDanger)
+                    .withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(5),
+              ),
+              child: Text(
+                widget.barajMatch!.passed
+                    ? '✓ Baraj ${widget.barajMatch!.formattedSure}'
+                    : 'Baraj ${widget.barajMatch!.formattedSure} (${SwimTimeFormatter.formatDeltaCs(widget.barajMatch!.deltaCs)})',
+                maxLines: 1,
+                softWrap: false,
+                style: TextStyle(
+                  fontFamily: AppTextStyles.fontFamily,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  color: widget.barajMatch!.passed
+                      ? palette.statusSuccess
+                      : palette.statusDanger,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
           ],
         ],
       );
@@ -724,14 +756,14 @@ class _LiveResultRowState extends State<LiveResultRow> {
                   constraints: const BoxConstraints(minHeight: 48),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.md,
+                      horizontal: AppSpacing.s12,
                       vertical: AppSpacing.s12,
                     ),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         Container(
-                          constraints: const BoxConstraints(minWidth: 44),
+                          constraints: const BoxConstraints(minWidth: 38),
                           padding: const EdgeInsets.symmetric(
                             horizontal: AppSpacing.sm,
                             vertical: AppSpacing.xs,
@@ -748,7 +780,7 @@ class _LiveResultRowState extends State<LiveResultRow> {
                             softWrap: false,
                             style: TextStyle(
                               fontFamily: AppTextStyles.fontFamily,
-                              fontSize: 12.5,
+                              fontSize: 12,
                               fontWeight:
                                   isPodium ? FontWeight.w700 : FontWeight.w600,
                               color: podiumBadgeColor ?? palette.textSecondary,
@@ -758,7 +790,7 @@ class _LiveResultRowState extends State<LiveResultRow> {
                             ),
                           ),
                         ),
-                        AppSpacing.h12,
+                        AppSpacing.hSm,
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -808,11 +840,12 @@ class _LiveResultRowState extends State<LiveResultRow> {
                                       primaryTitle,
                                       style: TextStyle(
                                         fontFamily: AppTextStyles.fontFamily,
-                                        fontSize: 15,
+                                        fontSize: 14.5,
                                         fontWeight: FontWeight.w600,
+                                        height: 1.2,
                                         color: palette.textPrimary,
                                       ),
-                                      maxLines: 1,
+                                      maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
                                     ),
                                   ),
@@ -824,7 +857,7 @@ class _LiveResultRowState extends State<LiveResultRow> {
                                   subtitleText,
                                   style: TextStyle(
                                     fontFamily: AppTextStyles.fontFamily,
-                                    fontSize: 12.5,
+                                    fontSize: 12,
                                     color: palette.textSecondary,
                                     fontFeatures: const [
                                       FontFeature.tabularFigures(),
@@ -958,7 +991,7 @@ class _LiveResultRowState extends State<LiveResultRow> {
                             ),
                           ),
                         ],
-                        AppSpacing.h12,
+                        AppSpacing.hSm,
                         ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 136),
                           child: FittedBox(

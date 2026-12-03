@@ -4,19 +4,24 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/components/ambient_canvas.dart';
-import '../../core/components/app_bottom_sheet.dart';
 import '../../core/components/empty_state_widget.dart';
 import '../../core/components/soft_glass_panel.dart';
+import '../../core/services/favorite_athletes_service.dart';
 import '../../core/services/favorite_live_meets_service.dart';
 import '../../core/services/live_sse_service.dart';
 import '../../core/services/notification_service.dart';
+import '../../core/services/selected_club_service.dart';
 import '../../core/theme/tokens/tokens.dart';
+import '../../core/utils/baraj_matcher.dart';
 import '../../core/utils/responsive.dart';
 import '../../core/utils/string_utils.dart';
+import '../../core/utils/swim_time_formatter.dart';
+import '../../data/models/baraj_rule.dart';
 import '../../data/repositories/swim_repository.dart';
 import '../../data/models/live_meet.dart';
 import '../../data/models/meet.dart';
 import '../../data/models/race_result.dart';
+import '../../shared/widgets/baraj_event_selector.dart';
 import '../../shared/widgets/brand_header_bar.dart';
 import '../../shared/widgets/live_event_header.dart';
 import '../../shared/widgets/modern_segmented_tab_bar.dart';
@@ -85,8 +90,11 @@ class _LiveScreenState extends State<LiveScreen>
   final Map<int, LiveFeedResponse> _feedCache = {};
   final Map<int, MeetParticipants> _participantsCache = {};
   final Map<int, String> _computedMeetAgeRanges = {};
-  String? _selectedAthleteName;
-  bool _onlySelectedFocus = false;
+  List<BarajEventOption> _barajEvents = [];
+  bool _isLoadingBarajEvents = false;
+  BarajEventOption? _selectedBarajEvent;
+  List<BarajRule> _selectedBarajRules = [];
+  bool _isLoadingBarajRules = false;
   Timer? _autoRefreshTimer;
   LiveSseClient? _sseClient;
   StreamSubscription<LiveSseEvent>? _sseSub;
@@ -99,6 +107,8 @@ class _LiveScreenState extends State<LiveScreen>
     _feedTabController = TabController(length: 3, vsync: this);
     WidgetsBinding.instance.addObserver(this);
     FavoriteLiveMeetsService.instance.addListener(_onFavoriteLiveMeetsChanged);
+    SelectedClubService.instance.addListener(_onClubOrFavoritesChanged);
+    FavoriteAthletesService.instance.addListener(_onClubOrFavoritesChanged);
     widget.selectedMeetIdListenable?.addListener(_onRequestedMeetIdChanged);
     widget.selectedMeetListenable?.addListener(_onRequestedMeetChanged);
     _autoRefreshTimer = Timer.periodic(
@@ -133,8 +143,19 @@ class _LiveScreenState extends State<LiveScreen>
     widget.selectedMeetIdListenable?.removeListener(_onRequestedMeetIdChanged);
     FavoriteLiveMeetsService.instance
         .removeListener(_onFavoriteLiveMeetsChanged);
+    SelectedClubService.instance.removeListener(_onClubOrFavoritesChanged);
+    FavoriteAthletesService.instance.removeListener(_onClubOrFavoritesChanged);
     _feedTabController.dispose();
     super.dispose();
+  }
+
+  void _onClubOrFavoritesChanged() {
+    if (!mounted) return;
+    _feedCache.clear();
+    setState(() {});
+    if (_selectedStoryMeetId != null) {
+      _loadSelectedFeed(_selectedStoryMeetId!, forceRefresh: true, silent: true);
+    }
   }
 
   void _onFavoriteLiveMeetsChanged() {
@@ -189,7 +210,11 @@ class _LiveScreenState extends State<LiveScreen>
       _errorMessage = null;
     });
     try {
-      await FavoriteLiveMeetsService.instance.init();
+      await Future.wait([
+        FavoriteLiveMeetsService.instance.init(),
+        SelectedClubService.instance.init(),
+        FavoriteAthletesService.instance.init(),
+      ]);
       final rawList = await widget.repository.getLiveMeets();
       final list =
           FavoriteLiveMeetsService.instance.sortWithFavoritesFirst(rawList);
@@ -259,8 +284,6 @@ class _LiveScreenState extends State<LiveScreen>
     setState(() {
       _selectedStoryMeetId = meet.id;
       _selectedFeed = _feedCache[meet.id];
-      _selectedAthleteName = null;
-      _onlySelectedFocus = false;
       _storiesExpanded = false;
     });
     if (_feedTabController.index != 0) {
@@ -375,6 +398,18 @@ class _LiveScreenState extends State<LiveScreen>
         }).catchError((_) {});
       }
       if (meet != null && meet.id <= 0 && meet.meetId != null) {
+        final selectedClubId = SelectedClubService.instance.clubId;
+        final favIds = FavoriteAthletesService.instance.favoriteIds;
+        final extraFetches = <Future<List<RaceResult>>>[
+          if (selectedClubId != null)
+            widget.repository
+                .getMeetResults(meet.meetId!, clubId: selectedClubId, page: 1)
+                .catchError((_) => <RaceResult>[]),
+          for (final favId in favIds)
+            widget.repository
+                .getMeetResults(meet.meetId!, athleteId: favId, page: 1)
+                .catchError((_) => <RaceResult>[]),
+        ];
         final responses = await Future.wait([
           widget.repository.getMeetDetail(meet.meetId!),
           widget.repository.getMeetResults(
@@ -382,9 +417,18 @@ class _LiveScreenState extends State<LiveScreen>
             page: 1,
             summary: true,
           ),
+          ...extraFetches,
         ]);
         final detail = responses[0] as MeetDetail;
         var results = List<RaceResult>.from(responses[1] as List<RaceResult>);
+        final seenResultIds = results.map((r) => r.id).toSet();
+        for (var i = 2; i < responses.length; i++) {
+          for (final r in (responses[i] as List<RaceResult>)) {
+            if (seenResultIds.add(r.id)) {
+              results.add(r);
+            }
+          }
+        }
         final mappedEvents = detail.events.map((e) {
           final lowerStatus = e.status.toLowerCase();
           final isDone = !e.isPending ||
@@ -434,9 +478,12 @@ class _LiveScreenState extends State<LiveScreen>
           data: results,
         );
       } else {
+        final favIds = FavoriteAthletesService.instance.favoriteIds;
         feed = await widget.repository.getLiveSummary(
           liveMeetId,
-          athleteName: _selectedAthleteName,
+          clubId: SelectedClubService.instance.clubId,
+          clubName: SelectedClubService.instance.clubName,
+          athleteIds: favIds.isNotEmpty ? favIds : null,
         );
       }
       _feedCache[liveMeetId] = feed;
@@ -450,6 +497,55 @@ class _LiveScreenState extends State<LiveScreen>
       if (!silent && mounted && _selectedStoryMeetId == liveMeetId) {
         setState(() => _isFeedLoading = false);
       }
+    }
+  }
+
+  Future<void> _openBarajPicker() async {
+    if (_barajEvents.isEmpty && !_isLoadingBarajEvents) {
+      setState(() => _isLoadingBarajEvents = true);
+      try {
+        final resp = await widget.repository.getBarajlar();
+        if (!mounted) return;
+        setState(() {
+          _barajEvents = resp.events;
+          _isLoadingBarajEvents = false;
+        });
+      } catch (_) {
+        if (!mounted) return;
+        setState(() => _isLoadingBarajEvents = false);
+        return;
+      }
+    }
+    if (!mounted || _barajEvents.isEmpty) return;
+    BarajEventSelector.showEventPickerSheet(
+      context,
+      events: _barajEvents,
+      activeEvent: _selectedBarajEvent,
+      onEventSelected: _selectBarajEvent,
+    );
+  }
+
+  Future<void> _selectBarajEvent(BarajEventOption ev) async {
+    setState(() {
+      _selectedBarajEvent = ev;
+      _isLoadingBarajRules = true;
+    });
+    try {
+      final resp = await widget.repository.getBarajlar(
+        eventId: ev.eventId,
+        barajAdi: ev.eventId == null ? ev.barajAdi : null,
+      );
+      if (!mounted) return;
+      setState(() {
+        _selectedBarajRules = resp.rules;
+        _isLoadingBarajRules = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _selectedBarajRules = [];
+        _isLoadingBarajRules = false;
+      });
     }
   }
 
@@ -770,7 +866,7 @@ class _LiveScreenState extends State<LiveScreen>
         BrandHeaderBar(
           subtitle: 'Canlı Takip',
           showBack: false,
-          padding: const EdgeInsets.fromLTRB(6, 2, 6, 10),
+          padding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
           actions: [
             GlassCircleButton(
               icon: Icons.groups_outlined,
@@ -822,8 +918,10 @@ class _LiveScreenState extends State<LiveScreen>
             ),
           )
         else ...[
-          _buildMeetStoriesStrip(palette, meets, selectedStoryMeet),
-          const SizedBox(height: 8),
+          if (_storiesExpanded) ...[
+            _buildMeetStoriesStrip(palette, meets, selectedStoryMeet),
+            const SizedBox(height: 8),
+          ],
           Expanded(
             child: _buildSelectedStoryFeedSection(palette, selectedStoryMeet),
           ),
@@ -933,65 +1031,6 @@ class _LiveScreenState extends State<LiveScreen>
     final selectedIndex =
         selected == null ? 0 : meets.indexWhere((m) => m.id == selected.id);
     final activeDotIndex = selectedIndex < 0 ? 0 : selectedIndex;
-    final selectedCity = (selected?.city ?? '').trim().isNotEmpty
-        ? StringUtils.toTitleCase(selected!.city.trim())
-        : 'Türkiye';
-
-    if (!_storiesExpanded) {
-      return Material(
-        color: palette.surface,
-        borderRadius: BorderRadius.circular(12),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: () => setState(() => _storiesExpanded = true),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: palette.border),
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.podcasts_rounded,
-                  size: 15,
-                  color: palette.accent,
-                ),
-                const SizedBox(width: 7),
-                Expanded(
-                  child: Text(
-                    'Müsabakalar (${meets.length}) · $selectedCity',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: AppTextStyles.fontFamily,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: palette.textPrimary,
-                    ),
-                  ),
-                ),
-                Text(
-                  'Değiştir',
-                  style: TextStyle(
-                    fontFamily: AppTextStyles.fontFamily,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    color: palette.accent,
-                  ),
-                ),
-                const SizedBox(width: 2),
-                Icon(
-                  Icons.keyboard_arrow_down_rounded,
-                  size: 18,
-                  color: palette.accent,
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -1223,7 +1262,7 @@ class _LiveScreenState extends State<LiveScreen>
             color: palette.surfaceContrast,
             borderRadius: BorderRadius.circular(18),
           ),
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1244,10 +1283,10 @@ class _LiveScreenState extends State<LiveScreen>
                                 WidgetSpan(
                                   alignment: PlaceholderAlignment.middle,
                                   child: Padding(
-                                    padding: const EdgeInsets.only(right: 4),
+                                    padding: const EdgeInsets.only(right: 3),
                                     child: Icon(
                                       Icons.location_on_rounded,
-                                      size: 13.5,
+                                      size: 12,
                                       color: palette.primary,
                                     ),
                                   ),
@@ -1256,7 +1295,7 @@ class _LiveScreenState extends State<LiveScreen>
                                   text: city,
                                   style: TextStyle(
                                     fontFamily: AppTextStyles.fontFamily,
-                                    fontSize: 12,
+                                    fontSize: 11,
                                     fontWeight: FontWeight.w700,
                                     color: palette.primary,
                                   ),
@@ -1266,7 +1305,7 @@ class _LiveScreenState extends State<LiveScreen>
                                     text: '  ·  ',
                                     style: TextStyle(
                                       fontFamily: AppTextStyles.fontFamily,
-                                      fontSize: 12,
+                                      fontSize: 11,
                                       fontWeight: FontWeight.w700,
                                       color: onContrast.withAlpha(140),
                                     ),
@@ -1274,10 +1313,10 @@ class _LiveScreenState extends State<LiveScreen>
                                   WidgetSpan(
                                     alignment: PlaceholderAlignment.middle,
                                     child: Padding(
-                                      padding: const EdgeInsets.only(right: 4),
+                                      padding: const EdgeInsets.only(right: 3),
                                       child: Icon(
                                         Icons.calendar_today_rounded,
-                                        size: 11.5,
+                                        size: 10.5,
                                         color: onContrast.withAlpha(180),
                                       ),
                                     ),
@@ -1286,7 +1325,7 @@ class _LiveScreenState extends State<LiveScreen>
                                     text: meet.date.trim(),
                                     style: TextStyle(
                                       fontFamily: AppTextStyles.fontFamily,
-                                      fontSize: 11.5,
+                                      fontSize: 10.5,
                                       fontWeight: FontWeight.w500,
                                       color: onContrast.withAlpha(185),
                                       fontFeatures: const [
@@ -1298,16 +1337,16 @@ class _LiveScreenState extends State<LiveScreen>
                               ],
                             ),
                           ),
-                          const SizedBox(height: 6),
+                          const SizedBox(height: 3),
                           Text(
                             _toTurkishTitleCase(meet.name),
-                            maxLines: 2,
+                            maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontFamily: AppTextStyles.displayFontFamily,
-                              fontSize: 16,
+                              fontSize: 14,
                               fontWeight: FontWeight.w800,
-                              height: 1.25,
+                              height: 1.2,
                               color: onContrast,
                             ),
                           ),
@@ -1350,14 +1389,14 @@ class _LiveScreenState extends State<LiveScreen>
                             : 'Canlı yarış bildirimlerini aç',
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(
-                          minWidth: 34,
-                          minHeight: 34,
+                          minWidth: 28,
+                          minHeight: 28,
                         ),
                         icon: Icon(
                           isEnabled
                               ? Icons.notifications_active_rounded
                               : Icons.notifications_off_outlined,
-                          size: 20,
+                          size: 18,
                           color: isEnabled
                               ? palette.primary
                               : onContrast.withAlpha(165),
@@ -1378,14 +1417,14 @@ class _LiveScreenState extends State<LiveScreen>
                             : 'Favori canlı yarışa ekle',
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(
-                          minWidth: 34,
-                          minHeight: 34,
+                          minWidth: 28,
+                          minHeight: 28,
                         ),
                         icon: Icon(
                           isFav
                               ? Icons.star_rounded
                               : Icons.star_outline_rounded,
-                          size: 21,
+                          size: 19,
                           color: isFav
                               ? palette.statusWarning
                               : onContrast.withAlpha(185),
@@ -1393,15 +1432,56 @@ class _LiveScreenState extends State<LiveScreen>
                       );
                     },
                   ),
+                  if (!context.isMasterDetail) ...[
+                    const SizedBox(width: 4),
+                    GestureDetector(
+                      key: const ValueKey('change_live_meet_button'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () =>
+                          setState(() => _storiesExpanded = !_storiesExpanded),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: onContrast.withAlpha(24),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'Değiştir',
+                              style: TextStyle(
+                                fontFamily: AppTextStyles.fontFamily,
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                color: palette.primary,
+                              ),
+                            ),
+                            const SizedBox(width: 1),
+                            Icon(
+                              _storiesExpanded
+                                  ? Icons.keyboard_arrow_up_rounded
+                                  : Icons.keyboard_arrow_down_rounded,
+                              size: 14,
+                              color: palette.primary,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 7),
               Divider(
                 height: 1,
                 thickness: 1,
                 color: onContrast.withAlpha(32),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 6),
               Row(
                 children: [
                   Expanded(
@@ -1412,14 +1492,14 @@ class _LiveScreenState extends State<LiveScreen>
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Container(
-                            width: 7,
-                            height: 7,
+                            width: 6,
+                            height: 6,
                             decoration: BoxDecoration(
                               color: _statusColor(palette, st),
                               shape: BoxShape.circle,
                             ),
                           ),
-                          const SizedBox(width: 5),
+                          const SizedBox(width: 4),
                           Text(
                             st.live
                                 ? 'Canlı'
@@ -1428,7 +1508,7 @@ class _LiveScreenState extends State<LiveScreen>
                                     : (st.future ? 'İleri Tarihli' : 'Bekliyor')),
                             style: TextStyle(
                               fontFamily: AppTextStyles.fontFamily,
-                              fontSize: 11.5,
+                              fontSize: 10.5,
                               fontWeight: FontWeight.w700,
                               color: onContrast,
                             ),
@@ -1444,7 +1524,7 @@ class _LiveScreenState extends State<LiveScreen>
                         'Yarış: $totalRaces',
                         style: TextStyle(
                           fontFamily: AppTextStyles.fontFamily,
-                          fontSize: 11.5,
+                          fontSize: 10.5,
                           fontWeight: FontWeight.w600,
                           color: onContrast.withAlpha(190),
                           fontFeatures: const [FontFeature.tabularFigures()],
@@ -1462,7 +1542,7 @@ class _LiveScreenState extends State<LiveScreen>
                             : 'Şehir: $city',
                         style: TextStyle(
                           fontFamily: AppTextStyles.fontFamily,
-                          fontSize: 11.5,
+                          fontSize: 10.5,
                           fontWeight: FontWeight.w600,
                           color: onContrast.withAlpha(190),
                           fontFeatures: const [FontFeature.tabularFigures()],
@@ -1473,14 +1553,14 @@ class _LiveScreenState extends State<LiveScreen>
                 ],
               ),
               if (meet.resultListProgress.total > 0) ...[
-                const SizedBox(height: 10),
+                const SizedBox(height: 6),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(4),
                   child: LinearProgressIndicator(
                     value: (meet.resultListProgress.processed /
                             meet.resultListProgress.total)
                         .clamp(0.0, 1.0),
-                    minHeight: 5,
+                    minHeight: 3.5,
                     backgroundColor: onContrast.withAlpha(36),
                     valueColor: AlwaysStoppedAnimation<Color>(
                       _statusColor(palette, st),
@@ -1488,10 +1568,100 @@ class _LiveScreenState extends State<LiveScreen>
                   ),
                 ),
               ],
+              const SizedBox(height: 7),
+              Row(
+                children: [
+                  Expanded(
+                    child: GestureDetector(
+                      key: const ValueKey('select_baraj_button'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: _openBarajPicker,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _selectedBarajEvent != null
+                              ? palette.primary.withAlpha(36)
+                              : onContrast.withAlpha(20),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.flag_outlined,
+                              size: 12.5,
+                              color: _selectedBarajEvent != null
+                                  ? palette.primary
+                                  : onContrast.withAlpha(190),
+                            ),
+                            const SizedBox(width: 5),
+                            Expanded(
+                              child: Text(
+                                _selectedBarajEvent != null
+                                    ? _selectedBarajEvent!.title
+                                    : 'Baraj Seç',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontFamily: AppTextStyles.fontFamily,
+                                  fontSize: 11,
+                                  fontWeight: _selectedBarajEvent != null
+                                      ? FontWeight.w700
+                                      : FontWeight.w600,
+                                  color: _selectedBarajEvent != null
+                                      ? palette.primary
+                                      : onContrast.withAlpha(210),
+                                ),
+                              ),
+                            ),
+                            if (_isLoadingBarajEvents ||
+                                _isLoadingBarajRules) ...[
+                              const SizedBox(width: 4),
+                              SizedBox(
+                                width: 11,
+                                height: 11,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 1.6,
+                                  color: palette.primary,
+                                ),
+                              ),
+                            ] else if (_selectedBarajEvent != null) ...[
+                              const SizedBox(width: 4),
+                              GestureDetector(
+                                key: const ValueKey('clear_baraj_button'),
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () {
+                                  setState(() {
+                                    _selectedBarajEvent = null;
+                                    _selectedBarajRules = [];
+                                  });
+                                },
+                                child: Icon(
+                                  Icons.close_rounded,
+                                  size: 14,
+                                  color: palette.primary,
+                                ),
+                              ),
+                            ] else ...[
+                              Icon(
+                                Icons.keyboard_arrow_down_rounded,
+                                size: 15,
+                                color: onContrast.withAlpha(180),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ],
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
           if (_isFeedLoading && feed == null)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
@@ -1543,26 +1713,6 @@ class _LiveScreenState extends State<LiveScreen>
             Expanded(
               child: Builder(
                 builder: (context) {
-                  final selectedAthlete =
-                      _selectedAthleteName?.trim().toLowerCase();
-                  final hasFocus =
-                      selectedAthlete != null && selectedAthlete.isNotEmpty;
-
-                  bool eventHasFocusMatch(LiveEventProgramItem e) {
-                    final list =
-                        resultsByEvent[e.eventNo] ?? const <RaceResult>[];
-                    return list.any((r) {
-                      return selectedAthlete != null &&
-                          selectedAthlete.isNotEmpty &&
-                          r.athleteName.trim().toLowerCase() ==
-                              selectedAthlete;
-                    });
-                  }
-
-                  final visibleEvents = (_onlySelectedFocus && hasFocus)
-                      ? events.where(eventHasFocusMatch).toList()
-                      : events;
-
                   bool isEventDone(LiveEventProgramItem e) =>
                       !e.isPending || e.status.toLowerCase().contains('sonu');
                   int parseEventOrder(LiveEventProgramItem e) =>
@@ -1572,13 +1722,13 @@ class _LiveScreenState extends State<LiveScreen>
                       0;
 
                   final completedEvents =
-                      visibleEvents.where(isEventDone).toList()
+                      events.where(isEventDone).toList()
                         ..sort(
                           (a, b) =>
                               parseEventOrder(b).compareTo(parseEventOrder(a)),
                         );
                   final pendingEvents =
-                      visibleEvents.where((e) => !isEventDone(e)).toList()
+                      events.where((e) => !isEventDone(e)).toList()
                         ..sort(
                           (a, b) =>
                               parseEventOrder(a).compareTo(parseEventOrder(b)),
@@ -1604,37 +1754,11 @@ class _LiveScreenState extends State<LiveScreen>
                     ),
                   ];
 
-                  final selectedMeet = _liveMeets
-                      .where((m) => m.id == _selectedStoryMeetId)
-                      .firstOrNull;
-                  final cachedParticipants = selectedMeet?.meetId != null
-                      ? _participantsCache[selectedMeet!.meetId!]
-                      : null;
-
-                  final availableAthletes = (cachedParticipants != null &&
-                          cachedParticipants.athletes.isNotEmpty)
-                      ? (cachedParticipants.athletes
-                          .map((a) => a.name.trim())
-                          .where((a) => a.isNotEmpty)
-                          .toSet()
-                          .toList()
-                        ..sort())
-                      : ((feed?.results ?? const <RaceResult>[])
-                          .map((r) => r.athleteName.trim())
-                          .where((a) => a.isNotEmpty)
-                          .toSet()
-                          .toList()
-                        ..sort());
-
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _buildFeedFocusSelectorRow(
-                        palette,
-                        availableAthletes: availableAthletes,
-                      ),
                       Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        padding: const EdgeInsets.only(bottom: 8),
                         child: ModernSegmentedTabBar(
                           controller: _feedTabController,
                           tabs: tabs,
@@ -1734,314 +1858,6 @@ class _LiveScreenState extends State<LiveScreen>
       );
   }
 
-  Widget _buildFeedFocusSelectorRow(
-    AppColorPalette palette, {
-    required List<String> availableAthletes,
-  }) {
-    final hasAthlete =
-        _selectedAthleteName != null && _selectedAthleteName!.trim().isNotEmpty;
-
-    return Padding(
-      padding: const EdgeInsets.only(top: 4, bottom: 2),
-      child: Row(
-        children: [
-          Expanded(
-            child: _buildFocusSelectorChip(
-              palette,
-              icon: hasAthlete
-                  ? Icons.star_rounded
-                  : Icons.person_search_rounded,
-              label: hasAthlete
-                  ? _formatAthleteName(_selectedAthleteName!)
-                  : 'Sporcu Seç',
-              isSelected: hasAthlete,
-              onTap: () => _showAthleteSelectionSheet(availableAthletes),
-              onClear: hasAthlete
-                  ? () {
-                      setState(() {
-                        _selectedAthleteName = null;
-                        _onlySelectedFocus = false;
-                      });
-                      if (_selectedStoryMeetId != null) {
-                        _loadSelectedFeed(_selectedStoryMeetId!,
-                            forceRefresh: true);
-                      }
-                    }
-                  : null,
-            ),
-          ),
-          if (hasAthlete) ...[
-            const SizedBox(width: 8),
-            Tooltip(
-              message: _onlySelectedFocus
-                  ? 'Yalnızca seçili sporcunun yarışları gösteriliyor'
-                  : 'Sadece seçili sporcunun yarışlarını göster',
-              child: GestureDetector(
-                onTap: () =>
-                    setState(() => _onlySelectedFocus = !_onlySelectedFocus),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: _onlySelectedFocus
-                        ? palette.accent
-                        : palette.accent.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(12),
-                    boxShadow: _onlySelectedFocus
-                        ? [
-                            BoxShadow(
-                              color: palette.accent.withValues(alpha: 0.24),
-                              blurRadius: 8,
-                              offset: const Offset(0, 3),
-                            ),
-                          ]
-                        : null,
-                  ),
-                  child: Icon(
-                    Icons.tune_rounded,
-                    size: 18,
-                    color: _onlySelectedFocus
-                        ? Theme.of(context).colorScheme.onPrimary
-                        : palette.accent,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildFocusSelectorChip(
-    AppColorPalette palette, {
-    required IconData icon,
-    required String label,
-    required bool isSelected,
-    required VoidCallback onTap,
-    VoidCallback? onClear,
-  }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        decoration: BoxDecoration(
-          color: isSelected
-              ? palette.accent.withValues(alpha: 0.12)
-              : palette.surfaceSecondary,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: isSelected
-                ? palette.accent.withValues(alpha: 0.35)
-                : palette.border.withValues(alpha: 0.7),
-            width: 1,
-          ),
-        ),
-        child: Row(
-          children: [
-            Icon(
-              icon,
-              size: 14,
-              color: isSelected ? palette.accent : palette.textSecondary,
-            ),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontFamily: AppTextStyles.fontFamily,
-                  fontSize: 11.5,
-                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                  color: isSelected ? palette.accent : palette.textSecondary,
-                ),
-              ),
-            ),
-            if (onClear != null) ...[
-              const SizedBox(width: 4),
-              GestureDetector(
-                onTap: onClear,
-                child: Icon(
-                  Icons.close_rounded,
-                  size: 14,
-                  color: palette.accent,
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> _showAthleteSelectionSheet(List<String> athletes) async {
-    final palette = context.palette;
-    String query = '';
-
-    await AppBottomSheet.show<void>(
-      context,
-      builder: (sheetCtx) {
-        return StatefulBuilder(
-          builder: (ctx, setSheetState) {
-            final trimmed = query.trim().toLowerCase();
-            final filtered = trimmed.isEmpty
-                ? athletes
-                : athletes
-                    .where((a) => a.toLowerCase().contains(trimmed))
-                    .toList();
-
-            return AppBottomSheet(
-              scrollable: false,
-              child: SizedBox(
-                height: MediaQuery.of(ctx).size.height * 0.65,
-                child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Sporcu Seç',
-                            style: TextStyle(
-                              fontFamily: AppTextStyles.fontFamily,
-                              fontSize: 17,
-                              fontWeight: FontWeight.w700,
-                              color: palette.textPrimary,
-                            ),
-                          ),
-                        ),
-                        if (_selectedAthleteName != null)
-                          TextButton(
-                            onPressed: () {
-                              setState(() => _selectedAthleteName = null);
-                              Navigator.pop(sheetCtx);
-                              if (_selectedStoryMeetId != null) {
-                                _loadSelectedFeed(_selectedStoryMeetId!,
-                                    forceRefresh: true);
-                              }
-                            },
-                            child: Text(
-                              'Temizle',
-                              style: TextStyle(
-                                fontFamily: AppTextStyles.fontFamily,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                                color: palette.accent,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                    child: TextField(
-                      autofocus: false,
-                      onChanged: (val) => setSheetState(() => query = val),
-                      style: TextStyle(
-                        fontFamily: AppTextStyles.fontFamily,
-                        fontSize: 14,
-                        color: palette.textPrimary,
-                      ),
-                      decoration: InputDecoration(
-                        hintText: 'Sporcu ara...',
-                        hintStyle: TextStyle(color: palette.textMuted),
-                        prefixIcon: Icon(
-                          Icons.search_rounded,
-                          size: 20,
-                          color: palette.textSecondary,
-                        ),
-                        filled: true,
-                        fillColor: palette.surfaceSecondary,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 10,
-                        ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide.none,
-                        ),
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: filtered.isEmpty
-                        ? Center(
-                            child: Text(
-                              athletes.isEmpty
-                                  ? 'Bu müsabakada sporcu listesi yok.'
-                                  : 'Eşleşen sporcu bulunamadı.',
-                              style: TextStyle(
-                                fontFamily: AppTextStyles.fontFamily,
-                                fontSize: 13,
-                                color: palette.textMuted,
-                              ),
-                            ),
-                          )
-                        : ListView.separated(
-                            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-                            itemCount: filtered.length,
-                            separatorBuilder: (_, __) => Divider(
-                              height: 1,
-                              color: palette.divider,
-                            ),
-                            itemBuilder: (_, index) {
-                              final name = filtered[index];
-                              final isCurrent = _selectedAthleteName
-                                      ?.trim()
-                                      .toLowerCase() ==
-                                  name.trim().toLowerCase();
-                              return ListTile(
-                                contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 4,
-                                  vertical: 2,
-                                ),
-                                title: Text(
-                                  _formatAthleteName(name),
-                                  style: TextStyle(
-                                    fontFamily: AppTextStyles.fontFamily,
-                                    fontSize: 14,
-                                    fontWeight: isCurrent
-                                        ? FontWeight.w700
-                                        : FontWeight.w500,
-                                    color: isCurrent
-                                        ? palette.accent
-                                        : palette.textPrimary,
-                                  ),
-                                ),
-                                trailing: isCurrent
-                                    ? Icon(
-                                        Icons.check_rounded,
-                                        size: 18,
-                                        color: palette.accent,
-                                      )
-                                    : null,
-                                onTap: () {
-                                  setState(() => _selectedAthleteName = name);
-                                  Navigator.pop(sheetCtx);
-                                  if (_selectedStoryMeetId != null) {
-                                    _loadSelectedFeed(_selectedStoryMeetId!,
-                                        forceRefresh: true);
-                                  }
-                                },
-                                );
-                              },
-                            ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
-
   Widget _buildInlineEventFeedCard(
     AppColorPalette palette,
     LiveMeetSummary meet,
@@ -2049,18 +1865,31 @@ class _LiveScreenState extends State<LiveScreen>
     List<RaceResult> eventResults, {
     String? sectionTag,
   }) {
-    final topThree = eventResults.take(3).toList();
-    final selectedAthlete = _selectedAthleteName?.trim().toLowerCase();
-    bool isResultMatch(RaceResult r) {
-      return selectedAthlete != null &&
-          selectedAthlete.isNotEmpty &&
-          r.athleteName.trim().toLowerCase() == selectedAthlete;
+    bool isTeamMatch(RaceResult r) {
+      return SelectedClubService.instance.hasSelectedClub &&
+          SelectedClubService.instance.matches(r.clubName, r.clubId);
     }
 
-    final clubMatches = eventResults.where(isResultMatch).toList();
-    final extraClubMatches = clubMatches
-        .where((m) => !topThree.any((t) => t.id == m.id))
-        .toList();
+    bool isFavoriteMatch(RaceResult r) {
+      return r.athleteId > 0 &&
+          FavoriteAthletesService.instance.isFavorite(r.athleteId);
+    }
+
+    // Seçili takım sporcuları ve favori sporcuları göster; aynı kişi ikisinde de varsa tekille.
+    final displayedResults = <RaceResult>[];
+    final seenKeys = <String>{};
+    for (final r in eventResults) {
+      if (!isTeamMatch(r) && !isFavoriteMatch(r)) {
+        continue;
+      }
+      final dedupKey = r.athleteId > 0
+          ? 'id:${r.athleteId}'
+          : 'name:${r.athleteName.trim().toLowerCase()}';
+      if (seenKeys.add(dedupKey)) {
+        displayedResults.add(r);
+      }
+    }
+
     final isDone = !event.isPending ||
         event.status.toLowerCase().contains('sonu');
 
@@ -2075,6 +1904,8 @@ class _LiveScreenState extends State<LiveScreen>
             live: meet,
             event: event,
             repository: widget.repository,
+            selectedBarajName: _selectedBarajEvent?.title,
+            selectedBarajRules: _selectedBarajRules,
           );
         },
         child: Container(
@@ -2130,46 +1961,31 @@ class _LiveScreenState extends State<LiveScreen>
                 ),
               ],
               LiveEventHeader(event: event, isDoneOverride: isDone),
-            if (topThree.isNotEmpty) ...[
+            if (displayedResults.isNotEmpty) ...[
               const SizedBox(height: 6),
-              for (int r = 0; r < topThree.length; r++)
+              for (final result in displayedResults)
                 _buildInlineResultRow(
                   palette,
                   rankLabel: _formatInlineRankLabel(
-                    topThree[r],
+                    result,
                     isDone: isDone,
-                    fallbackIndex: r,
                   ),
-                  result: topThree[r],
-                  isHighlighted: isResultMatch(topThree[r]),
+                  result: result,
+                  isHighlighted: isFavoriteMatch(result),
                   isPending: !isDone,
+                  barajMatch: _selectedBarajEvent != null &&
+                          _selectedBarajRules.isNotEmpty
+                      ? BarajMatcher.evaluate(
+                          result,
+                          _selectedBarajRules,
+                          fallbackDistance: event.distance,
+                          fallbackStroke: event.stroke.isNotEmpty
+                              ? event.stroke
+                              : event.strokeLabel,
+                          fallbackGender: event.gender,
+                        )
+                      : null,
                 ),
-              if (extraClubMatches.isNotEmpty) ...[
-                Padding(
-                  padding: const EdgeInsets.only(top: 3, bottom: 1),
-                  child: Text(
-                    '···',
-                    style: TextStyle(
-                      fontFamily: AppTextStyles.fontFamily,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 2,
-                      color: palette.textMuted,
-                    ),
-                  ),
-                ),
-                for (final extra in extraClubMatches)
-                  _buildInlineResultRow(
-                    palette,
-                    rankLabel: _formatInlineRankLabel(
-                      extra,
-                      isDone: isDone,
-                    ),
-                    result: extra,
-                    isHighlighted: true,
-                    isPending: !isDone,
-                  ),
-              ],
             ],
           ],
         ),
@@ -2274,6 +2090,7 @@ class _LiveScreenState extends State<LiveScreen>
     required RaceResult result,
     required bool isHighlighted,
     required bool isPending,
+    BarajMatchResult? barajMatch,
   }) {
     final seed = result.seedTime?.trim();
     final displayTime = isPending
@@ -2309,16 +2126,46 @@ class _LiveScreenState extends State<LiveScreen>
           Expanded(
             child: Text(
               _formatAthleteName(result.athleteName),
-              maxLines: 1,
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontFamily: AppTextStyles.fontFamily,
                 fontSize: 12,
+                height: 1.2,
                 fontWeight: isHighlighted ? FontWeight.w700 : FontWeight.w500,
                 color: palette.textPrimary,
               ),
             ),
           ),
+          if (barajMatch != null) ...[
+            const SizedBox(width: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+              decoration: BoxDecoration(
+                color: (barajMatch.passed
+                        ? palette.statusSuccess
+                        : palette.statusDanger)
+                    .withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(5),
+              ),
+              child: Text(
+                barajMatch.passed
+                    ? '✓ ${barajMatch.formattedSure}'
+                    : '${barajMatch.formattedSure} (${SwimTimeFormatter.formatDeltaCs(barajMatch.deltaCs)})',
+                maxLines: 1,
+                softWrap: false,
+                style: TextStyle(
+                  fontFamily: AppTextStyles.fontFamily,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  color: barajMatch.passed
+                      ? palette.statusSuccess
+                      : palette.statusDanger,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+          ],
           const SizedBox(width: 8),
           Text(
             displayTime,

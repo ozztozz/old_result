@@ -3,9 +3,11 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../core/components/ambient_canvas.dart';
 import '../../core/components/soft_glass_panel.dart';
+import '../../core/services/selected_athlete_service.dart';
 import '../../core/theme/tokens/tokens.dart';
 import '../../data/repositories/swim_repository.dart';
 import '../../main.dart';
+import '../onboarding/onboarding_screen.dart';
 
 /// KulvaR Açılış (Splash) Ekranı — Çok Aşamalı Havuz Dalgası & Ripple Animasyonu
 class SplashScreen extends StatefulWidget {
@@ -35,7 +37,7 @@ class _SplashScreenState extends State<SplashScreen>
 
     _introController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 2800),
+      duration: const Duration(milliseconds: 1200),
     );
 
     _ambientController = AnimationController(
@@ -81,13 +83,15 @@ class _SplashScreenState extends State<SplashScreen>
 
     _introController.forward();
 
-    Future.delayed(const Duration(milliseconds: 4200), () {
+    Future.delayed(const Duration(milliseconds: 1600), () {
       if (!mounted) return;
+      final targetScreen = SelectedAthleteService.instance.hasSelectedAthlete
+          ? MainNavigationContainer(repository: widget.repository)
+          : OnboardingScreen(repository: widget.repository);
       Navigator.of(context).pushReplacement(
         PageRouteBuilder(
-          transitionDuration: const Duration(milliseconds: 700),
-          pageBuilder: (_, __, ___) =>
-              MainNavigationContainer(repository: widget.repository),
+          transitionDuration: const Duration(milliseconds: 450),
+          pageBuilder: (_, __, ___) => targetScreen,
           transitionsBuilder: (_, animation, __, child) {
             final curved = CurvedAnimation(
               parent: animation,
