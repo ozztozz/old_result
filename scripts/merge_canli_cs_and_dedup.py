@@ -314,6 +314,25 @@ def dedup_merged_db(conn: sqlite3.Connection) -> Dict:
         "deleted_cross_event_duplicate_rows": 0,
     }
 
+    # Farklı CanliYaris kaydına bağlı event'leri asla birbiriyle birleştirme
+    canli_event_ids: Set[int] = {
+        r[0] for r in cur.execute("SELECT DISTINCT event_id FROM canli_yarislar WHERE event_id IS NOT NULL").fetchall()
+    }
+
+    def _extract_category_tokens(name_norm: str) -> Set[str]:
+        cats: Set[str] = set()
+        for kw in ("minikler", "kucukler", "yildizlar", "gencler", "acik yas", "master", "tesvik"):
+            if kw in name_norm:
+                cats.add(kw)
+        for m in re.findall(r"\b(\d{1,2}\s*\+?\s*yas)\b", name_norm):
+            cats.add(re.sub(r"\s+", "", m))
+        # Minikler A / Minikler B ayrımı
+        if "minikler a" in name_norm:
+            cats.add("minikler_a")
+        if "minikler b" in name_norm:
+            cats.add("minikler_b")
+        return cats
+
     # 1. Aynı/çakışan müsabaka tespiti (Meta + Tarih + Şehir)
     evs = cur.execute(
         """
@@ -328,23 +347,30 @@ def dedup_merged_db(conn: sqlite3.Connection) -> Dict:
     by_city: Dict[str, List[Tuple]] = defaultdict(list)
     for eid, madi, sehir, ybas, ybit, ktur, cnt in evs:
         nc = normalize_il_adi(sehir or "") or (sehir or "")
-        by_city[nc].append((eid, madi or "", normalize_tr(madi or ""), ybas, ybit, ktur, cnt))
+        nt = normalize_tr(madi or "")
+        by_city[nc].append((eid, madi or "", nt, _extract_category_tokens(nt), ybas, ybit, ktur, cnt))
 
     merge_map: Dict[int, int] = {}  # duplicate_eid -> primary_eid
     for nc, clist in by_city.items():
         if not nc:
             continue
         for i in range(len(clist)):
-            eid1, _, nt1, s1, e1, _, cnt1 = clist[i]
+            eid1, _, nt1, cats1, s1, e1, _, cnt1 = clist[i]
             if eid1 in merge_map:
                 continue
             for j in range(i + 1, len(clist)):
-                eid2, _, nt2, s2, e2, _, cnt2 = clist[j]
+                eid2, _, nt2, cats2, s2, e2, _, cnt2 = clist[j]
                 if eid2 in merge_map:
+                    continue
+                # İkisi de ayrı canlı takip oturumuna bağlıysa birleştirme
+                if eid1 in canli_event_ids and eid2 in canli_event_ids:
+                    continue
+                # Farklı yaş/kategori belirteçleri varsa birleştirme (Minikler vs Küçükler vs Yıldızlar vs Gençler)
+                if cats1 and cats2 and cats1 != cats2:
                     continue
                 if s1 and s2 and _dates_close_or_overlap(s1, e1, s2, e2, tol_days=2):
                     sim = fuzz.token_sort_ratio(nt1, nt2) if (nt1 and nt2) else 0.0
-                    if sim >= 78.0:
+                    if sim >= 84.0:
                         merge_map[eid2] = eid1
                         dedup_stats["merged_duplicate_events_by_meta"] += 1
 
@@ -389,6 +415,11 @@ def dedup_merged_db(conn: sqlite3.Connection) -> Dict:
         d1s, d1e, cnt1 = da
         d2s, d2e, cnt2 = db
         if d1s and d2s and not (d1e.toordinal() + 3 < d2s.toordinal() or d2e.toordinal() + 3 < d1s.toordinal()):
+            if ra in canli_event_ids and rb in canli_event_ids:
+                continue
+            min_cnt = min(cnt1, cnt2)
+            if min_cnt > 0 and ov_cnt < max(15, int(min_cnt * 0.30)):
+                continue
             primary, dup = (ra, rb) if cnt1 >= cnt2 else (rb, ra)
             merge_map[dup] = primary
             dedup_stats["merged_duplicate_events_by_overlap"] += 1
@@ -400,10 +431,12 @@ def dedup_merged_db(conn: sqlite3.Connection) -> Dict:
             target = merge_map[target]
         merge_map[k] = target
 
-    # Duplicate event'lerin satırlarını primary event'e taşı
+    # Duplicate event'lerin satırlarını ve canlı yarış referanslarını primary event'e taşı
     if merge_map:
         for dup_eid, pri_eid in merge_map.items():
             cur.execute("UPDATE yaris_sonuclari SET event_id = ? WHERE event_id = ?", (pri_eid, dup_eid))
+            cur.execute("UPDATE canli_yarislar SET event_id = ? WHERE event_id = ?", (pri_eid, dup_eid))
+            cur.execute("UPDATE canli_yaris_dosyalari SET event_id = ? WHERE event_id = ?", (pri_eid, dup_eid))
         dup_ids = list(merge_map.keys())
         for i in range(0, len(dup_ids), 500):
             chunk = dup_ids[i : i + 500]
