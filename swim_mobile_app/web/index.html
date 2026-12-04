@@ -72,19 +72,106 @@
     @keyframes spin {
       to { transform: rotate(360deg); }
     }
+    .loader-error {
+      display: none;
+      max-width: 340px;
+      margin: 0 24px;
+      padding: 20px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.92);
+      border: 1px solid rgba(15, 23, 42, 0.1);
+      text-align: center;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08);
+    }
+    @media (prefers-color-scheme: dark) {
+      .loader-error {
+        background: rgba(22, 27, 34, 0.94);
+        border-color: rgba(255, 255, 255, 0.12);
+      }
+    }
+    .loader-error h2 {
+      margin: 0 0 8px;
+      font-size: 16px;
+      font-weight: 700;
+    }
+    .loader-error p {
+      margin: 0 0 12px;
+      font-size: 13px;
+      line-height: 1.45;
+      opacity: 0.85;
+    }
+    .loader-error button {
+      border: 0;
+      border-radius: 10px;
+      padding: 10px 16px;
+      font-size: 13px;
+      font-weight: 600;
+      background: #0096C7;
+      color: #fff;
+      cursor: pointer;
+    }
   </style>
 </head>
 <body>
   <div id="app-loader">
-    <div class="loader-ring"></div>
-    <div class="loader-title">KulvaR</div>
+    <div id="loader-spinner" class="loader-ring"></div>
+    <div id="loader-title" class="loader-title">KulvaR</div>
+    <div id="loader-error" class="loader-error">
+      <h2 id="loader-error-title">Uygulama Yüklenemedi</h2>
+      <p id="loader-error-desc"></p>
+      <button type="button" onclick="window.location.reload()">Tekrar Dene</button>
+    </div>
   </div>
   <script>
-    window.addEventListener('flutter-first-frame', function () {
-      var loader = document.getElementById('app-loader');
-      if (loader) loader.remove();
-    });
+    (function () {
+      var loaded = false;
+      function showLoaderError(title, desc) {
+        var spinner = document.getElementById('loader-spinner');
+        var lTitle = document.getElementById('loader-title');
+        var errBox = document.getElementById('loader-error');
+        var errTitle = document.getElementById('loader-error-title');
+        var errDesc = document.getElementById('loader-error-desc');
+        if (spinner) spinner.style.display = 'none';
+        if (lTitle) lTitle.style.display = 'none';
+        if (errTitle) errTitle.textContent = title;
+        if (errDesc) errDesc.textContent = desc;
+        if (errBox) errBox.style.display = 'block';
+      }
+
+      window.addEventListener('flutter-first-frame', function () {
+        loaded = true;
+        var loader = document.getElementById('app-loader');
+        if (loader) loader.remove();
+      });
+
+      if (typeof WebAssembly === 'undefined') {
+        showLoaderError(
+          'Tarayıcı Güvenlik Kısıtlaması',
+          'Cihazınızda Kilit Modu (Lockdown Mode) veya WebAssembly kısıtlaması açık olduğu için web uygulaması başlatılamadı. Safari için Ayarlar > Gizlilik ve Güvenlik > Kilit Modu > Web Sitelerini Hariç Tut adımından bu siteye izin verebilirsiniz.'
+        );
+        return;
+      }
+
+      var script = document.createElement('script');
+      script.src = 'flutter_bootstrap.js';
+      script.async = true;
+      script.onerror = function () {
+        showLoaderError(
+          'Bağlantı Hatası',
+          'Uygulama dosyaları yüklenemedi. İnternet bağlantınızı kontrol edip tekrar deneyin.'
+        );
+      };
+      document.body.appendChild(script);
+
+      setTimeout(function () {
+        if (!loaded) {
+          showLoaderError(
+            'Yükleme Zaman Aşımı',
+            'Uygulama tarayıcınızda başlatılamadı. Kilit Modu veya içerik engelleyici açıksa bu site için devre dışı bırakıp tekrar deneyin.'
+          );
+        }
+      }, 20000);
+    })();
   </script>
-  <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

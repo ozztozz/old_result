@@ -13,6 +13,7 @@ import '../../data/models/live_meet.dart';
 import '../../data/models/meet.dart';
 import '../../data/models/tyf_news.dart';
 import '../../data/repositories/swim_repository.dart';
+import '../../shared/widgets/action_tile_card.dart';
 import '../../shared/widgets/formatted_summary_view.dart';
 import '../athletes/athlete_profile_screen.dart';
 import '../barajlar/barajlar_screen.dart';
@@ -519,8 +520,8 @@ class _HomeScreenState extends State<HomeScreen>
   // ═════════════════════════════════════════════════════════════
 
   Widget _buildToolCards(_PoolColors c) {
-    final barajlarCard = _ActionTileCard(
-      colors: c,
+    final barajlarCard = ActionTileCard(
+      baseColor: c.navy,
       number: '01',
       icon: Icons.timer_outlined,
       accentColor: c.cyan,
@@ -535,8 +536,8 @@ class _HomeScreenState extends State<HomeScreen>
         );
       },
     );
-    final top25Card = _ActionTileCard(
-      colors: c,
+    final top25Card = ActionTileCard(
+      baseColor: c.navy,
       number: '02',
       icon: Icons.emoji_events_outlined,
       accentColor: c.coral,
@@ -551,8 +552,8 @@ class _HomeScreenState extends State<HomeScreen>
         );
       },
     );
-    final takvimCard = _ActionTileCard(
-      colors: c,
+    final takvimCard = ActionTileCard(
+      baseColor: c.navy,
       number: '03',
       icon: Icons.calendar_month_outlined,
       accentColor: c.cyan,
@@ -574,8 +575,8 @@ class _HomeScreenState extends State<HomeScreen>
         final subtitle = club.hasSelectedClub
             ? StringUtils.toTitleCase(club.clubName!)
             : 'Kulüp ara ve incele';
-        return _ActionTileCard(
-          colors: c,
+        return ActionTileCard(
+          baseColor: c.navy,
           number: '04',
           icon: Icons.groups_outlined,
           accentColor: const Color(0xFF7DD3FC),
@@ -811,120 +812,6 @@ class _HomeScreenState extends State<HomeScreen>
               color: c.textSecondary,
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ActionTileCard extends StatelessWidget {
-  const _ActionTileCard({
-    required this.colors,
-    required this.number,
-    required this.icon,
-    required this.accentColor,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-
-  final _PoolColors colors;
-  final String number;
-  final IconData icon;
-  final Color accentColor;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = colors;
-    return Material(
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(18),
-      child: Ink(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(18),
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              c.navy,
-              Color.lerp(c.navy, const Color(0xFF1A3E5C), 0.6)!,
-            ],
-          ),
-        ),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(18),
-          child: SizedBox(
-            height: 120,
-            child: Padding(
-              padding: const EdgeInsets.all(15),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(icon, size: 28, color: accentColor),
-                      Text(
-                        number,
-                        style: _num(
-                          12,
-                          weight: FontWeight.w700,
-                          color: accentColor,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const Spacer(),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: _display(
-                                15.5,
-                                weight: FontWeight.w800,
-                                color: Colors.white,
-                                height: 1.1,
-                              ),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              subtitle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: _display(
-                                11.5,
-                                weight: FontWeight.w500,
-                                color: Colors.white.withAlpha(232),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      Icon(
-                        Icons.chevron_right_rounded,
-                        size: 18,
-                        color: Colors.white.withAlpha(190),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
         ),
       ),
     );

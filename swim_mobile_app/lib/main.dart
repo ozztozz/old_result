@@ -23,21 +23,25 @@ import 'shared/widgets/app_scaffold.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  try {
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  } catch (_) {}
 
   // Global Tercihler, Tema, Kulüp, Seçili Sporcu ve Favori Sporcular Servisi
   await Future.wait([
-    ThemeService.instance.init(),
-    SelectedClubService.instance.init(),
-    SelectedAthleteService.instance.init(),
-    FavoriteAthletesService.instance.init(),
-    FavoriteLiveMeetsService.instance.init(),
+    ThemeService.instance.init().catchError((_) {}),
+    SelectedClubService.instance.init().catchError((_) {}),
+    SelectedAthleteService.instance.init().catchError((_) {}),
+    FavoriteAthletesService.instance.init().catchError((_) {}),
+    FavoriteLiveMeetsService.instance.init().catchError((_) {}),
   ]);
 
-  await NotificationService.instance.init(
-    initialFavoriteMeetIds: FavoriteLiveMeetsService.instance.favoriteIds,
-    initialFavoriteClubId: SelectedClubService.instance.clubId,
-  );
+  try {
+    await NotificationService.instance.init(
+      initialFavoriteMeetIds: FavoriteLiveMeetsService.instance.favoriteIds,
+      initialFavoriteClubId: SelectedClubService.instance.clubId,
+    );
+  } catch (_) {}
 
   // Merkezi HTTP ve Veri Deposu
   final apiClient = ApiClient();

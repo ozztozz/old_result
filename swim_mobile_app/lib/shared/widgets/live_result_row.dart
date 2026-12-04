@@ -579,6 +579,9 @@ class _LiveResultRowState extends State<LiveResultRow> {
         finishCs > 0 &&
         pbCs > 0 &&
         finishCs <= pbCs;
+    final isSeedSameAsPb =
+        (seedCs != null && pbCs != null && seedCs > 0 && pbCs > 0 && seedCs == pbCs) ||
+        (seedDisplay != null && pbDisplay != null && seedDisplay == pbDisplay);
     final isFasterThanSeed = isCompleted &&
         finishCs != null &&
         seedCs != null &&
@@ -592,66 +595,94 @@ class _LiveResultRowState extends State<LiveResultRow> {
         seedCs > 0 &&
         finishCs > seedCs;
 
-    Widget buildSeedRow({required bool compare}) {
+    Widget buildPbBadge() {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+        decoration: BoxDecoration(
+          color: palette.statusSuccess.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(4),
+        ),
+        child: Text(
+          '★ PB',
+          maxLines: 1,
+          softWrap: false,
+          style: TextStyle(
+            fontFamily: AppTextStyles.fontFamily,
+            fontSize: 10,
+            fontWeight: FontWeight.w700,
+            color: palette.statusSuccess,
+          ),
+        ),
+      );
+    }
+
+    Widget? buildMetaTimeRow({required bool compare}) {
+      final hasSeed = seedDisplay != null && seedDisplay.isNotEmpty;
+      final hasInlinePb = pbDisplay != null &&
+          pbDisplay.isNotEmpty &&
+          !isSeedSameAsPb &&
+          !(compare && isNewOrTiedPb);
+      if (!hasSeed && !hasInlinePb) return null;
+
       final faster = compare && isFasterThanSeed;
       final slower = compare && isSlowerThanSeed;
       return Row(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          if (faster)
-            Icon(
-              Icons.arrow_drop_up_outlined,
-              size: 16,
-              color: palette.successText,
-            )
-          else if (slower)
-            Icon(
-              Icons.arrow_drop_down_outlined,
-              size: 16,
-              color: palette.statusDanger,
-            ),
-          Text(
-            seedDisplay!,
-            maxLines: 1,
-            softWrap: false,
-            textAlign: TextAlign.right,
-            style: TextStyle(
-              fontFamily: AppTextStyles.fontFamily,
-              fontSize: 11.5,
-              fontWeight: (faster || slower) ? FontWeight.w600 : FontWeight.w400,
-              color: faster
-                  ? palette.successText
-                  : (slower ? palette.statusDanger : palette.textSecondary),
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-        ],
-      );
-    }
-
-    Widget buildPbRow() {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-        decoration: isNewOrTiedPb
-            ? BoxDecoration(
-                color: palette.statusSuccess.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(4),
+          if (hasSeed) ...[
+            if (faster)
+              Icon(
+                Icons.arrow_drop_up_outlined,
+                size: 16,
+                color: palette.successText,
               )
-            : null,
-        child: Text(
-          isNewOrTiedPb ? '★ PB' : 'PB $pbDisplay',
-          maxLines: 1,
-          softWrap: false,
-          textAlign: TextAlign.right,
-          style: TextStyle(
-            fontFamily: AppTextStyles.fontFamily,
-            fontSize: isNewOrTiedPb ? 10 : 11,
-            fontWeight: isNewOrTiedPb ? FontWeight.w700 : FontWeight.w500,
-            color: isNewOrTiedPb ? palette.statusSuccess : palette.textMuted,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
-        ),
+            else if (slower)
+              Icon(
+                Icons.arrow_drop_down_outlined,
+                size: 16,
+                color: palette.statusDanger,
+              ),
+            Text(
+              seedDisplay,
+              maxLines: 1,
+              softWrap: false,
+              textAlign: TextAlign.right,
+              style: TextStyle(
+                fontFamily: AppTextStyles.fontFamily,
+                fontSize: 11.5,
+                fontWeight: (faster || slower) ? FontWeight.w600 : FontWeight.w400,
+                color: faster
+                    ? palette.successText
+                    : (slower ? palette.statusDanger : palette.textSecondary),
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+          if (hasSeed && hasInlinePb)
+            Text(
+              ' · ',
+              style: TextStyle(
+                fontFamily: AppTextStyles.fontFamily,
+                fontSize: 11,
+                color: palette.textMuted,
+              ),
+            ),
+          if (hasInlinePb)
+            Text(
+              'PB $pbDisplay',
+              maxLines: 1,
+              softWrap: false,
+              textAlign: TextAlign.right,
+              style: TextStyle(
+                fontFamily: AppTextStyles.fontFamily,
+                fontSize: 11,
+                fontWeight: FontWeight.w500,
+                color: palette.textMuted,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+        ],
       );
     }
 
@@ -674,23 +705,22 @@ class _LiveResultRowState extends State<LiveResultRow> {
         ),
       );
     } else if (isSwimming) {
+      final metaRow = buildMetaTimeRow(compare: false);
       trailingWidget = Column(
         crossAxisAlignment: CrossAxisAlignment.end,
         mainAxisSize: MainAxisSize.min,
         children: [
           const StatusBadge.live(label: 'Havuzda'),
-          if (seedDisplay != null && seedDisplay.isNotEmpty) ...[
+          if (metaRow != null) ...[
             const SizedBox(height: 2),
-            buildSeedRow(compare: false),
-          ],
-          if (pbDisplay != null && pbDisplay.isNotEmpty) ...[
-            const SizedBox(height: 2),
-            buildPbRow(),
+            metaRow,
           ],
         ],
       );
     } else if (!isCompleted) {
       if (seedDisplay != null && seedDisplay.isNotEmpty) {
+        final hasPb =
+            pbDisplay != null && pbDisplay.isNotEmpty && !isSeedSameAsPb;
         trailingWidget = Column(
           crossAxisAlignment: CrossAxisAlignment.end,
           mainAxisSize: MainAxisSize.min,
@@ -710,7 +740,7 @@ class _LiveResultRowState extends State<LiveResultRow> {
             ),
             const SizedBox(height: 2),
             Text(
-              'Giriş derecesi',
+              hasPb ? 'Giriş · PB $pbDisplay' : 'Giriş derecesi',
               maxLines: 1,
               softWrap: false,
               textAlign: TextAlign.right,
@@ -719,52 +749,66 @@ class _LiveResultRowState extends State<LiveResultRow> {
                 fontSize: 11,
                 fontWeight: FontWeight.w400,
                 color: palette.textSecondary,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
-            if (pbDisplay != null && pbDisplay.isNotEmpty) ...[
-              const SizedBox(height: 2),
-              buildPbRow(),
-            ],
+          ],
+        );
+      } else if (pbDisplay != null && pbDisplay.isNotEmpty) {
+        trailingWidget = Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'PB $pbDisplay',
+              maxLines: 1,
+              softWrap: false,
+              style: TextStyle(
+                fontFamily: AppTextStyles.fontFamily,
+                fontSize: 11,
+                fontWeight: FontWeight.w500,
+                color: palette.textMuted,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+            const SizedBox(width: 6),
+            const StatusBadge.neutral(label: 'Bekleniyor'),
           ],
         );
       } else {
-        trailingWidget = pbDisplay != null && pbDisplay.isNotEmpty
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const StatusBadge.neutral(label: 'Bekleniyor'),
-                  const SizedBox(height: 3),
-                  buildPbRow(),
-                ],
-              )
-            : const StatusBadge.neutral(label: 'Bekleniyor');
+        trailingWidget = const StatusBadge.neutral(label: 'Bekleniyor');
       }
     } else {
+      final metaRow = buildMetaTimeRow(compare: true);
       trailingWidget = Column(
         crossAxisAlignment: CrossAxisAlignment.end,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            formattedTime,
-            maxLines: 1,
-            softWrap: false,
-            textAlign: TextAlign.right,
-            style: TextStyle(
-              fontFamily: AppTextStyles.fontFamily,
-              fontSize: 14.5,
-              fontWeight: FontWeight.w700,
-              color: palette.textPrimary,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              if (isNewOrTiedPb) ...[
+                buildPbBadge(),
+                const SizedBox(width: 5),
+              ],
+              Text(
+                formattedTime,
+                maxLines: 1,
+                softWrap: false,
+                textAlign: TextAlign.right,
+                style: TextStyle(
+                  fontFamily: AppTextStyles.fontFamily,
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w700,
+                  color: palette.textPrimary,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
           ),
-          if (seedDisplay != null && seedDisplay.isNotEmpty) ...[
+          if (metaRow != null) ...[
             const SizedBox(height: 2),
-            buildSeedRow(compare: true),
-          ],
-          if (pbDisplay != null && pbDisplay.isNotEmpty) ...[
-            const SizedBox(height: 2),
-            buildPbRow(),
+            metaRow,
           ],
           if (widget.barajMatch != null) ...[
             const SizedBox(height: 3),
@@ -812,6 +856,9 @@ class _LiveResultRowState extends State<LiveResultRow> {
         !_didAttemptLoadSplits;
     final showExpandButton = splits.isNotEmpty || canLazyLoadSplits;
     final isExpanded = splits.isNotEmpty && _isExpanded;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final isCompact = screenWidth < 380;
+    final trailingWidth = screenWidth < 360 ? 94.0 : 108.0;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -836,9 +883,9 @@ class _LiveResultRowState extends State<LiveResultRow> {
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         Container(
-                          constraints: const BoxConstraints(minWidth: 38),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.sm,
+                          constraints: BoxConstraints(minWidth: isCompact ? 34 : 38),
+                          padding: EdgeInsets.symmetric(
+                            horizontal: isCompact ? 6 : AppSpacing.sm,
                             vertical: AppSpacing.xs,
                           ),
                           decoration: BoxDecoration(
@@ -909,36 +956,72 @@ class _LiveResultRowState extends State<LiveResultRow> {
                                     const SizedBox(width: 6),
                                   ],
                                   Expanded(
-                                    child: Text(
-                                      primaryTitle,
-                                      style: TextStyle(
-                                        fontFamily: AppTextStyles.fontFamily,
-                                        fontSize: 14.5,
-                                        fontWeight: FontWeight.w600,
-                                        height: 1.2,
-                                        color: palette.textPrimary,
-                                      ),
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
+                                    child: widget.titleOverride != null
+                                        ? FittedBox(
+                                            fit: BoxFit.scaleDown,
+                                            alignment: Alignment.centerLeft,
+                                            child: Text(
+                                              primaryTitle,
+                                              style: TextStyle(
+                                                fontFamily:
+                                                    AppTextStyles.fontFamily,
+                                                fontSize: isCompact ? 13.5 : 14.5,
+                                                fontWeight: FontWeight.w600,
+                                                height: 1.2,
+                                                color: palette.textPrimary,
+                                              ),
+                                              maxLines: 1,
+                                            ),
+                                          )
+                                        : Text(
+                                            primaryTitle,
+                                            style: TextStyle(
+                                              fontFamily:
+                                                  AppTextStyles.fontFamily,
+                                              fontSize: isCompact ? 13.5 : 14.5,
+                                              fontWeight: FontWeight.w600,
+                                              height: 1.2,
+                                              color: palette.textPrimary,
+                                            ),
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
                                   ),
                                 ],
                               ),
                               if (subtitleText != null) ...[
                                 const SizedBox(height: 2),
-                                Text(
-                                  subtitleText,
-                                  style: TextStyle(
-                                    fontFamily: AppTextStyles.fontFamily,
-                                    fontSize: 12,
-                                    color: palette.textSecondary,
-                                    fontFeatures: const [
-                                      FontFeature.tabularFigures(),
-                                    ],
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
+                                widget.subtitleOverride != null
+                                    ? FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment: Alignment.centerLeft,
+                                        child: Text(
+                                          subtitleText,
+                                          style: TextStyle(
+                                            fontFamily:
+                                                AppTextStyles.fontFamily,
+                                            fontSize: isCompact ? 11 : 12,
+                                            color: palette.textSecondary,
+                                            fontFeatures: const [
+                                              FontFeature.tabularFigures(),
+                                            ],
+                                          ),
+                                          maxLines: 1,
+                                        ),
+                                      )
+                                    : Text(
+                                        subtitleText,
+                                        style: TextStyle(
+                                          fontFamily: AppTextStyles.fontFamily,
+                                          fontSize: isCompact ? 11 : 12,
+                                          color: palette.textSecondary,
+                                          fontFeatures: const [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
                               ],
                               if (isCompleted &&
                                   result.qualifyingStandard != null &&
@@ -1064,9 +1147,9 @@ class _LiveResultRowState extends State<LiveResultRow> {
                             ),
                           ),
                         ],
-                        AppSpacing.hSm,
-                        ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 136),
+                        SizedBox(width: isCompact ? 6 : AppSpacing.sm),
+                        SizedBox(
+                          width: trailingWidth,
                           child: FittedBox(
                             fit: BoxFit.scaleDown,
                             alignment: Alignment.centerRight,

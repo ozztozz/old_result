@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/components/ambient_canvas.dart';
+import '../../core/components/app_bottom_sheet.dart';
 import '../../core/components/app_skeleton.dart';
 import '../../core/components/empty_state_widget.dart';
 import '../../core/components/section_header.dart';
@@ -31,13 +32,46 @@ class AthleteProfileScreen extends StatefulWidget {
   final int athleteId;
   final String athleteName;
   final SwimRepository repository;
+  final int initialTabIndex;
+  final bool singleTabSheet;
+  final AthleteDetail? initialAthlete;
 
   const AthleteProfileScreen({
     super.key,
     required this.athleteId,
     required this.athleteName,
     required this.repository,
+    this.initialTabIndex = 0,
+    this.singleTabSheet = false,
+    this.initialAthlete,
   });
+
+  static Future<void> showTabSheet(
+    BuildContext context, {
+    required int athleteId,
+    required String athleteName,
+    required SwimRepository repository,
+    required int tabIndex,
+    AthleteDetail? initialAthlete,
+  }) {
+    return AppBottomSheet.show(
+      context,
+      builder: (sheetCtx) => SizedBox(
+        height: MediaQuery.of(sheetCtx).size.height * 0.85,
+        child: AppBottomSheet(
+          scrollable: false,
+          child: AthleteProfileScreen(
+            athleteId: athleteId,
+            athleteName: athleteName,
+            repository: repository,
+            initialTabIndex: tabIndex,
+            singleTabSheet: true,
+            initialAthlete: initialAthlete,
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   State<AthleteProfileScreen> createState() => _AthleteProfileScreenState();
@@ -60,10 +94,20 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 4, vsync: this);
+    _tabController = TabController(
+      length: 4,
+      vsync: this,
+      initialIndex: widget.initialTabIndex.clamp(0, 3),
+    );
     _isFavorite = FavoriteAthletesService.instance.isFavorite(widget.athleteId);
     FavoriteAthletesService.instance.addListener(_onFavoritesChanged);
-    _loadAthleteData();
+    if (widget.initialAthlete != null) {
+      _athlete = widget.initialAthlete;
+      _isLoading = false;
+      _loadBarajDataOnly();
+    } else {
+      _loadAthleteData();
+    }
   }
 
   @override
@@ -78,6 +122,26 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
     if (mounted && fav != _isFavorite) {
       setState(() => _isFavorite = fav);
     }
+  }
+
+  Future<void> _loadBarajDataOnly() async {
+    try {
+      final results = await Future.wait([
+        widget.repository
+            .getAthleteBarajTargets(widget.athleteId)
+            .catchError((_) => <Map<String, dynamic>>[]),
+        widget.repository
+            .getBarajlar()
+            .then((r) => r.events)
+            .catchError((_) => <BarajEventOption>[]),
+      ]);
+      if (mounted) {
+        setState(() {
+          _barajTargets = results[0] as List<Map<String, dynamic>>;
+          _barajEventCatalog = results[1] as List<BarajEventOption>;
+        });
+      }
+    } catch (_) {}
   }
 
   Future<void> _loadAthleteData() async {
@@ -123,9 +187,81 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
     );
   }
 
+  Widget _buildTabContent(
+    BuildContext context,
+    AppColorPalette palette,
+    AthleteDetail athlete,
+    int tabIndex,
+  ) {
+    switch (tabIndex) {
+      case 0:
+        return _buildBestTimesTab(context, palette, athlete);
+      case 1:
+        return EventCalendarScreen(
+          repository: widget.repository,
+          initialAge: (athlete.birthYear != null && athlete.birthYear! > 1900)
+              ? DateTime.now().year - athlete.birthYear!
+              : null,
+          embedded: true,
+        );
+      case 2:
+        return _buildBarajlarTab(context, palette);
+      default:
+        return _buildScoutAnalysisTab(context, palette, athlete);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+
+    if (widget.singleTabSheet) {
+      final tabIndex = widget.initialTabIndex.clamp(0, 3);
+      const titles = ['Best Time (PB)', 'Yarış Takvimi', 'Barajlar', 'Scout Analizi'];
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  titles[tabIndex],
+                  style: AppTextStyles.raceTitle.copyWith(
+                    fontFamily: AppTextStyles.displayFontFamily,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: palette.textPrimary,
+                  ),
+                ),
+              ),
+              IconButton(
+                onPressed: () => Navigator.of(context).pop(),
+                icon: Icon(Icons.close_rounded, color: palette.textSecondary),
+                tooltip: 'Kapat',
+                visualDensity: VisualDensity.compact,
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Expanded(
+            child: _isLoading
+                ? _buildLoadingSkeleton(context)
+                : _athlete == null
+                    ? Center(
+                        child: EmptyStateWidget(
+                          title: 'Sporcu bilgileri yüklenemedi',
+                          message:
+                              'Lütfen bağlantınızı kontrol edip tekrar deneyin.',
+                          icon: Icons.error_outline,
+                          actionText: 'Tekrar Dene',
+                          onAction: _loadAthleteData,
+                        ),
+                      )
+                    : _buildTabContent(context, palette, _athlete!, tabIndex),
+          ),
+        ],
+      );
+    }
 
     return AmbientBackground(
       artStyle: AmbientArtStyle.none,

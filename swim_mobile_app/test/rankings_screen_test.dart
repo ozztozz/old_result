@@ -49,6 +49,7 @@ void main() {
           'city': 'ANKARA',
           'time': '23.${(10 + i).toString().padLeft(2, '0')}',
           'points': 850 - i * 10,
+          'date': '2026-04-${(10 + i).toString().padLeft(2, '0')}',
         };
       });
 
@@ -72,7 +73,8 @@ void main() {
       expect(find.text('Top 25 Sıralama'), findsOneWidget);
       expect(find.text('Getir'), findsOneWidget);
       expect(find.text('1.'), findsOneWidget);
-      expect(find.text('850 FINA'), findsOneWidget);
+      expect(find.text('2026-04-10'), findsOneWidget);
+      expect(find.textContaining('FINA'), findsNothing);
     },
   );
 

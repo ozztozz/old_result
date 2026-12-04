@@ -1813,32 +1813,52 @@ class _LiveScreenState extends State<LiveScreen>
                                               ),
                                             ],
                                           )
-                                        : ListView.separated(
-                                            physics:
-                                                const AlwaysScrollableScrollPhysics(),
-                                            padding: EdgeInsets.only(
-                                              top: 2,
-                                              bottom: listBottomPadding,
-                                            ),
-                                            itemCount: tabEvents.length,
-                                            separatorBuilder: (_, __) =>
-                                                const SizedBox(height: 8),
-                                            itemBuilder: (_, i) {
-                                              final ev = tabEvents[i];
-                                              return _buildInlineEventFeedCard(
-                                                palette,
-                                                meet,
-                                                ev,
-                                                resultsByEvent[ev.eventNo] ??
-                                                    const [],
-                                                sectionTag: pageIndex == 0
-                                                    ? ((ev.isPending &&
-                                                            !ev.status
-                                                                .toLowerCase()
-                                                                .contains('sonu'))
-                                                        ? 'Başlayacak İlk Yarış'
-                                                        : 'Sonuçlanan Son Yarış')
-                                                    : null,
+                                        : Builder(
+                                            builder: (context) {
+                                              final flatRows =
+                                                  _buildGroupedTabRows(
+                                                events: tabEvents,
+                                                groupByDay: pageIndex != 0,
+                                                descendingDays: pageIndex == 2,
+                                              );
+                                              return ListView.separated(
+                                                physics:
+                                                    const AlwaysScrollableScrollPhysics(),
+                                                padding: EdgeInsets.only(
+                                                  top: 2,
+                                                  bottom: listBottomPadding,
+                                                ),
+                                                itemCount: flatRows.length,
+                                                separatorBuilder: (_, __) =>
+                                                    const SizedBox(height: 8),
+                                                itemBuilder: (_, i) {
+                                                  final row = flatRows[i];
+                                                  if (row.isHeader) {
+                                                    return _buildLiveDayHeader(
+                                                      palette,
+                                                      row.day,
+                                                    );
+                                                  }
+                                                  final ev = row.event!;
+                                                  return _buildInlineEventFeedCard(
+                                                    palette,
+                                                    meet,
+                                                    ev,
+                                                    resultsByEvent[
+                                                            ev.eventNo] ??
+                                                        const [],
+                                                    showDayChip: pageIndex == 0,
+                                                    sectionTag: pageIndex == 0
+                                                        ? ((ev.isPending &&
+                                                                !ev.status
+                                                                    .toLowerCase()
+                                                                    .contains(
+                                                                        'sonu'))
+                                                            ? 'Başlayacak İlk Yarış'
+                                                            : 'Sonuçlanan Son Yarış')
+                                                        : null,
+                                                  );
+                                                },
                                               );
                                             },
                                           ),
@@ -1858,12 +1878,90 @@ class _LiveScreenState extends State<LiveScreen>
       );
   }
 
+  List<({bool isHeader, int? day, LiveEventProgramItem? event})>
+      _buildGroupedTabRows({
+    required List<LiveEventProgramItem> events,
+    required bool groupByDay,
+    required bool descendingDays,
+  }) {
+    if (!groupByDay) {
+      return [
+        for (final ev in events) (isHeader: false, day: ev.day, event: ev),
+      ];
+    }
+
+    final grouped = <int?, List<LiveEventProgramItem>>{};
+    for (final ev in events) {
+      final key = (ev.day != null && ev.day! > 0) ? ev.day : null;
+      grouped.putIfAbsent(key, () => []).add(ev);
+    }
+
+    final hasDayHeaders = grouped.keys.any((d) => d != null);
+    if (!hasDayHeaders) {
+      return [
+        for (final ev in events) (isHeader: false, day: ev.day, event: ev),
+      ];
+    }
+
+    final sortedDays = grouped.keys.toList()
+      ..sort((a, b) {
+        if (a == null && b == null) return 0;
+        if (a == null) return 1;
+        if (b == null) return -1;
+        return descendingDays ? b.compareTo(a) : a.compareTo(b);
+      });
+
+    final rows = <({bool isHeader, int? day, LiveEventProgramItem? event})>[];
+    for (final day in sortedDays) {
+      rows.add((isHeader: true, day: day, event: null));
+      for (final ev in grouped[day]!) {
+        rows.add((isHeader: false, day: day, event: ev));
+      }
+    }
+    return rows;
+  }
+
+  Widget _buildLiveDayHeader(AppColorPalette palette, int? day) {
+    return Container(
+      margin: const EdgeInsets.only(top: 6, bottom: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      decoration: BoxDecoration(
+        color: palette.primary.withValues(alpha: palette.isDark ? 0.18 : 0.10),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: palette.primary.withValues(alpha: 0.28),
+          width: 1,
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.calendar_today_rounded,
+            size: 13,
+            color: palette.primary,
+          ),
+          const SizedBox(width: 7),
+          Text(
+            day != null ? '$day. Gün' : 'Diğer',
+            style: TextStyle(
+              fontFamily: AppTextStyles.fontFamily,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: palette.primary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildInlineEventFeedCard(
     AppColorPalette palette,
     LiveMeetSummary meet,
     LiveEventProgramItem event,
     List<RaceResult> eventResults, {
     String? sectionTag,
+    bool showDayChip = true,
   }) {
     bool isTeamMatch(RaceResult r) {
       return SelectedClubService.instance.hasSelectedClub &&
@@ -1960,7 +2058,11 @@ class _LiveScreenState extends State<LiveScreen>
                   ),
                 ),
               ],
-              LiveEventHeader(event: event, isDoneOverride: isDone),
+              LiveEventHeader(
+                event: event,
+                isDoneOverride: isDone,
+                showDayChip: showDayChip,
+              ),
             if (displayedResults.isNotEmpty) ...[
               const SizedBox(height: 6),
               for (final result in displayedResults)

@@ -11,6 +11,7 @@ class LiveEventHeader extends StatelessWidget {
   final int? athleteCountBadge;
   final bool showStatusIcon;
   final bool showChevron;
+  final bool showDayChip;
 
   const LiveEventHeader({
     super.key,
@@ -19,6 +20,7 @@ class LiveEventHeader extends StatelessWidget {
     this.athleteCountBadge,
     this.showStatusIcon = true,
     this.showChevron = true,
+    this.showDayChip = true,
   });
 
   @override
@@ -35,12 +37,22 @@ class LiveEventHeader extends StatelessWidget {
         (!event.isPending || event.status.toLowerCase().contains('sonu'));
     final ageText = (event.ageGroup ?? '').trim();
     final dayText =
-        (event.day != null && event.day! > 0) ? '${event.day}. Gün' : '';
+        (showDayChip && event.day != null && event.day! > 0)
+            ? '${event.day}. Gün'
+            : '';
     final timeText = (event.estimatedTime ?? '').trim();
     final dayTimeText = [
       if (dayText.isNotEmpty) dayText,
       if (timeText.isNotEmpty) timeText,
     ].join(' · ');
+
+    final genderColor = isFemale
+        ? palette.statusLive
+        : (isMale ? palette.accent : palette.infoCyan);
+    final badgeColor = genderText.isNotEmpty ? genderColor : palette.accent;
+    final genderIcon = isFemale
+        ? Icons.female_rounded
+        : (isMale ? Icons.male_rounded : Icons.wc_rounded);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -48,58 +60,102 @@ class LiveEventHeader extends StatelessWidget {
       children: [
         Row(
           children: [
-            if (hasDistance) ...[
-              Container(
-                width: 36,
-                height: 36,
-                padding: const EdgeInsets.all(2),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      palette.accent.withValues(alpha: 0.2),
-                      palette.infoCyan.withValues(alpha: 0.1),
-                    ],
-                  ),
-                  border: Border.all(
-                    color: palette.accent.withValues(alpha: 0.38),
-                    width: 1.2,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: palette.accent.withValues(alpha: 0.12),
-                      blurRadius: 6,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
-                ),
-                child: Container(
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: palette.surface.withValues(alpha: 0.65),
-                  ),
-                  padding: const EdgeInsets.all(2),
-                  child: Center(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        '${event.distance}',
-                        maxLines: 1,
-                        softWrap: false,
-                        style: TextStyle(
-                          fontFamily: AppTextStyles.displayFontFamily,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.3,
-                          color: palette.accent,
-                          fontFeatures: const [
-                            FontFeature.tabularFigures(),
+            if (hasDistance || genderText.isNotEmpty) ...[
+              Tooltip(
+                message: [
+                  if (hasDistance) '${event.distance}m',
+                  if (genderText.isNotEmpty) genderText,
+                ].join(' · '),
+                child: SizedBox(
+                  width: 32,
+                  height: 32,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Container(
+                        width: 32,
+                        height: 32,
+                        padding: const EdgeInsets.all(2),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              badgeColor.withValues(alpha: 0.22),
+                              badgeColor.withValues(alpha: 0.08),
+                            ],
+                          ),
+                          border: Border.all(
+                            color: badgeColor.withValues(alpha: 0.42),
+                            width: 1.2,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: badgeColor.withValues(alpha: 0.12),
+                              blurRadius: 6,
+                              offset: const Offset(0, 2),
+                            ),
                           ],
                         ),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: palette.surface.withValues(alpha: 0.72),
+                          ),
+                          padding: const EdgeInsets.all(2),
+                          child: Center(
+                            child: hasDistance
+                                ? FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      '${event.distance}',
+                                      maxLines: 1,
+                                      softWrap: false,
+                                      style: TextStyle(
+                                        fontFamily:
+                                            AppTextStyles.displayFontFamily,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: -0.3,
+                                        color: badgeColor,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
+                                  )
+                                : Icon(
+                                    genderIcon,
+                                    size: 15,
+                                    color: badgeColor,
+                                  ),
+                          ),
+                        ),
                       ),
-                    ),
+                      if (hasDistance && genderText.isNotEmpty)
+                        Positioned(
+                          right: -1,
+                          bottom: -1,
+                          child: Container(
+                            width: 13,
+                            height: 13,
+                            decoration: BoxDecoration(
+                              color: palette.surface,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: badgeColor.withValues(alpha: 0.55),
+                                width: 1.0,
+                              ),
+                            ),
+                            child: Icon(
+                              genderIcon,
+                              size: 9.5,
+                              color: badgeColor,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ),
@@ -110,61 +166,16 @@ class LiveEventHeader extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          strokeText,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontFamily: AppTextStyles.displayFontFamily,
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w700,
-                            color: palette.textPrimary,
-                          ),
-                        ),
-                      ),
-                      if (genderText.isNotEmpty) ...[
-                        const SizedBox(width: 7),
-                        Tooltip(
-                          message: genderText,
-                          child: Container(
-                            width: 24,
-                            height: 24,
-                            decoration: BoxDecoration(
-                              color: (isFemale
-                                      ? palette.statusLive
-                                      : (isMale
-                                          ? palette.accent
-                                          : palette.infoCyan))
-                                  .withValues(alpha: 0.14),
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: (isFemale
-                                        ? palette.statusLive
-                                        : (isMale
-                                            ? palette.accent
-                                            : palette.infoCyan))
-                                    .withValues(alpha: 0.35),
-                                width: 1.2,
-                              ),
-                            ),
-                            child: Icon(
-                              isFemale
-                                  ? Icons.female_rounded
-                                  : (isMale
-                                      ? Icons.male_rounded
-                                      : Icons.wc_rounded),
-                              size: 16,
-                              color: isFemale
-                                  ? palette.statusLive
-                                  : (isMale ? palette.accent : palette.infoCyan),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
+                  Text(
+                    strokeText,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: AppTextStyles.displayFontFamily,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: palette.textPrimary,
+                    ),
                   ),
                   if (dayTimeText.isNotEmpty) ...[
                     const SizedBox(height: 2),

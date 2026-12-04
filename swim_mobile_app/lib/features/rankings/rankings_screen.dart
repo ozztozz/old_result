@@ -15,8 +15,17 @@ import '../athletes/athlete_profile_screen.dart';
 /// Yaş Grubu, Branş ve İl Bazlı Top 25 Sıralamalar Ekranı.
 class RankingsScreen extends StatefulWidget {
   final SwimRepository repository;
+  final bool embedded;
+  final String? initialGender;
+  final int? initialBirthYear;
 
-  const RankingsScreen({super.key, required this.repository});
+  const RankingsScreen({
+    super.key,
+    required this.repository,
+    this.embedded = false,
+    this.initialGender,
+    this.initialBirthYear,
+  });
 
   @override
   State<RankingsScreen> createState() => _RankingsScreenState();
@@ -52,6 +61,17 @@ class _RankingsScreenState extends State<RankingsScreen> {
   @override
   void initState() {
     super.initState();
+    final rawGender = (widget.initialGender ?? '').trim().toLowerCase();
+    if (rawGender == 'f' ||
+        rawGender.contains('kad') ||
+        rawGender.contains('bayan')) {
+      _gender = 'Kadın';
+    } else if (rawGender == 'm' || rawGender.contains('erkek')) {
+      _gender = 'Erkek';
+    }
+    if (widget.initialBirthYear != null && widget.initialBirthYear! > 1900) {
+      _yearCtrl.text = '${widget.initialBirthYear}';
+    }
     _cityFocusNode = FocusNode()..addListener(_handleFocusChange);
     _yearFocusNode = FocusNode()..addListener(_handleFocusChange);
     _loadRankings();
@@ -127,29 +147,17 @@ class _RankingsScreenState extends State<RankingsScreen> {
         .toList();
     final selectedDistanceLabel = '${_distance}m';
 
-    return AmbientBackground(
-      artStyle: AmbientArtStyle.none,
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        body: ResponsiveCenter(
-          maxWidth: 1040,
-          child: SafeArea(
-          bottom: false,
-          child: Column(
-            children: [
-              _buildHeader(context, palette),
-              Expanded(
-                child: ListView(
-                  padding: EdgeInsets.fromLTRB(
-                    AppSpacing.s20,
-                    AppSpacing.xs,
-                    AppSpacing.s20,
-                    64 +
-                        AppSpacing.md +
-                        MediaQuery.of(context).padding.bottom +
-                        AppSpacing.lg,
-                  ),
-                  children: [
+    final listContent = ListView(
+      padding: EdgeInsets.fromLTRB(
+        widget.embedded ? 0 : AppSpacing.s20,
+        AppSpacing.xs,
+        widget.embedded ? 0 : AppSpacing.s20,
+        64 +
+            AppSpacing.md +
+            MediaQuery.of(context).padding.bottom +
+            AppSpacing.lg,
+      ),
+      children: [
                     // 1. Cinsiyet & Kulvar (Tek satır, overflow korumalı)
                     LayoutBuilder(
                       builder: (context, constraints) {
@@ -335,11 +343,27 @@ class _RankingsScreenState extends State<RankingsScreen> {
                         ),
                       ),
                   ],
-                ),
-              ),
-            ],
+    );
+
+    if (widget.embedded) {
+      return listContent;
+    }
+
+    return AmbientBackground(
+      artStyle: AmbientArtStyle.none,
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: ResponsiveCenter(
+          maxWidth: 1040,
+          child: SafeArea(
+            bottom: false,
+            child: Column(
+              children: [
+                _buildHeader(context, palette),
+                Expanded(child: listContent),
+              ],
+            ),
           ),
-        ),
         ),
       ),
     );
@@ -551,7 +575,7 @@ class _RankingsScreenState extends State<RankingsScreen> {
                     ),
                     AppSpacing.h12,
 
-                    // Col 3: Derece & FINA
+                    // Col 3: Derece & Tarih
                     Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.end,
@@ -569,18 +593,18 @@ class _RankingsScreenState extends State<RankingsScreen> {
                             fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
-                        if (item['points'] != null) ...[
+                        if ((item['date'] as String? ?? '').trim().isNotEmpty) ...[
                           const SizedBox(height: 2),
                           Text(
-                            '${item['points']} FINA',
+                            (item['date'] as String).trim(),
                             maxLines: 1,
                             softWrap: false,
                             textAlign: TextAlign.right,
                             style: TextStyle(
                               fontFamily: AppTextStyles.fontFamily,
                               fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                              color: palette.accent,
+                              fontWeight: FontWeight.w500,
+                              color: palette.textSecondary,
                               fontFeatures: const [
                                 FontFeature.tabularFigures(),
                               ],

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/components/ambient_canvas.dart';
+import '../../core/components/app_bottom_sheet.dart';
 import '../../core/components/app_skeleton.dart';
 import '../../core/components/empty_state_widget.dart';
 import '../../core/components/section_header.dart';
@@ -13,12 +14,14 @@ import '../../core/utils/string_utils.dart';
 import '../../data/models/athlete.dart';
 import '../../data/models/baraj_rule.dart';
 import '../../data/repositories/swim_repository.dart';
+import '../../shared/widgets/action_tile_card.dart';
 import '../../shared/widgets/athlete_info_card.dart';
 import '../../shared/widgets/baraj_event_selector.dart';
 import '../../shared/widgets/live_result_row.dart';
 import '../athletes/athlete_profile_screen.dart';
 import '../meets/meet_detail_screen.dart';
 import '../onboarding/onboarding_screen.dart';
+import '../rankings/rankings_screen.dart';
 
 /// Seçili sporcunun kartını ve son yüzdüğü yarışın derecelerini gösteren sadeleştirilmiş ana ekran.
 class AthleteHomeScreen extends StatefulWidget {
@@ -229,9 +232,6 @@ class _AthleteHomeScreenState extends State<AthleteHomeScreen> {
     }
 
     final parts = <String>[];
-    if (item.day != null && item.day! > 0) {
-      parts.add('G-${item.day}');
-    }
     final cleanEventNo = item.eventNo
         .trim()
         .replaceFirst(RegExp(r'^Y-?\s*', caseSensitive: false), '');
@@ -285,6 +285,8 @@ class _AthleteHomeScreenState extends State<AthleteHomeScreen> {
                             _buildTopBar(palette),
                             const SizedBox(height: AppSpacing.md),
                             _buildAthleteHeroCard(palette),
+                            const SizedBox(height: AppSpacing.sm + 2),
+                            _buildQuickLinksRow(palette),
                             const SizedBox(height: AppSpacing.lg),
                             _buildLatestMeetSection(palette),
                           ],
@@ -332,7 +334,7 @@ class _AthleteHomeScreenState extends State<AthleteHomeScreen> {
                   style: TextStyle(
                     fontFamily: AppTextStyles.displayFontFamily,
                     fontFamilyFallback: AppTextStyles.fontFamilyFallback,
-                    fontSize: 20,
+                    fontSize: context.screenWidth < 360 ? 18 : 20,
                     fontWeight: FontWeight.w800,
                     letterSpacing: -0.5,
                     height: 1.0,
@@ -396,6 +398,153 @@ class _AthleteHomeScreenState extends State<AthleteHomeScreen> {
               ),
             ),
           ),
+        ),
+      ],
+    );
+  }
+
+  void _openProfileSheet(int tabIndex) {
+    final id = _athlete?.id ?? SelectedAthleteService.instance.athleteId;
+    final name =
+        _athlete?.name ?? SelectedAthleteService.instance.athleteName ?? '';
+    if (id == null) return;
+
+    AthleteProfileScreen.showTabSheet(
+      context,
+      athleteId: id,
+      athleteName: name,
+      repository: widget.repository,
+      tabIndex: tabIndex,
+      initialAthlete: _athlete,
+    );
+  }
+
+  void _openRankingsSheet() {
+    AppBottomSheet.show(
+      context,
+      builder: (sheetCtx) {
+        final palette = sheetCtx.palette;
+        return SizedBox(
+          height: MediaQuery.of(sheetCtx).size.height * 0.85,
+          child: AppBottomSheet(
+            scrollable: false,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'TOP 25 Sıralaması',
+                        style: AppTextStyles.raceTitle.copyWith(
+                          fontFamily: AppTextStyles.displayFontFamily,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                          color: palette.textPrimary,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.of(sheetCtx).pop(),
+                      icon: Icon(
+                        Icons.close_rounded,
+                        color: palette.textSecondary,
+                      ),
+                      tooltip: 'Kapat',
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Expanded(
+                  child: RankingsScreen(
+                    repository: widget.repository,
+                    embedded: true,
+                    initialGender: _athlete?.gender,
+                    initialBirthYear: _athlete?.birthYear ??
+                        SelectedAthleteService.instance.birthYear,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildQuickLinksRow(AppColorPalette palette) {
+    final pbCard = ActionTileCard(
+      key: const ValueKey('athlete_home_link_pb'),
+      number: '01',
+      icon: Icons.timer_outlined,
+      accentColor: const Color(0xFF38BDF8),
+      title: 'BEST TIME',
+      subtitle: 'Kişisel en iyi dereceler',
+      height: 108,
+      onTap: () => _openProfileSheet(0),
+    );
+    final barajCard = ActionTileCard(
+      key: const ValueKey('athlete_home_link_baraj'),
+      number: '02',
+      icon: Icons.flag_outlined,
+      accentColor: const Color(0xFFFB7185),
+      title: 'BARAJLAR',
+      subtitle: 'A / B baraj hedefleri',
+      height: 108,
+      onTap: () => _openProfileSheet(2),
+    );
+    final takvimCard = ActionTileCard(
+      key: const ValueKey('athlete_home_link_calendar'),
+      number: '03',
+      icon: Icons.calendar_month_outlined,
+      accentColor: const Color(0xFF38BDF8),
+      title: 'TAKVİM',
+      subtitle: 'Yarış takvimi',
+      height: 108,
+      onTap: () => _openProfileSheet(1),
+    );
+    final top25Card = ActionTileCard(
+      key: const ValueKey('athlete_home_link_top25'),
+      number: '04',
+      icon: Icons.emoji_events_outlined,
+      accentColor: const Color(0xFF7DD3FC),
+      title: 'TOP 25',
+      subtitle: 'Branş ve yaş sıralaması',
+      height: 108,
+      onTap: _openRankingsSheet,
+    );
+
+    if (context.screenWidth >= 720) {
+      return Row(
+        children: [
+          Expanded(child: pbCard),
+          const SizedBox(width: 12),
+          Expanded(child: barajCard),
+          const SizedBox(width: 12),
+          Expanded(child: takvimCard),
+          const SizedBox(width: 12),
+          Expanded(child: top25Card),
+        ],
+      );
+    }
+
+    return Column(
+      children: [
+        Row(
+          children: [
+            Expanded(child: pbCard),
+            const SizedBox(width: 12),
+            Expanded(child: barajCard),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(child: takvimCard),
+            const SizedBox(width: 12),
+            Expanded(child: top25Card),
+          ],
         ),
       ],
     );
@@ -561,7 +710,7 @@ class _AthleteHomeScreenState extends State<AthleteHomeScreen> {
                                 overflow: TextOverflow.ellipsis,
                                 style: AppTextStyles.raceTitle.copyWith(
                                   fontFamily: AppTextStyles.displayFontFamily,
-                                  fontSize: 15.5,
+                                  fontSize: context.screenWidth < 360 ? 14 : 15.5,
                                   color: palette.textPrimary,
                                   fontWeight: FontWeight.w700,
                                 ),
@@ -701,42 +850,132 @@ class _AthleteHomeScreenState extends State<AthleteHomeScreen> {
                 thickness: 1,
                 color: palette.divider,
               ),
-              ...List.generate(latestRaces.length, (index) {
-                final item = latestRaces[index];
-                final rankNum =
-                    int.tryParse(item.rank.replaceAll('.', '').trim());
-                final raceResult = item.raceResult;
-                final preferredPool =
-                    item.course.toUpperCase() == 'SC' ? '25m' : '50m';
-                final barajMatch = (_selectedBarajEvent != null &&
-                        _selectedBarajRules.isNotEmpty)
-                    ? BarajMatcher.evaluate(
-                        raceResult,
-                        _selectedBarajRules,
-                        fallbackDistance: item.distance,
-                        fallbackStroke: item.stroke.isNotEmpty
-                            ? item.stroke
-                            : item.strokeLabel,
-                        fallbackGender: _athlete?.gender,
-                        preferredPool: preferredPool,
-                      )
-                    : null;
-                return LiveResultRow(
-                  result: raceResult,
-                  rankIndex: rankNum,
-                  eventDistance: item.distance,
-                  titleOverride: _buildEventTitle(item),
-                  subtitleOverride: _buildEventSubtitle(item),
-                  highlightMyTeam: false,
-                  showDivider: index < latestRaces.length - 1,
-                  barajMatch: barajMatch,
-                  onTap: latestMeet.meetId > 0 ? openMeetDetail : null,
-                );
-              }),
+              ..._buildGroupedRaceRows(
+                palette: palette,
+                races: latestRaces,
+                meetId: latestMeet.meetId,
+                onOpenMeetDetail: openMeetDetail,
+              ),
             ],
           ),
         ),
       ],
     );
+  }
+
+  List<Widget> _buildGroupedRaceRows({
+    required AppColorPalette palette,
+    required List<AthleteRaceHistoryItem> races,
+    required int meetId,
+    required VoidCallback onOpenMeetDetail,
+  }) {
+    final grouped = <int?, List<AthleteRaceHistoryItem>>{};
+    for (final r in races) {
+      final key = (r.day != null && r.day! > 0) ? r.day : null;
+      grouped.putIfAbsent(key, () => []).add(r);
+    }
+
+    final sortedDays = grouped.keys.toList()
+      ..sort((a, b) {
+        if (a == null && b == null) return 0;
+        if (a == null) return 1;
+        if (b == null) return -1;
+        return a.compareTo(b);
+      });
+
+    final hasDayHeaders = sortedDays.any((d) => d != null);
+    final widgets = <Widget>[];
+
+    for (var gIdx = 0; gIdx < sortedDays.length; gIdx++) {
+      final day = sortedDays[gIdx];
+      final dayRaces = grouped[day]!
+        ..sort((a, b) {
+          final aNo = int.tryParse(
+                a.eventNo.replaceAll(RegExp(r'[^\d]'), ''),
+              ) ??
+              9999;
+          final bNo = int.tryParse(
+                b.eventNo.replaceAll(RegExp(r'[^\d]'), ''),
+              ) ??
+              9999;
+          return aNo.compareTo(bNo);
+        });
+
+      if (hasDayHeaders) {
+        if (gIdx > 0) {
+          widgets.add(
+            Divider(height: 1, thickness: 1, color: palette.divider),
+          );
+        }
+        widgets.add(
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.md,
+              vertical: 7,
+            ),
+            color: palette.primary.withAlpha(palette.isDark ? 38 : 22),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.calendar_today_rounded,
+                  size: 12.5,
+                  color: palette.primary,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  day != null ? '$day. Gün' : 'Diğer',
+                  style: TextStyle(
+                    fontFamily: AppTextStyles.fontFamily,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: palette.primary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+        widgets.add(
+          Divider(height: 1, thickness: 1, color: palette.divider),
+        );
+      }
+
+      for (var i = 0; i < dayRaces.length; i++) {
+        final item = dayRaces[i];
+        final rankNum = int.tryParse(item.rank.replaceAll('.', '').trim());
+        final raceResult = item.raceResult;
+        final preferredPool =
+            item.course.toUpperCase() == 'SC' ? '25m' : '50m';
+        final barajMatch =
+            (_selectedBarajEvent != null && _selectedBarajRules.isNotEmpty)
+                ? BarajMatcher.evaluate(
+                    raceResult,
+                    _selectedBarajRules,
+                    fallbackDistance: item.distance,
+                    fallbackStroke: item.stroke.isNotEmpty
+                        ? item.stroke
+                        : item.strokeLabel,
+                    fallbackGender: _athlete?.gender,
+                    preferredPool: preferredPool,
+                  )
+                : null;
+        widgets.add(
+          LiveResultRow(
+            result: raceResult,
+            rankIndex: rankNum,
+            eventDistance: item.distance,
+            titleOverride: _buildEventTitle(item),
+            subtitleOverride: _buildEventSubtitle(item),
+            highlightMyTeam: false,
+            showDivider: i < dayRaces.length - 1,
+            barajMatch: barajMatch,
+            onTap: meetId > 0 ? onOpenMeetDetail : null,
+          ),
+        );
+      }
+    }
+
+    return widgets;
   }
 }

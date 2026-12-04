@@ -152,7 +152,8 @@ void main() {
       expect(find.text('01:02.50'), findsOneWidget);
       expect(find.text('PB 01:00.40'), findsOneWidget);
       expect(find.byIcon(Icons.arrow_drop_up_outlined), findsOneWidget);
-      expect(find.text('G-1 Y-3/6 S2/4'), findsOneWidget);
+      expect(find.text('1. Gün'), findsOneWidget);
+      expect(find.text('Y-3/6 S2/4'), findsOneWidget);
       expect(find.textContaining('FINA'), findsNothing);
       expect(find.text('Türkiye Yaz Barajı'), findsOneWidget);
 
@@ -171,6 +172,26 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('✓ Baraj 1:03.00'), findsOneWidget);
+
+      expect(find.byKey(const ValueKey('athlete_home_link_pb')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('athlete_home_link_calendar')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('athlete_home_link_baraj')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('athlete_home_link_top25')),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const ValueKey('athlete_home_link_pb')));
+      await tester.pumpAndSettle();
+      expect(find.text('Best Time (PB)'), findsOneWidget);
+      await tester.tap(find.byTooltip('Kapat'));
+      await tester.pumpAndSettle();
     },
   );
 }
