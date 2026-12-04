@@ -146,6 +146,8 @@ class AthleteRaceHistoryItem {
   final String rank;
   final String? time;
   final int? timeCs;
+  final String? seedTime;
+  final int? seedTimeCs;
   final String resultStatus;
   final int? points;
   final int? rudolphPoints;
@@ -170,6 +172,8 @@ class AthleteRaceHistoryItem {
     required this.rank,
     this.time,
     this.timeCs,
+    this.seedTime,
+    this.seedTimeCs,
     required this.resultStatus,
     this.points,
     this.rudolphPoints,
@@ -196,6 +200,8 @@ class AthleteRaceHistoryItem {
       rank: json['rank'] as String? ?? '',
       time: json['time'] as String?,
       timeCs: json['time_cs'] as int?,
+      seedTime: json['seed_time'] as String?,
+      seedTimeCs: json['seed_time_cs'] as int?,
       resultStatus: json['result_status'] as String? ?? 'OK',
       points: json['points'] as int?,
       rudolphPoints: json['rudolph_points'] as int?,

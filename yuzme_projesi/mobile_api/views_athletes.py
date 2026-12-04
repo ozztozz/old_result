@@ -236,7 +236,7 @@ def get_athlete_races(request, athlete_id: int):
         athlete.yaris_sonuclari.select_related('event', 'kulup')
         .only(
             'id', 'event_id', 'yaris_no', 'mesafe', 'stil', 'seri', 'kulvar',
-            'sira', 'derece', 'derece_saniye', 'puan', 'baraj',
+            'sira', 'derece', 'derece_saniye', 'giris_derecesi', 'puan', 'baraj',
             'event__musabaka_adi', 'event__yaris_tarihi_baslangic', 'kulup__kulup_adi',
         )
         .order_by('-event__yaris_tarihi_baslangic', '-id')
@@ -321,6 +321,7 @@ def get_athlete_races(request, athlete_id: int):
             )
 
         fina_pts = r.puan if (r.puan and r.puan > 0) else None
+        seed_cs = seconds_to_cs(r.giris_derecesi)
         races_data.append({
             'id': r.id,
             'meet_id': r.event_id,
@@ -336,6 +337,8 @@ def get_athlete_races(request, athlete_id: int):
             'rank': str(r.sira or '').strip(),
             'time': r.derece if r.derece != 'Bekleniyor' else None,
             'time_cs': time_cs if res_status == 'OK' else None,
+            'seed_time': (r.giris_derecesi or '').strip() or None,
+            'seed_time_cs': seed_cs,
             'result_status': res_status,
             'points': fina_pts,
             'rudolph_points': rudolph_pts,

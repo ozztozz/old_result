@@ -7,11 +7,14 @@ import '../../core/components/section_header.dart';
 import '../../core/components/soft_glass_panel.dart';
 import '../../core/services/selected_athlete_service.dart';
 import '../../core/theme/tokens/tokens.dart';
+import '../../core/utils/baraj_matcher.dart';
 import '../../core/utils/responsive.dart';
 import '../../core/utils/string_utils.dart';
 import '../../data/models/athlete.dart';
+import '../../data/models/baraj_rule.dart';
 import '../../data/models/race_result.dart';
 import '../../data/repositories/swim_repository.dart';
+import '../../shared/widgets/baraj_event_selector.dart';
 import '../../shared/widgets/live_result_row.dart';
 import '../athletes/athlete_profile_screen.dart';
 import '../meets/meet_detail_screen.dart';
@@ -36,6 +39,11 @@ class _AthleteHomeScreenState extends State<AthleteHomeScreen> {
   AthleteDetail? _athlete;
   List<AthleteRaceHistoryItem> _races = [];
   int? _loadedAthleteId;
+  List<BarajEventOption> _barajEvents = [];
+  bool _isLoadingBarajEvents = false;
+  BarajEventOption? _selectedBarajEvent;
+  List<BarajRule> _selectedBarajRules = [];
+  bool _isLoadingBarajRules = false;
 
   @override
   void initState() {
@@ -105,6 +113,55 @@ class _AthleteHomeScreenState extends State<AthleteHomeScreen> {
     }
   }
 
+  Future<void> _openBarajPicker() async {
+    if (_barajEvents.isEmpty && !_isLoadingBarajEvents) {
+      setState(() => _isLoadingBarajEvents = true);
+      try {
+        final resp = await widget.repository.getBarajlar();
+        if (!mounted) return;
+        setState(() {
+          _barajEvents = resp.events;
+          _isLoadingBarajEvents = false;
+        });
+      } catch (_) {
+        if (!mounted) return;
+        setState(() => _isLoadingBarajEvents = false);
+        return;
+      }
+    }
+    if (!mounted || _barajEvents.isEmpty) return;
+    BarajEventSelector.showEventPickerSheet(
+      context,
+      events: _barajEvents,
+      activeEvent: _selectedBarajEvent,
+      onEventSelected: _selectBarajEvent,
+    );
+  }
+
+  Future<void> _selectBarajEvent(BarajEventOption ev) async {
+    setState(() {
+      _selectedBarajEvent = ev;
+      _isLoadingBarajRules = true;
+    });
+    try {
+      final resp = await widget.repository.getBarajlar(
+        eventId: ev.eventId,
+        barajAdi: ev.eventId == null ? ev.barajAdi : null,
+      );
+      if (!mounted) return;
+      setState(() {
+        _selectedBarajRules = resp.rules;
+        _isLoadingBarajRules = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _selectedBarajRules = [];
+        _isLoadingBarajRules = false;
+      });
+    }
+  }
+
   Future<void> _openChangeAthlete() async {
     await Navigator.of(context, rootNavigator: true).push(
       MaterialPageRoute(
@@ -164,11 +221,14 @@ class _AthleteHomeScreenState extends State<AthleteHomeScreen> {
       rank: item.rank,
       time: item.time,
       timeCs: item.timeCs,
+      seedTime: item.seedTime,
+      seedTimeCs: item.seedTimeCs,
       resultStatus: item.resultStatus,
       points: item.points,
       source: 'official',
       athleteId: athleteId,
       athleteName: athleteName,
+      birthYear: _athlete?.birthYear,
       clubName: item.clubName,
     );
   }
@@ -722,6 +782,108 @@ class _AthleteHomeScreenState extends State<AthleteHomeScreen> {
                   ),
                 ),
               ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.md,
+                  0,
+                  AppSpacing.md,
+                  AppSpacing.sm + 2,
+                ),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: GestureDetector(
+                    key: const ValueKey('athlete_home_select_baraj_button'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _openBarajPicker,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _selectedBarajEvent != null
+                            ? palette.primary.withAlpha(24)
+                            : palette.textSecondary.withAlpha(20),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: _selectedBarajEvent != null
+                              ? palette.primary.withAlpha(80)
+                              : palette.divider,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.flag_outlined,
+                            size: 13,
+                            color: _selectedBarajEvent != null
+                                ? palette.primary
+                                : palette.textSecondary,
+                          ),
+                          const SizedBox(width: 5),
+                          Flexible(
+                            child: Text(
+                              _selectedBarajEvent != null
+                                  ? _selectedBarajEvent!.title
+                                  : 'Baraj Seç',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: AppTextStyles.fontFamily,
+                                fontSize: 11.5,
+                                fontWeight: _selectedBarajEvent != null
+                                    ? FontWeight.w700
+                                    : FontWeight.w600,
+                                color: _selectedBarajEvent != null
+                                    ? palette.primary
+                                    : palette.textSecondary,
+                              ),
+                            ),
+                          ),
+                          if (_isLoadingBarajEvents ||
+                              _isLoadingBarajRules) ...[
+                            const SizedBox(width: 6),
+                            SizedBox(
+                              width: 11,
+                              height: 11,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 1.6,
+                                color: palette.primary,
+                              ),
+                            ),
+                          ] else if (_selectedBarajEvent != null) ...[
+                            const SizedBox(width: 6),
+                            GestureDetector(
+                              key: const ValueKey(
+                                  'athlete_home_clear_baraj_button'),
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () {
+                                setState(() {
+                                  _selectedBarajEvent = null;
+                                  _selectedBarajRules = [];
+                                });
+                              },
+                              child: Icon(
+                                Icons.close_rounded,
+                                size: 14,
+                                color: palette.primary,
+                              ),
+                            ),
+                          ] else ...[
+                            const SizedBox(width: 2),
+                            Icon(
+                              Icons.keyboard_arrow_down_rounded,
+                              size: 15,
+                              color: palette.textSecondary,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
               Divider(
                 height: 1,
                 thickness: 1,
@@ -731,14 +893,31 @@ class _AthleteHomeScreenState extends State<AthleteHomeScreen> {
                 final item = latestRaces[index];
                 final rankNum =
                     int.tryParse(item.rank.replaceAll('.', '').trim());
+                final raceResult = _toRaceResult(item);
+                final preferredPool =
+                    item.course.toUpperCase() == 'SC' ? '25m' : '50m';
+                final barajMatch = (_selectedBarajEvent != null &&
+                        _selectedBarajRules.isNotEmpty)
+                    ? BarajMatcher.evaluate(
+                        raceResult,
+                        _selectedBarajRules,
+                        fallbackDistance: item.distance,
+                        fallbackStroke: item.stroke.isNotEmpty
+                            ? item.stroke
+                            : item.strokeLabel,
+                        fallbackGender: _athlete?.gender,
+                        preferredPool: preferredPool,
+                      )
+                    : null;
                 return LiveResultRow(
-                  result: _toRaceResult(item),
+                  result: raceResult,
                   rankIndex: rankNum,
                   eventDistance: item.distance,
                   titleOverride: _buildEventTitle(item),
                   subtitleOverride: _buildEventSubtitle(item),
                   highlightMyTeam: false,
                   showDivider: index < latestRaces.length - 1,
+                  barajMatch: barajMatch,
                   onTap: latestMeet.meetId > 0 ? openMeetDetail : null,
                 );
               }),
