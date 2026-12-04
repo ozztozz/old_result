@@ -575,13 +575,13 @@ class _LiveResultRowState extends State<LiveResultRow> {
         children: [
           if (faster)
             Icon(
-              Icons.arrow_drop_down_outlined,
+              Icons.arrow_drop_up_outlined,
               size: 16,
               color: palette.successText,
             )
           else if (slower)
             Icon(
-              Icons.arrow_drop_up_outlined,
+              Icons.arrow_drop_down_outlined,
               size: 16,
               color: palette.statusDanger,
             ),

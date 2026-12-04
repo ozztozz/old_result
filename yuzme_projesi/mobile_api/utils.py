@@ -237,3 +237,71 @@ class MobileApiCorsMiddleware:
             return resp
         return self.get_response(request)
 
+
+def serialize_race_result(
+    r,
+    *,
+    time_cs=None,
+    seed_cs=None,
+    res_status=None,
+    qualifying_standard=None,
+    source='official',
+    include_splits=True,
+    age_group=None,
+    age_group_order=None,
+    athlete_obj=None,
+):
+    """Canlı yarış, müsabaka detayı ve sporcu geçmişi için tekil RaceResult JSON şeması."""
+    if time_cs is None:
+        time_cs = seconds_to_cs(getattr(r, 'derece_saniye', None) or getattr(r, 'derece', None))
+    if seed_cs is None:
+        seed_cs = seconds_to_cs(getattr(r, 'giris_derecesi', None))
+    if res_status is None:
+        res_status = map_result_status(getattr(r, 'derece', None), getattr(r, 'sira', None))
+
+    athlete = athlete_obj or getattr(r, 'sporcu', None)
+    athlete_id = getattr(r, 'sporcu_id', None) or (athlete.id if athlete else 0)
+    club = getattr(r, 'kulup', None)
+    splits = getattr(r, 'ara_dereceler', None)
+    warning_note = (getattr(r, 'uyari_notu', None) or '').strip() or None
+    est_time = (getattr(r, 'tahmini_saat', None) or '').strip() or None
+    derece = getattr(r, 'derece', None)
+    puan = getattr(r, 'puan', None)
+
+    return {
+        'id': r.id,
+        'event_no': str(getattr(r, 'yaris_no', None) or '').strip(),
+        'day': getattr(r, 'gun', None),
+        'estimated_time': est_time,
+        'distance': getattr(r, 'mesafe', None),
+        'stroke': map_stroke(getattr(r, 'stil', None)),
+        'stroke_label': (getattr(r, 'stil', None) or '').strip(),
+        'heat': (getattr(r, 'seri', None) or '').strip(),
+        'lane': getattr(r, 'kulvar', None),
+        'rank': str(getattr(r, 'sira', None) or '').strip(),
+        'time': derece if derece != 'Bekleniyor' else None,
+        'time_cs': time_cs if res_status == 'OK' else None,
+        'seed_time': (getattr(r, 'giris_derecesi', None) or '').strip() or None,
+        'seed_time_cs': seed_cs,
+        'result_status': res_status,
+        'warning_note': warning_note,
+        'points': puan if (puan and puan > 0) else None,
+        'qualifying_standard': qualifying_standard,
+        'source': source,
+        'split_times': (
+            splits if (include_splits and isinstance(splits, dict) and splits) else None
+        ),
+        'age_group': age_group,
+        'age_group_order': age_group_order,
+        'athlete': {
+            'id': athlete_id,
+            'name': athlete.sporcu_adi if athlete else '',
+            'birth_year': athlete.dogum_yili if athlete else None,
+            'age': getattr(r, 'hesaplanan_yas', None) or None,
+        },
+        'club': {
+            'id': getattr(r, 'kulup_id', None),
+            'name': club.kulup_adi if club else 'Ferdi',
+        } if club else None,
+    }
+

@@ -248,8 +248,7 @@ void main() {
 
       expect(find.byKey(const Key('athlete_home_card')), findsOneWidget);
       expect(find.text('Ahmet Yilmaz'), findsOneWidget);
-      expect(find.text('24'), findsOneWidget);
-      expect(find.text('9'), findsOneWidget);
+      expect(find.byKey(const Key('athlete_home_profile_button')), findsOneWidget);
 
       expect(find.text('Son Yarış Dereceleri'), findsOneWidget);
       expect(find.text('2 derece'), findsOneWidget);

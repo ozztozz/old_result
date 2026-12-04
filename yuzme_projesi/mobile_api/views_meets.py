@@ -11,6 +11,7 @@ from .utils import (
     api_response,
     api_error,
     cache_api_response,
+    serialize_race_result,
     seconds_to_cs,
     map_result_status,
     map_stroke,
@@ -748,36 +749,19 @@ def get_meet_results(request, meet_id: int):
         source = 'live' if (r.kaynak_turu or '').upper() == 'CANLI' else 'official'
         age_group_label, age_group_order = compute_age_group_info(r, event_year)
 
-        results_data.append({
-            'id': r.id,
-            'event_no': str(r.yaris_no or ''),
-            'distance': r.mesafe,
-            'stroke': map_stroke(r.stil),
-            'stroke_label': (r.stil or '').strip(),
-            'heat': (r.seri or '').strip(),
-            'lane': r.kulvar,
-            'rank': str(r.sira or '').strip(),
-            'time': r.derece if r.derece != 'Bekleniyor' else None,
-            'time_cs': time_cs if res_status == 'OK' else None,
-            'seed_time': (r.giris_derecesi or '').strip() or None,
-            'seed_time_cs': seed_cs,
-            'result_status': res_status,
-            'points': r.puan if (r.puan and r.puan > 0) else None,
-            'qualifying_standard': standard,
-            'source': source,
-            'age_group': age_group_label,
-            'age_group_order': age_group_order,
-            'athlete': {
-                'id': r.sporcu_id,
-                'name': r.sporcu.sporcu_adi if r.sporcu else '',
-                'birth_year': r.sporcu.dogum_yili if r.sporcu else None,
-                'age': r.hesaplanan_yas or None,
-            },
-            'club': {
-                'id': r.kulup_id,
-                'name': r.kulup.kulup_adi if r.kulup else 'Ferdi',
-            } if r.kulup else None,
-        })
+        results_data.append(
+            serialize_race_result(
+                r,
+                time_cs=time_cs,
+                seed_cs=seed_cs,
+                res_status=res_status,
+                qualifying_standard=standard,
+                source=source,
+                include_splits=False,
+                age_group=age_group_label,
+                age_group_order=age_group_order,
+            )
+        )
 
     return api_response({
         'data': results_data,

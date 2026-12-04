@@ -11,6 +11,7 @@ from .utils import (
     api_response,
     api_error,
     cache_api_response,
+    serialize_race_result,
     seconds_to_cs,
     map_result_status,
     map_stroke,
@@ -702,39 +703,19 @@ def get_live_feed(request, live_id: int):
             else None
         )
 
-        feed_data.append({
-            'id': r.id,
-            'event_no': str(r.yaris_no or '').strip(),
-            'day': r.gun,
-            'estimated_time': (r.tahmini_saat or '').strip() or None,
-            'distance': r.mesafe,
-            'stroke': map_stroke(r.stil),
-            'stroke_label': (r.stil or '').strip(),
-            'heat': (r.seri or '').strip(),
-            'lane': r.kulvar,
-            'rank': str(r.sira or '').strip(),
-            'time': r.derece if r.derece != 'Bekleniyor' else None,
-            'time_cs': time_cs if res_status == 'OK' else None,
-            'seed_time': (r.giris_derecesi or '').strip() or None,
-            'seed_time_cs': seed_cs,
-            'result_status': res_status,
-            'warning_note': (r.uyari_notu or '').strip() or None,
-            'points': r.puan if (r.puan and r.puan > 0) else None,
-            'qualifying_standard': qualifying_standard,
-            'split_times': None if summary_only else (r.ara_dereceler if isinstance(r.ara_dereceler, dict) and r.ara_dereceler else None),
-            'age_group': age_group_label,
-            'age_group_order': age_group_order,
-            'athlete': {
-                'id': r.sporcu_id,
-                'name': r.sporcu.sporcu_adi if r.sporcu else '',
-                'birth_year': r.sporcu.dogum_yili if r.sporcu else None,
-                'age': r.hesaplanan_yas or None,
-            },
-            'club': {
-                'id': r.kulup_id,
-                'name': r.kulup.kulup_adi if r.kulup else 'Ferdi',
-            } if r.kulup else None,
-        })
+        feed_data.append(
+            serialize_race_result(
+                r,
+                time_cs=time_cs,
+                seed_cs=seed_cs,
+                res_status=res_status,
+                qualifying_standard=qualifying_standard,
+                source='live',
+                include_splits=not summary_only,
+                age_group=age_group_label,
+                age_group_order=age_group_order,
+            )
+        )
 
     return api_response({
         'live_id': live.id,

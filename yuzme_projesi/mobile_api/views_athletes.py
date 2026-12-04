@@ -13,6 +13,7 @@ from .utils import (
     api_response,
     api_error,
     cache_api_response,
+    serialize_race_result,
     seconds_to_cs,
     map_result_status,
     map_stroke,
@@ -236,7 +237,8 @@ def get_athlete_races(request, athlete_id: int):
         athlete.yaris_sonuclari.select_related('event', 'kulup')
         .only(
             'id', 'event_id', 'yaris_no', 'gun', 'mesafe', 'stil', 'seri', 'kulvar',
-            'sira', 'derece', 'derece_saniye', 'giris_derecesi', 'puan', 'baraj',
+            'sira', 'derece', 'derece_saniye', 'giris_derecesi', 'ara_dereceler',
+            'puan', 'baraj',
             'event__musabaka_adi', 'event__yaris_tarihi_baslangic', 'kulup__kulup_adi',
         )
         .order_by('-event__yaris_tarihi_baslangic', '-id')
@@ -320,28 +322,20 @@ def get_athlete_races(request, athlete_id: int):
                 year=ref_yr,
             )
 
-        fina_pts = r.puan if (r.puan and r.puan > 0) else None
-        seed_cs = seconds_to_cs(r.giris_derecesi)
-        races_data.append({
-            'id': r.id,
+        race_item = serialize_race_result(
+            r,
+            time_cs=time_cs,
+            res_status=res_status,
+            qualifying_standard=standard,
+            source='official',
+            include_splits=True,
+            athlete_obj=athlete,
+        )
+        race_item.update({
             'meet_id': r.event_id,
             'meet_name': r.event.musabaka_adi if r.event else '',
             'date': race_date,
             'course': course,
-            'event_no': str(r.yaris_no or ''),
-            'day': r.gun,
-            'distance': r.mesafe,
-            'stroke': stroke_code,
-            'stroke_label': (r.stil or '').strip(),
-            'heat': (r.seri or '').strip(),
-            'lane': r.kulvar,
-            'rank': str(r.sira or '').strip(),
-            'time': r.derece if r.derece != 'Bekleniyor' else None,
-            'time_cs': time_cs if res_status == 'OK' else None,
-            'seed_time': (r.giris_derecesi or '').strip() or None,
-            'seed_time_cs': seed_cs,
-            'result_status': res_status,
-            'points': fina_pts,
             'rudolph_points': rudolph_pts,
             'tr_points': tr_detail['points'],
             'tr_points_status': tr_detail['status'],
@@ -355,12 +349,12 @@ def get_athlete_races(request, athlete_id: int):
             'tr_points_confidence_flag': tr_detail['confidence_flag'],
             'tr_points_partial_year': tr_detail['partial_year'],
             'international_reference': {
-                'fina': fina_pts,
+                'fina': race_item['points'],
                 'rudolph': rudolph_pts,
             },
-            'qualifying_standard': standard,
             'club_name': r.kulup.kulup_adi if r.kulup else '',
         })
+        races_data.append(race_item)
 
     return api_response({
         'data': races_data,

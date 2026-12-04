@@ -1,5 +1,7 @@
 // Sporcu ve PB (Kişisel En İyi) Modelleri
 
+import 'race_result.dart';
+
 class PersonalBest {
   final int distance;
   final String stroke;
@@ -132,88 +134,141 @@ class AthleteDetail {
 }
 
 class AthleteRaceHistoryItem {
-  final int id;
+  final RaceResult raceResult;
   final int meetId;
   final String meetName;
   final String date;
   final String course;
-  final String eventNo;
-  final int? day;
-  final int? distance;
-  final String stroke;
-  final String strokeLabel;
-  final String heat;
-  final int? lane;
-  final String rank;
-  final String? time;
-  final int? timeCs;
-  final String? seedTime;
-  final int? seedTimeCs;
-  final String resultStatus;
-  final int? points;
   final int? rudolphPoints;
   final int? trPoints;
   final String trPointsStatus;
   final bool trPointsLowConfidence;
   final String? trPointsNote;
-  final String clubName;
+
+  int get id => raceResult.id;
+  String get eventNo => raceResult.eventNo;
+  int? get day => raceResult.day;
+  int? get distance => raceResult.distance;
+  String get stroke => raceResult.stroke;
+  String get strokeLabel => raceResult.strokeLabel;
+  String get heat => raceResult.heat;
+  int? get lane => raceResult.lane;
+  String get rank => raceResult.rank;
+  String? get time => raceResult.time;
+  int? get timeCs => raceResult.timeCs;
+  String? get seedTime => raceResult.seedTime;
+  int? get seedTimeCs => raceResult.seedTimeCs;
+  String get resultStatus => raceResult.resultStatus;
+  int? get points => raceResult.points;
+  QualifyingStandard? get qualifyingStandard => raceResult.qualifyingStandard;
+  Map<String, String>? get splitTimes => raceResult.splitTimes;
+  String get clubName => raceResult.clubName;
 
   AthleteRaceHistoryItem({
-    required this.id,
+    RaceResult? raceResult,
+    int? id,
     required this.meetId,
     required this.meetName,
     required this.date,
     required this.course,
-    required this.eventNo,
-    this.day,
-    this.distance,
-    required this.stroke,
-    required this.strokeLabel,
-    required this.heat,
-    this.lane,
-    required this.rank,
-    this.time,
-    this.timeCs,
-    this.seedTime,
-    this.seedTimeCs,
-    required this.resultStatus,
-    this.points,
+    String eventNo = '',
+    int? day,
+    int? distance,
+    String stroke = '',
+    String strokeLabel = '',
+    String heat = '',
+    int? lane,
+    String rank = '',
+    String? time,
+    int? timeCs,
+    String? seedTime,
+    int? seedTimeCs,
+    String resultStatus = 'OK',
+    int? points,
     this.rudolphPoints,
     this.trPoints,
     this.trPointsStatus = 'veri_yok',
     this.trPointsLowConfidence = false,
     this.trPointsNote,
-    required this.clubName,
-  });
+    QualifyingStandard? qualifyingStandard,
+    Map<String, String>? splitTimes,
+    String clubName = '',
+  }) : raceResult = raceResult ??
+            RaceResult(
+              id: id ?? 0,
+              eventNo: eventNo,
+              day: day,
+              distance: distance,
+              stroke: stroke,
+              strokeLabel: strokeLabel,
+              heat: heat,
+              lane: lane,
+              rank: rank,
+              time: time,
+              timeCs: timeCs,
+              seedTime: seedTime,
+              seedTimeCs: seedTimeCs,
+              resultStatus: resultStatus,
+              points: points,
+              qualifyingStandard: qualifyingStandard,
+              source: 'official',
+              athleteId: 0,
+              athleteName: '',
+              clubName: clubName,
+              splitTimes: splitTimes,
+            );
 
   factory AthleteRaceHistoryItem.fromJson(Map<String, dynamic> json) {
+    final parsedResult = RaceResult.fromJson(json);
+    final rawClubName = json['club_name'] as String?;
+    final resolvedResult =
+        (parsedResult.clubName == 'Ferdi' &&
+                rawClubName != null &&
+                rawClubName.isNotEmpty)
+            ? RaceResult(
+                id: parsedResult.id,
+                eventNo: parsedResult.eventNo,
+                day: parsedResult.day,
+                estimatedTime: parsedResult.estimatedTime,
+                distance: parsedResult.distance,
+                stroke: parsedResult.stroke,
+                strokeLabel: parsedResult.strokeLabel,
+                heat: parsedResult.heat,
+                lane: parsedResult.lane,
+                rank: parsedResult.rank,
+                time: parsedResult.time,
+                timeCs: parsedResult.timeCs,
+                seedTime: parsedResult.seedTime,
+                seedTimeCs: parsedResult.seedTimeCs,
+                resultStatus: parsedResult.resultStatus,
+                warningNote: parsedResult.warningNote,
+                points: parsedResult.points,
+                qualifyingStandard: parsedResult.qualifyingStandard,
+                source: parsedResult.source,
+                athleteId: parsedResult.athleteId,
+                athleteName: parsedResult.athleteName,
+                birthYear: parsedResult.birthYear,
+                age: parsedResult.age,
+                clubId: parsedResult.clubId,
+                clubName: rawClubName,
+                splitTimes: parsedResult.splitTimes,
+                ageGroup: parsedResult.ageGroup,
+                ageGroupOrder: parsedResult.ageGroupOrder,
+              )
+            : parsedResult;
+
     return AthleteRaceHistoryItem(
-      id: json['id'] as int,
+      raceResult: resolvedResult,
       meetId: json['meet_id'] as int? ?? 0,
       meetName: json['meet_name'] as String? ?? '',
       date: json['date'] as String? ?? '',
       course: json['course'] as String? ?? 'LC',
-      eventNo: json['event_no'] as String? ?? '',
-      day: json['day'] as int?,
-      distance: json['distance'] as int?,
-      stroke: json['stroke'] as String? ?? '',
-      strokeLabel: json['stroke_label'] as String? ?? '',
-      heat: json['heat'] as String? ?? '',
-      lane: json['lane'] as int?,
-      rank: json['rank'] as String? ?? '',
-      time: json['time'] as String?,
-      timeCs: json['time_cs'] as int?,
-      seedTime: json['seed_time'] as String?,
-      seedTimeCs: json['seed_time_cs'] as int?,
-      resultStatus: json['result_status'] as String? ?? 'OK',
-      points: json['points'] as int?,
       rudolphPoints: json['rudolph_points'] as int?,
       trPoints: json['tr_points'] as int?,
       trPointsStatus: json['tr_points_status'] as String? ??
           (json['tr_points'] != null ? 'ok' : 'veri_yok'),
       trPointsLowConfidence: json['tr_points_low_confidence'] as bool? ?? false,
       trPointsNote: json['tr_points_note'] as String?,
-      clubName: json['club_name'] as String? ?? '',
     );
   }
 }

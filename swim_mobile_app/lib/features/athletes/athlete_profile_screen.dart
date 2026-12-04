@@ -13,6 +13,7 @@ import '../../core/utils/swim_time_formatter.dart';
 import '../../data/models/athlete.dart';
 import '../../data/models/baraj_rule.dart';
 import '../../data/repositories/swim_repository.dart';
+import '../../shared/widgets/athlete_info_card.dart';
 import '../../shared/widgets/baraj_event_selector.dart';
 import '../../shared/widgets/baraj_status_table.dart';
 import '../../shared/widgets/brand_header_bar.dart';
@@ -246,189 +247,42 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
     );
   }
 
-  /// Koyu Kart İçi Yuvarlak Aksiyon Butonu
-  Widget _buildHeroCircleButton({
-    required IconData icon,
-    required Color iconColor,
-    required Color onContrast,
-    required String tooltip,
-    required VoidCallback onTap,
-    double size = 34,
-  }) {
-    return Tooltip(
-      message: tooltip,
-      child: Material(
-        color: onContrast.withAlpha(24),
-        shape: const CircleBorder(),
-        child: InkWell(
-          onTap: onTap,
-          customBorder: const CircleBorder(),
-          child: Container(
-            width: size,
-            height: size,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: onContrast.withAlpha(55),
-                width: 1,
-              ),
-            ),
-            alignment: Alignment.center,
-            child: Icon(icon, size: 17, color: iconColor),
-          ),
-        ),
-      ),
-    );
-  }
-
   /// Level 1 Profil Hero Paneli
   Widget _buildProfileHero(AppColorPalette palette, AthleteDetail a) {
-    final athleteName = StringUtils.formatAthleteName(a.name);
-    final initials = athleteName
-        .split(' ')
-        .where((w) => w.isNotEmpty)
-        .map((w) => w[0])
-        .take(2)
-        .join()
-        .toUpperCase();
-
-    final clubName = (a.clubName != null && a.clubName!.trim().isNotEmpty)
-        ? StringUtils.toTitleCase(a.clubName!)
-        : 'Ferdi Sporcu';
-
-    final metaItems = <String>[];
-    if (a.birthYear != null) metaItems.add('${a.birthYear}');
-    if (a.age != null) metaItems.add('${a.age} Yaş');
-    if (a.gender.isNotEmpty) {
-      metaItems.add(
-        a.gender == 'M'
-            ? 'Erkek'
-            : a.gender == 'F'
-                ? 'Kadın'
-                : StringUtils.toTitleCase(a.gender),
-      );
-    }
-    final metaText = metaItems.join(' · ');
-
     final onContrast = palette.textOnContrast;
-    return Container(
-      decoration: BoxDecoration(
-        color: palette.surfaceContrast,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: palette.primary.withAlpha(42),
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: palette.primary,
-                width: 1.5,
-              ),
-            ),
-            alignment: Alignment.center,
-            child: Text(
-              initials.isEmpty ? 'SP' : initials,
-              style: TextStyle(
-                fontFamily: AppTextStyles.displayFontFamily,
-                fontSize: 14,
-                fontWeight: FontWeight.w800,
-                color: onContrast,
-              ),
-            ),
-          ),
-          AppSpacing.h12,
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  athleteName,
-                  style: TextStyle(
-                    fontFamily: AppTextStyles.displayFontFamily,
-                    fontFamilyFallback: AppTextStyles.fontFamilyFallback,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.3,
-                    height: 1.15,
-                    color: onContrast,
-                  ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
+    return AthleteInfoCard(
+      name: a.name,
+      birthYear: a.birthYear,
+      age: a.age,
+      gender: a.gender,
+      clubName: a.clubName,
+      actions: [
+        AthleteHeroCircleButton(
+          icon: Icons.compare_arrows_outlined,
+          iconColor: onContrast,
+          onContrast: onContrast,
+          tooltip: 'Karşılaştır',
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => AthleteCompareScreen(
+                  athleteA: a,
+                  repository: widget.repository,
                 ),
-                if (metaText.isNotEmpty) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    metaText,
-                    style: TextStyle(
-                      fontFamily: AppTextStyles.fontFamily,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      color: onContrast.withAlpha(200),
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-                const SizedBox(height: 2),
-                Text(
-                  clubName,
-                  style: TextStyle(
-                    fontFamily: AppTextStyles.fontFamily,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: palette.primary,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ),
-          ),
-          AppSpacing.hSm,
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _buildHeroCircleButton(
-                icon: Icons.compare_arrows_outlined,
-                iconColor: onContrast,
-                onContrast: onContrast,
-                tooltip: 'Karşılaştır',
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => AthleteCompareScreen(
-                        athleteA: a,
-                        repository: widget.repository,
-                      ),
-                    ),
-                  );
-                },
               ),
-              const SizedBox(width: 6),
-              _buildHeroCircleButton(
-                icon: _isFavorite
-                    ? Icons.star_rounded
-                    : Icons.star_outline_rounded,
-                iconColor:
-                    _isFavorite ? palette.statusWarning : onContrast,
-                onContrast: onContrast,
-                tooltip:
-                    _isFavorite ? 'Favorilerden çıkar' : 'Favoriye ekle',
-                onTap: _toggleFavorite,
-              ),
-            ],
-          ),
-        ],
-      ),
+            );
+          },
+        ),
+        const SizedBox(width: 6),
+        AthleteHeroCircleButton(
+          icon: _isFavorite ? Icons.star_rounded : Icons.star_outline_rounded,
+          iconColor: _isFavorite ? palette.statusWarning : onContrast,
+          onContrast: onContrast,
+          tooltip: _isFavorite ? 'Favorilerden çıkar' : 'Favoriye ekle',
+          onTap: _toggleFavorite,
+        ),
+      ],
     );
   }
 

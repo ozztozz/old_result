@@ -5,6 +5,7 @@ import 'package:swim_mobile_app/core/services/selected_athlete_service.dart';
 import 'package:swim_mobile_app/core/theme/app_theme.dart';
 import 'package:swim_mobile_app/data/models/athlete.dart';
 import 'package:swim_mobile_app/data/models/baraj_rule.dart';
+import 'package:swim_mobile_app/data/models/race_result.dart';
 import 'package:swim_mobile_app/data/repositories/swim_repository.dart';
 import 'package:swim_mobile_app/features/home/athlete_home_screen.dart';
 
@@ -62,6 +63,11 @@ class _FakeAthleteHomeRepository implements SwimRepository {
         seedTimeCs: 6250,
         resultStatus: 'OK',
         points: 580,
+        qualifyingStandard: QualifyingStandard(
+          passed: true,
+          badge: 'Türkiye Yaz Barajı',
+        ),
+        splitTimes: const {'50m': '29.40', '100m': '1:01.20'},
         clubName: 'Fenerbahçe SK',
       ),
     ];
@@ -142,9 +148,16 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('01:02.50'), findsOneWidget);
-      expect(find.byIcon(Icons.arrow_drop_down_outlined), findsOneWidget);
+      expect(find.byIcon(Icons.arrow_drop_up_outlined), findsOneWidget);
       expect(find.text('G-1 Y-3/6 S2/4'), findsOneWidget);
       expect(find.textContaining('FINA'), findsNothing);
+      expect(find.text('Türkiye Yaz Barajı'), findsOneWidget);
+
+      // Ara dereceler butonuna basıp split değerini doğrula
+      await tester.tap(find.byTooltip('Ara dereceler'));
+      await tester.pumpAndSettle();
+      expect(find.text('Ara Dereceler'), findsOneWidget);
+      expect(find.textContaining('29.40'), findsOneWidget);
 
       await tester.tap(
         find.byKey(const ValueKey('athlete_home_select_baraj_button')),
