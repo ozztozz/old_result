@@ -243,18 +243,41 @@ class _AthleteHomeScreenState extends State<AthleteHomeScreen> {
   }
 
   String _buildEventSubtitle(AthleteRaceHistoryItem item) {
-    final parts = <String>[
-      item.course.toUpperCase() == 'SC' ? '25m' : '50m',
-    ];
-    if (item.heat.isNotEmpty) {
+    final cleanHeat = item.heat
+        .trim()
+        .replaceFirst(RegExp(r'^seri\s*', caseSensitive: false), '')
+        .replaceFirst(RegExp(r'^S-?\s*', caseSensitive: false), '');
+
+    var heatNo = cleanHeat;
+    var totalHeats = '';
+    if (cleanHeat.contains('/')) {
+      final heatParts = cleanHeat.split('/');
+      heatNo = heatParts[0].trim();
+      totalHeats = heatParts.sublist(1).join('/').trim();
+    }
+
+    final parts = <String>[];
+    if (item.day != null && item.day! > 0) {
+      parts.add('G-${item.day}');
+    }
+    final cleanEventNo = item.eventNo
+        .trim()
+        .replaceFirst(RegExp(r'^Y-?\s*', caseSensitive: false), '');
+    if (cleanEventNo.isNotEmpty) {
       parts.add(
-        item.lane != null ? 'Seri ${item.heat}/${item.lane}' : 'Seri ${item.heat}',
+        totalHeats.isNotEmpty ? 'Y-$cleanEventNo/$totalHeats' : 'Y-$cleanEventNo',
       );
     }
-    if (item.points != null && item.points! > 0) {
-      parts.add('${item.points} FINA');
+
+    if (heatNo.isNotEmpty) {
+      parts.add(
+        item.lane != null ? 'S$heatNo/${item.lane}' : 'S$heatNo',
+      );
+    } else if (item.lane != null) {
+      parts.add('K${item.lane}');
     }
-    return parts.join(' · ');
+
+    return parts.join(' ');
   }
 
   @override

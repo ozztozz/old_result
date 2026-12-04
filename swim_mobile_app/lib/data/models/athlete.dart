@@ -138,6 +138,7 @@ class AthleteRaceHistoryItem {
   final String date;
   final String course;
   final String eventNo;
+  final int? day;
   final int? distance;
   final String stroke;
   final String strokeLabel;
@@ -164,6 +165,7 @@ class AthleteRaceHistoryItem {
     required this.date,
     required this.course,
     required this.eventNo,
+    this.day,
     this.distance,
     required this.stroke,
     required this.strokeLabel,
@@ -192,6 +194,7 @@ class AthleteRaceHistoryItem {
       date: json['date'] as String? ?? '',
       course: json['course'] as String? ?? 'LC',
       eventNo: json['event_no'] as String? ?? '',
+      day: json['day'] as int?,
       distance: json['distance'] as int?,
       stroke: json['stroke'] as String? ?? '',
       strokeLabel: json['stroke_label'] as String? ?? '',

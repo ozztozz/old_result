@@ -235,7 +235,7 @@ def get_athlete_races(request, athlete_id: int):
     qs = (
         athlete.yaris_sonuclari.select_related('event', 'kulup')
         .only(
-            'id', 'event_id', 'yaris_no', 'mesafe', 'stil', 'seri', 'kulvar',
+            'id', 'event_id', 'yaris_no', 'gun', 'mesafe', 'stil', 'seri', 'kulvar',
             'sira', 'derece', 'derece_saniye', 'giris_derecesi', 'puan', 'baraj',
             'event__musabaka_adi', 'event__yaris_tarihi_baslangic', 'kulup__kulup_adi',
         )
@@ -329,6 +329,7 @@ def get_athlete_races(request, athlete_id: int):
             'date': race_date,
             'course': course,
             'event_no': str(r.yaris_no or ''),
+            'day': r.gun,
             'distance': r.mesafe,
             'stroke': stroke_code,
             'stroke_label': (r.stil or '').strip(),

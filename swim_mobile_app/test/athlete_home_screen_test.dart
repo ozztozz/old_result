@@ -49,10 +49,11 @@ class _FakeAthleteHomeRepository implements SwimRepository {
         date: '2026-07-10',
         course: 'LC',
         eventNo: '3',
+        day: 1,
         distance: 100,
         stroke: 'Free',
         strokeLabel: 'Serbest',
-        heat: '2',
+        heat: 'Seri 2/6',
         lane: 4,
         rank: '1.',
         time: '01:01.20',
@@ -142,6 +143,8 @@ void main() {
 
       expect(find.text('01:02.50'), findsOneWidget);
       expect(find.byIcon(Icons.arrow_drop_down_outlined), findsOneWidget);
+      expect(find.text('G-1 Y-3/6 S2/4'), findsOneWidget);
+      expect(find.textContaining('FINA'), findsNothing);
 
       await tester.tap(
         find.byKey(const ValueKey('athlete_home_select_baraj_button')),
