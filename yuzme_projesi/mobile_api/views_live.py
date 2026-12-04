@@ -11,6 +11,7 @@ from .utils import (
     api_response,
     api_error,
     cache_api_response,
+    build_athlete_pb_map,
     serialize_race_result,
     seconds_to_cs,
     map_result_status,
@@ -689,6 +690,11 @@ def get_live_feed(request, live_id: int):
     course_code = 'SC' if course_source == '25m' else ('LC' if course_source == '50m' else detect_course(course_source))
     course_label = '25m' if course_code == 'SC' else '50m'
     baraj_rule_index = _build_baraj_rule_index(course_label, meet_start_iso) if results_raw else {}
+    pb_map = (
+        build_athlete_pb_map([r.sporcu_id for r in results_raw], target_course=course_code)
+        if (results_raw and not summary_only)
+        else {}
+    )
 
     feed_data = []
 
@@ -703,6 +709,7 @@ def get_live_feed(request, live_id: int):
             else None
         )
 
+        pb_entry = pb_map.get((r.sporcu_id, r.mesafe, map_stroke(r.stil), course_code))
         feed_data.append(
             serialize_race_result(
                 r,
@@ -710,6 +717,8 @@ def get_live_feed(request, live_id: int):
                 seed_cs=seed_cs,
                 res_status=res_status,
                 qualifying_standard=qualifying_standard,
+                pb_time=pb_entry[0] if pb_entry else None,
+                pb_time_cs=pb_entry[1] if pb_entry else None,
                 source='live',
                 include_splits=not summary_only,
                 age_group=age_group_label,

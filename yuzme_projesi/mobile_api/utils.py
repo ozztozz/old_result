@@ -238,6 +238,56 @@ class MobileApiCorsMiddleware:
         return self.get_response(request)
 
 
+def build_athlete_pb_map(athlete_ids, target_course=None):
+    """Verilen sporcu ID'leri için (sporcu_id, mesafe, stroke, course) -> (pb_time, pb_cs) haritası üretir."""
+    clean_ids = [aid for aid in set(athlete_ids) if aid]
+    if not clean_ids:
+        return {}
+
+    from sonuclar.models import YarisSonucu
+
+    qs = (
+        YarisSonucu.objects
+        .filter(
+            sporcu_id__in=clean_ids,
+            derece_saniye__gt=0,
+            mesafe__isnull=False,
+            stil__isnull=False,
+        )
+        .select_related('event')
+        .only(
+            'sporcu_id', 'mesafe', 'stil', 'derece', 'derece_saniye', 'sira',
+            'event__musabaka_adi', 'event__kaynak_turu',
+        )
+        .order_by('derece_saniye')
+    )
+
+    pb_map = {}
+    for r in qs:
+        if map_result_status(r.derece, r.sira) != 'OK':
+            continue
+        pb_cs = seconds_to_cs(r.derece_saniye or r.derece)
+        if not pb_cs or pb_cs <= 0:
+            continue
+        course = detect_course(
+            (r.event.musabaka_adi or r.event.kaynak_turu) if r.event else ''
+        )
+        if target_course and course != target_course:
+            continue
+        key = (r.sporcu_id, r.mesafe, map_stroke(r.stil), course)
+        if key not in pb_map:
+            pb_str = (r.derece or '').strip()
+            if not pb_str or pb_str == 'Bekleniyor':
+                mins = pb_cs // 6000
+                secs = (pb_cs % 6000) // 100
+                cs_rem = pb_cs % 100
+                pb_str = f'{mins}:{secs:02d}.{cs_rem:02d}' if mins > 0 else f'{secs}.{cs_rem:02d}'
+            elif pb_str.startswith('00:'):
+                pb_str = pb_str[3:]
+            pb_map[key] = (pb_str, pb_cs)
+    return pb_map
+
+
 def serialize_race_result(
     r,
     *,
@@ -245,6 +295,8 @@ def serialize_race_result(
     seed_cs=None,
     res_status=None,
     qualifying_standard=None,
+    pb_time=None,
+    pb_time_cs=None,
     source='official',
     include_splits=True,
     age_group=None,
@@ -283,6 +335,8 @@ def serialize_race_result(
         'time_cs': time_cs if res_status == 'OK' else None,
         'seed_time': (getattr(r, 'giris_derecesi', None) or '').strip() or None,
         'seed_time_cs': seed_cs,
+        'pb_time': pb_time,
+        'pb_time_cs': pb_time_cs,
         'result_status': res_status,
         'warning_note': warning_note,
         'points': puan if (puan and puan > 0) else None,

@@ -61,6 +61,8 @@ class _FakeAthleteHomeRepository implements SwimRepository {
         timeCs: 6120,
         seedTime: '01:02.50',
         seedTimeCs: 6250,
+        pbTime: '01:00.40',
+        pbTimeCs: 6040,
         resultStatus: 'OK',
         points: 580,
         qualifyingStandard: QualifyingStandard(
@@ -148,6 +150,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('01:02.50'), findsOneWidget);
+      expect(find.text('PB 01:00.40'), findsOneWidget);
       expect(find.byIcon(Icons.arrow_drop_up_outlined), findsOneWidget);
       expect(find.text('G-1 Y-3/6 S2/4'), findsOneWidget);
       expect(find.textContaining('FINA'), findsNothing);

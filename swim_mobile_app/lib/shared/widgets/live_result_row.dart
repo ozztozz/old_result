@@ -117,6 +117,22 @@ class _LiveResultRowState extends State<LiveResultRow> {
     return null;
   }
 
+  String? _getDisplayPbTime(RaceResult result) {
+    if (result.pbTime != null &&
+        result.pbTime!.isNotEmpty &&
+        result.pbTime != '0' &&
+        result.pbTime != '00:00.00' &&
+        result.pbTime != '-') {
+      var s = result.pbTime!.trim();
+      if (s.startsWith('00:')) s = s.substring(3);
+      return s;
+    }
+    if (result.pbTimeCs != null && result.pbTimeCs! > 0) {
+      return SwimTimeFormatter.formatCs(result.pbTimeCs);
+    }
+    return null;
+  }
+
   int? _parseTimeToCs(String? s) {
     if (s == null) return null;
     final clean = s.trim();
@@ -549,10 +565,20 @@ class _LiveResultRowState extends State<LiveResultRow> {
     }
 
     final seedDisplay = _getDisplaySeedTime(result);
+    final pbDisplay = _getDisplayPbTime(result);
     final finishCs = result.timeCs ?? _parseTimeToCs(result.time);
     final seedCs = (result.seedTimeCs != null && result.seedTimeCs! > 0)
         ? result.seedTimeCs
         : _parseTimeToCs(result.seedTime);
+    final pbCs = (result.pbTimeCs != null && result.pbTimeCs! > 0)
+        ? result.pbTimeCs
+        : _parseTimeToCs(result.pbTime);
+    final isNewOrTiedPb = isCompleted &&
+        finishCs != null &&
+        pbCs != null &&
+        finishCs > 0 &&
+        pbCs > 0 &&
+        finishCs <= pbCs;
     final isFasterThanSeed = isCompleted &&
         finishCs != null &&
         seedCs != null &&
@@ -604,6 +630,31 @@ class _LiveResultRowState extends State<LiveResultRow> {
       );
     }
 
+    Widget buildPbRow() {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+        decoration: isNewOrTiedPb
+            ? BoxDecoration(
+                color: palette.statusSuccess.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(4),
+              )
+            : null,
+        child: Text(
+          isNewOrTiedPb ? '★ PB' : 'PB $pbDisplay',
+          maxLines: 1,
+          softWrap: false,
+          textAlign: TextAlign.right,
+          style: TextStyle(
+            fontFamily: AppTextStyles.fontFamily,
+            fontSize: isNewOrTiedPb ? 10 : 11,
+            fontWeight: isNewOrTiedPb ? FontWeight.w700 : FontWeight.w500,
+            color: isNewOrTiedPb ? palette.statusSuccess : palette.textMuted,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      );
+    }
+
     Widget trailingWidget;
     if (isDns) {
       trailingWidget = const StatusBadge.neutral(label: 'Başlamadı');
@@ -631,6 +682,10 @@ class _LiveResultRowState extends State<LiveResultRow> {
           if (seedDisplay != null && seedDisplay.isNotEmpty) ...[
             const SizedBox(height: 2),
             buildSeedRow(compare: false),
+          ],
+          if (pbDisplay != null && pbDisplay.isNotEmpty) ...[
+            const SizedBox(height: 2),
+            buildPbRow(),
           ],
         ],
       );
@@ -666,10 +721,24 @@ class _LiveResultRowState extends State<LiveResultRow> {
                 color: palette.textSecondary,
               ),
             ),
+            if (pbDisplay != null && pbDisplay.isNotEmpty) ...[
+              const SizedBox(height: 2),
+              buildPbRow(),
+            ],
           ],
         );
       } else {
-        trailingWidget = const StatusBadge.neutral(label: 'Bekleniyor');
+        trailingWidget = pbDisplay != null && pbDisplay.isNotEmpty
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const StatusBadge.neutral(label: 'Bekleniyor'),
+                  const SizedBox(height: 3),
+                  buildPbRow(),
+                ],
+              )
+            : const StatusBadge.neutral(label: 'Bekleniyor');
       }
     } else {
       trailingWidget = Column(
@@ -692,6 +761,10 @@ class _LiveResultRowState extends State<LiveResultRow> {
           if (seedDisplay != null && seedDisplay.isNotEmpty) ...[
             const SizedBox(height: 2),
             buildSeedRow(compare: true),
+          ],
+          if (pbDisplay != null && pbDisplay.isNotEmpty) ...[
+            const SizedBox(height: 2),
+            buildPbRow(),
           ],
           if (widget.barajMatch != null) ...[
             const SizedBox(height: 3),

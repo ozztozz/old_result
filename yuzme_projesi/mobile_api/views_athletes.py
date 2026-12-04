@@ -13,6 +13,7 @@ from .utils import (
     api_response,
     api_error,
     cache_api_response,
+    build_athlete_pb_map,
     serialize_race_result,
     seconds_to_cs,
     map_result_status,
@@ -272,6 +273,7 @@ def get_athlete_races(request, athlete_id: int):
 
     paginator = Paginator(qs, page_size)
     page_obj = paginator.get_page(page_num)
+    pb_map = build_athlete_pb_map([athlete_id])
 
     races_data = []
     for r in page_obj:
@@ -322,11 +324,14 @@ def get_athlete_races(request, athlete_id: int):
                 year=ref_yr,
             )
 
+        pb_entry = pb_map.get((athlete.id, r.mesafe, stroke_code, course))
         race_item = serialize_race_result(
             r,
             time_cs=time_cs,
             res_status=res_status,
             qualifying_standard=standard,
+            pb_time=pb_entry[0] if pb_entry else None,
+            pb_time_cs=pb_entry[1] if pb_entry else None,
             source='official',
             include_splits=True,
             athlete_obj=athlete,

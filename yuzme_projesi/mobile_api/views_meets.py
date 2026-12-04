@@ -11,6 +11,7 @@ from .utils import (
     api_response,
     api_error,
     cache_api_response,
+    build_athlete_pb_map,
     serialize_race_result,
     seconds_to_cs,
     map_result_status,
@@ -739,6 +740,11 @@ def get_meet_results(request, meet_id: int):
             event_year = int(yr_str)
     if not event_year:
         event_year = timezone.now().year
+    meet_course_code = detect_course(meet.musabaka_adi or meet.kaynak_turu)
+    pb_map = build_athlete_pb_map(
+        [r.sporcu_id for r in page_obj],
+        target_course=meet_course_code,
+    )
 
     results_data = []
     for r in page_obj:
@@ -749,6 +755,7 @@ def get_meet_results(request, meet_id: int):
         source = 'live' if (r.kaynak_turu or '').upper() == 'CANLI' else 'official'
         age_group_label, age_group_order = compute_age_group_info(r, event_year)
 
+        pb_entry = pb_map.get((r.sporcu_id, r.mesafe, map_stroke(r.stil), meet_course_code))
         results_data.append(
             serialize_race_result(
                 r,
@@ -756,6 +763,8 @@ def get_meet_results(request, meet_id: int):
                 seed_cs=seed_cs,
                 res_status=res_status,
                 qualifying_standard=standard,
+                pb_time=pb_entry[0] if pb_entry else None,
+                pb_time_cs=pb_entry[1] if pb_entry else None,
                 source=source,
                 include_splits=False,
                 age_group=age_group_label,

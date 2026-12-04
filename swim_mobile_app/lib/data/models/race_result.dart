@@ -65,6 +65,8 @@ class RaceResult {
   final int? timeCs;
   final String? seedTime;
   final int? seedTimeCs;
+  final String? pbTime;
+  final int? pbTimeCs;
   final String resultStatus; // 'OK', 'DQ', 'DNS', 'DNF', 'WAITING'
   final String? warningNote;
   final int? points;
@@ -95,6 +97,8 @@ class RaceResult {
     this.timeCs,
     this.seedTime,
     this.seedTimeCs,
+    this.pbTime,
+    this.pbTimeCs,
     required this.resultStatus,
     this.warningNote,
     this.points,
@@ -138,6 +142,8 @@ class RaceResult {
       timeCs: json['time_cs'] as int?,
       seedTime: json['seed_time'] as String?,
       seedTimeCs: json['seed_time_cs'] as int?,
+      pbTime: json['pb_time'] as String?,
+      pbTimeCs: json['pb_time_cs'] as int?,
       resultStatus: json['result_status'] as String? ?? 'OK',
       warningNote: (json['warning_note'] as String?) ?? (json['uyari_notu'] as String?),
       points: json['points'] as int?,

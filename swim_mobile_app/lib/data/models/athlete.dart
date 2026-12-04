@@ -158,6 +158,8 @@ class AthleteRaceHistoryItem {
   int? get timeCs => raceResult.timeCs;
   String? get seedTime => raceResult.seedTime;
   int? get seedTimeCs => raceResult.seedTimeCs;
+  String? get pbTime => raceResult.pbTime;
+  int? get pbTimeCs => raceResult.pbTimeCs;
   String get resultStatus => raceResult.resultStatus;
   int? get points => raceResult.points;
   QualifyingStandard? get qualifyingStandard => raceResult.qualifyingStandard;
@@ -183,6 +185,8 @@ class AthleteRaceHistoryItem {
     int? timeCs,
     String? seedTime,
     int? seedTimeCs,
+    String? pbTime,
+    int? pbTimeCs,
     String resultStatus = 'OK',
     int? points,
     this.rudolphPoints,
@@ -208,6 +212,8 @@ class AthleteRaceHistoryItem {
               timeCs: timeCs,
               seedTime: seedTime,
               seedTimeCs: seedTimeCs,
+              pbTime: pbTime,
+              pbTimeCs: pbTimeCs,
               resultStatus: resultStatus,
               points: points,
               qualifyingStandard: qualifyingStandard,
@@ -240,6 +246,8 @@ class AthleteRaceHistoryItem {
                 timeCs: parsedResult.timeCs,
                 seedTime: parsedResult.seedTime,
                 seedTimeCs: parsedResult.seedTimeCs,
+                pbTime: parsedResult.pbTime,
+                pbTimeCs: parsedResult.pbTimeCs,
                 resultStatus: parsedResult.resultStatus,
                 warningNote: parsedResult.warningNote,
                 points: parsedResult.points,
