@@ -517,7 +517,22 @@ class _LiveMeetDetailScreenState extends State<LiveMeetDetailScreen>
                 ),
               ),
               AppSpacing.hSm,
-              const Spacer(),
+              Expanded(
+                child: Text(
+                  StringUtils.toTitleCase(widget.live.name),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: AppTextStyles.displayFontFamily,
+                    fontFamilyFallback: AppTextStyles.fontFamilyFallback,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.3,
+                    height: 1.2,
+                    color: palette.textPrimary,
+                  ),
+                ),
+              ),
               AppSpacing.hSm,
               Transform.translate(
                 offset: const Offset(0, _liveMeetActionButtonOffset),

@@ -359,8 +359,26 @@ class _MeetDetailScreenState extends State<MeetDetailScreen> {
                 ),
               ),
               AppSpacing.hSm,
-              const Spacer(),
-              const SizedBox(width: 40 + AppSpacing.sm),
+              Expanded(
+                child: Text(
+                  StringUtils.toTitleCase(
+                    (detail?.name.trim().isNotEmpty == true)
+                        ? detail!.name
+                        : widget.meetTitle,
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: AppTextStyles.displayFontFamily,
+                    fontFamilyFallback: AppTextStyles.fontFamilyFallback,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.3,
+                    height: 1.2,
+                    color: palette.textPrimary,
+                  ),
+                ),
+              ),
             ],
           ),
         ],

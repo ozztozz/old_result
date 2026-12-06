@@ -542,7 +542,7 @@ class _HomeScreenState extends State<HomeScreen>
       icon: Icons.emoji_events_outlined,
       accentColor: c.coral,
       title: 'TOP 25',
-      subtitle: 'Branş ve yaş sıralaması',
+      subtitle: 'Branş ve yaş sırası',
       onTap: () {
         Navigator.push(
           context,

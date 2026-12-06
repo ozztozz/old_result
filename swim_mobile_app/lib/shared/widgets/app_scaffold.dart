@@ -101,6 +101,9 @@ class AppScaffold extends StatelessWidget {
     final onActive = activeBg.computeLuminance() > 0.42
         ? palette.navFill
         : Colors.white;
+    final onRailBg = palette.navFill.computeLuminance() > 0.42
+        ? palette.textPrimary
+        : Colors.white;
 
     return NavigationRail(
       extended: extended,
@@ -121,7 +124,7 @@ class AppScaffold extends StatelessWidget {
         fontFamily: AppTextStyles.fontFamily,
         fontSize: 12,
         fontWeight: FontWeight.w700,
-        color: palette.textPrimary,
+        color: extended ? onActive : onRailBg,
       ),
       unselectedLabelTextStyle: TextStyle(
         fontFamily: AppTextStyles.fontFamily,
@@ -149,13 +152,21 @@ class AppScaffold extends StatelessWidget {
             ),
             if (extended) ...[
               const SizedBox(width: 10),
-              Text(
-                'KulvaR',
-                style: TextStyle(
-                  fontFamily: AppTextStyles.displayFontFamily,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                  color: palette.textPrimary,
+              Text.rich(
+                TextSpan(
+                  style: TextStyle(
+                    fontFamily: AppTextStyles.displayFontFamily,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.4,
+                  ),
+                  children: [
+                    TextSpan(text: 'Kulva', style: TextStyle(color: onRailBg)),
+                    TextSpan(
+                      text: 'R',
+                      style: TextStyle(color: palette.statusLive),
+                    ),
+                  ],
                 ),
               ),
             ],

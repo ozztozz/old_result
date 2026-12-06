@@ -113,10 +113,10 @@ class LightColorPalette implements AppColorPalette {
   Color get statusSuccessBg => const Color(0x1415803D);
 
   @override
-  Color get statusWarning => const Color(0xFFD97706);
+  Color get statusWarning => const Color(0xFFB45309);
 
   @override
-  Color get statusWarningBg => const Color(0x1AD97706);
+  Color get statusWarningBg => const Color(0x14B45309);
 
   @override
   Color get statusDanger => const Color(0xFFDC2626);
@@ -345,10 +345,10 @@ class OlympicPoolPalette implements AppColorPalette {
   Color get statusSuccessBg => const Color(0x18059669);
 
   @override
-  Color get statusWarning => const Color(0xFFD97706);
+  Color get statusWarning => const Color(0xFFB45309);
 
   @override
-  Color get statusWarningBg => const Color(0x1AD97706);
+  Color get statusWarningBg => const Color(0x14B45309);
 
   @override
   Color get statusDanger => const Color(0xFFE11D48);
@@ -461,10 +461,10 @@ class NationalTeamPalette implements AppColorPalette {
   Color get statusSuccessBg => const Color(0x1415803D);
 
   @override
-  Color get statusWarning => const Color(0xFFD97706);
+  Color get statusWarning => const Color(0xFFB45309);
 
   @override
-  Color get statusWarningBg => const Color(0x1AD97706);
+  Color get statusWarningBg => const Color(0x14B45309);
 
   @override
   Color get statusDanger => const Color(0xFFB91C1C);
@@ -577,10 +577,10 @@ class MediterraneanCoralPalette implements AppColorPalette {
   Color get statusSuccessBg => const Color(0x160F766E);
 
   @override
-  Color get statusWarning => const Color(0xFFD97706);
+  Color get statusWarning => const Color(0xFFB45309);
 
   @override
-  Color get statusWarningBg => const Color(0x1AD97706);
+  Color get statusWarningBg => const Color(0x14B45309);
 
   @override
   Color get statusDanger => const Color(0xFFDC2626);
@@ -896,13 +896,13 @@ class CoolSophisticatedLightPalette implements AppColorPalette {
   Color get textTertiary => const Color(0xFF16697A);
 
   @override
-  Color get textMuted => const Color(0xFF6B8A8E);
+  Color get textMuted => const Color(0xFF526F73);
 
   @override
-  Color get primary => const Color(0xFF489FB5);
+  Color get primary => const Color(0xFF1C7C93);
 
   @override
-  Color get accent => const Color(0xFF489FB5);
+  Color get accent => const Color(0xFF1C7C93);
 
   @override
   Color get primaryContainer => const Color(0xFFE1F3F7);
@@ -920,31 +920,31 @@ class CoolSophisticatedLightPalette implements AppColorPalette {
   Color get divider => const Color(0xFFDDF0F9);
 
   @override
-  Color get statusSuccess => const Color(0xFF1A535C);
+  Color get statusSuccess => const Color(0xFF0F766E);
 
   @override
   Color get statusSuccessBg => const Color(0xFFE1F3F7);
 
   @override
-  Color get statusWarning => const Color(0xFFFFA62B);
+  Color get statusWarning => const Color(0xFFB45309);
 
   @override
   Color get statusWarningBg => const Color(0xFFFFF4E5);
 
   @override
-  Color get statusDanger => const Color(0xFFEF4444);
+  Color get statusDanger => const Color(0xFFC81E1E);
 
   @override
   Color get statusDangerBg => const Color(0xFFFEF2F2);
 
   @override
-  Color get statusLive => const Color(0xFFFF6B6B);
+  Color get statusLive => const Color(0xFFD9383A);
 
   @override
-  Color get statusLiveBg => const Color(0x1FFF6B6B);
+  Color get statusLiveBg => const Color(0x1FD9383A);
 
   @override
-  Color get gold => const Color(0xFFFFB703);
+  Color get gold => const Color(0xFFA16207);
 
   @override
   Color get goldBg => const Color(0xFFFFFBEB);
@@ -971,7 +971,7 @@ class CoolSophisticatedLightPalette implements AppColorPalette {
   Color get navFill => const Color(0xFF023047);
 
   @override
-  Color get navLabelActive => const Color(0xFF489FB5);
+  Color get navLabelActive => const Color(0xFF5BC0D6);
 
   @override
   Color get navLabelInactive => const Color(0xFFA9D6E5);
@@ -1012,7 +1012,7 @@ class CoolSophisticatedDarkPalette implements AppColorPalette {
   Color get textTertiary => const Color(0xFFD4D4D8);
 
   @override
-  Color get textMuted => const Color(0xFF71717A);
+  Color get textMuted => const Color(0xFF8B8B96);
 
   @override
   Color get primary => const Color(0xFF38BDF8);
@@ -1036,22 +1036,22 @@ class CoolSophisticatedDarkPalette implements AppColorPalette {
   Color get divider => const Color(0xFF232329);
 
   @override
-  Color get statusSuccess => const Color(0xFF38BDF8);
+  Color get statusSuccess => const Color(0xFF34D399);
 
   @override
-  Color get statusSuccessBg => const Color(0x2438BDF8);
+  Color get statusSuccessBg => const Color(0x2434D399);
 
   @override
-  Color get statusWarning => const Color(0xFFFF5722);
+  Color get statusWarning => const Color(0xFFFBBF24);
 
   @override
-  Color get statusWarningBg => const Color(0x24FF5722);
+  Color get statusWarningBg => const Color(0x24FBBF24);
 
   @override
-  Color get statusDanger => const Color(0xFFEF4444);
+  Color get statusDanger => const Color(0xFFF87171);
 
   @override
-  Color get statusDangerBg => const Color(0x24EF4444);
+  Color get statusDangerBg => const Color(0x24F87171);
 
   @override
   Color get statusLive => const Color(0xFFFF5722);
@@ -1099,7 +1099,7 @@ class CoolSophisticatedDarkPalette implements AppColorPalette {
   bool get isDark => true;
 
   @override
-  Color get successText => const Color(0xFF38BDF8);
+  Color get successText => const Color(0xFF34D399);
 }
 
 /// shadcn/ui Zinc — Açık Tema (Yüksek kontrast, net 1px kenarlık, minimal gölge)
@@ -1128,7 +1128,7 @@ class ShadcnLightPalette implements AppColorPalette {
   Color get textTertiary => const Color(0xFF3F3F46);
 
   @override
-  Color get textMuted => const Color(0xFFA1A1AA);
+  Color get textMuted => const Color(0xFF63636B);
 
   @override
   Color get primary => const Color(0xFF18181B);
@@ -1152,19 +1152,19 @@ class ShadcnLightPalette implements AppColorPalette {
   Color get divider => const Color(0xFFE4E4E7);
 
   @override
-  Color get statusSuccess => const Color(0xFF16A34A);
+  Color get statusSuccess => const Color(0xFF15803D);
 
   @override
   Color get statusSuccessBg => const Color(0xFFDCFCE7);
 
   @override
-  Color get statusWarning => const Color(0xFFD97706);
+  Color get statusWarning => const Color(0xFFB45309);
 
   @override
   Color get statusWarningBg => const Color(0xFFFEF3C7);
 
   @override
-  Color get statusDanger => const Color(0xFFDC2626);
+  Color get statusDanger => const Color(0xFFB91C1C);
 
   @override
   Color get statusDangerBg => const Color(0xFFFEE2E2);
@@ -1176,7 +1176,7 @@ class ShadcnLightPalette implements AppColorPalette {
   Color get statusLiveBg => const Color(0xFFFEE2E2);
 
   @override
-  Color get gold => const Color(0xFFD97706);
+  Color get gold => const Color(0xFFB45309);
 
   @override
   Color get goldBg => const Color(0xFFFEF3C7);
@@ -1244,7 +1244,7 @@ class ShadcnDarkPalette implements AppColorPalette {
   Color get textTertiary => const Color(0xFFD4D4D8);
 
   @override
-  Color get textMuted => const Color(0xFF71717A);
+  Color get textMuted => const Color(0xFF8B8B96);
 
   @override
   Color get primary => const Color(0xFFFAFAFA);
@@ -1280,10 +1280,10 @@ class ShadcnDarkPalette implements AppColorPalette {
   Color get statusWarningBg => const Color(0x26F59E0B);
 
   @override
-  Color get statusDanger => const Color(0xFFEF4444);
+  Color get statusDanger => const Color(0xFFF87171);
 
   @override
-  Color get statusDangerBg => const Color(0x26EF4444);
+  Color get statusDangerBg => const Color(0x26F87171);
 
   @override
   Color get statusLive => const Color(0xFFEF4444);
@@ -1577,7 +1577,9 @@ extension AppColorPaletteGlass on AppColorPalette {
       : accent.withValues(alpha: isShadcn ? 0.12 : 0.22);
 
   Color get activeChipText =>
-      (isShadcn && isDark) ? const Color(0xFF18181B) : Colors.white;
+      activeChipFill.computeLuminance() > 0.36
+          ? const Color(0xFF090D16)
+          : Colors.white;
 }
 
 /// Context üzerinden palete hızlı ve güvenli erişim için Extension

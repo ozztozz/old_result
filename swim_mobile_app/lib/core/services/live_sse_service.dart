@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import '../config/api_config.dart';
 
 class LiveSseEvent {
@@ -20,6 +21,8 @@ class LiveSseClient {
 
   Dio? _dio;
   CancelToken? _cancelToken;
+  Timer? _retryTimer;
+  Completer<void>? _retryCompleter;
   bool _disposed = false;
   bool _connecting = false;
   int _retrySeconds = 2;
@@ -49,7 +52,7 @@ class LiveSseClient {
           receiveTimeout: Duration.zero,
           headers: {
             'Accept': 'text/event-stream',
-            'Cache-Control': 'no-cache',
+            if (!kIsWeb) 'Cache-Control': 'no-cache',
             ApiConfig.appKeyHeader: ApiConfig.appKeyValue,
           },
         ),
@@ -114,15 +117,33 @@ class LiveSseClient {
       }
 
       if (_disposed) break;
-      await Future.delayed(Duration(seconds: _retrySeconds));
+      await _waitRetry(Duration(seconds: _retrySeconds));
       _retrySeconds = (_retrySeconds * 2).clamp(2, 15);
     }
 
     _connecting = false;
   }
 
+  Future<void> _waitRetry(Duration duration) {
+    if (_disposed) return Future.value();
+    final completer = Completer<void>();
+    _retryCompleter = completer;
+    _retryTimer?.cancel();
+    _retryTimer = Timer(duration, () {
+      _retryTimer = null;
+      if (!completer.isCompleted) completer.complete();
+    });
+    return completer.future;
+  }
+
   void dispose() {
     _disposed = true;
+    _retryTimer?.cancel();
+    _retryTimer = null;
+    if (_retryCompleter != null && !_retryCompleter!.isCompleted) {
+      _retryCompleter!.complete();
+    }
+    _retryCompleter = null;
     _cancelToken?.cancel('disposed');
     _dio?.close(force: true);
     _controller.close();

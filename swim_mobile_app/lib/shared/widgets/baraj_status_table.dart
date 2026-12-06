@@ -170,7 +170,11 @@ class _BarajTabbedStatusViewState extends State<BarajTabbedStatusView>
           ModernSegmentedTabBar(
             controller: _tabController!,
             height: 40,
-            tabs: _strokes.map((s) => TabItemData(title: s)).toList(),
+            tabs: _strokes
+                .map((s) => TabItemData(
+                      title: s == 'Kurbağalama' ? 'Kurbağa' : s,
+                    ))
+                .toList(),
           ),
           const SizedBox(height: 10),
         ],

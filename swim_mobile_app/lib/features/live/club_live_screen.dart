@@ -420,7 +420,11 @@ class _ClubLiveScreenState extends State<ClubLiveScreen> {
                           Row(
                             children: [
                               StatusBadge(
-                                label: isLive ? 'CANLI' : meet.status,
+                                label: isLive
+                                    ? 'CANLI'
+                                    : (meet.status.toUpperCase() == 'ISLENIYOR'
+                                        ? 'İŞLENİYOR'
+                                        : meet.status),
                                 variant: isLive
                                     ? StatusBadgeVariant.success
                                     : StatusBadgeVariant.neutral,

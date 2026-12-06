@@ -480,7 +480,7 @@ class _AthleteHomeScreenState extends State<AthleteHomeScreen> {
       icon: Icons.timer_outlined,
       accentColor: const Color(0xFF38BDF8),
       title: 'BEST TIME',
-      subtitle: 'Kişisel en iyi dereceler',
+      subtitle: 'Kişisel en iyiler',
       height: 108,
       onTap: () => _openProfileSheet(0),
     );
@@ -510,7 +510,7 @@ class _AthleteHomeScreenState extends State<AthleteHomeScreen> {
       icon: Icons.emoji_events_outlined,
       accentColor: const Color(0xFF7DD3FC),
       title: 'TOP 25',
-      subtitle: 'Branş ve yaş sıralaması',
+      subtitle: 'Branş ve yaş sırası',
       height: 108,
       onTap: _openRankingsSheet,
     );

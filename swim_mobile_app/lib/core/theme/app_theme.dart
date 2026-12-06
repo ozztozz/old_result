@@ -23,7 +23,7 @@ abstract final class AppTheme {
   }
 
   static ThemeData _buildTheme(AppColorPalette palette) {
-    final onPrimary = palette.primary.computeLuminance() > 0.42
+    final onPrimary = palette.primary.computeLuminance() > 0.36
         ? const Color(0xFF090D16)
         : Colors.white;
 

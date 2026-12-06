@@ -1407,19 +1407,19 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
                     if (a.stats.totalRaces > 0)
                       _buildMetricDetail(
                         palette: palette,
-                        label: 'Toplam Yarış',
+                        label: 'Yarış',
                         value: '${a.stats.totalRaces}',
                       ),
                     if (a.stats.podiumCount > 0)
                       _buildMetricDetail(
                         palette: palette,
-                        label: 'Madalya / Kürsü',
+                        label: 'Podyum',
                         value: '${a.stats.podiumCount}',
                       ),
                     if (a.stats.standardsPassed > 0)
                       _buildMetricDetail(
                         palette: palette,
-                        label: 'Geçilen Baraj',
+                        label: 'Baraj',
                         value: '${a.stats.standardsPassed}',
                       )
                     else if (allPbs.isNotEmpty)
@@ -1431,7 +1431,7 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
                     if (peakRudolphPb != null)
                       _buildMetricDetail(
                         palette: palette,
-                        label: 'En İyi Rudolph',
+                        label: 'Rudolph',
                         value: '${peakRudolphPb.rudolphPoints}/20',
                       ),
                   ],
@@ -2040,31 +2040,34 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
     required String value,
   }) {
     return Expanded(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            value,
-            style: TextStyle(
-              fontFamily: AppTextStyles.fontFamily,
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-              color: palette.textPrimary,
-              fontFeatures: const [FontFeature.tabularFigures()],
+      child: Padding(
+        padding: const EdgeInsets.only(right: 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              value,
+              style: TextStyle(
+                fontFamily: AppTextStyles.fontFamily,
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                color: palette.textPrimary,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontFamily: AppTextStyles.fontFamily,
-              fontSize: 12,
-              color: palette.textSecondary,
+            const SizedBox(height: 2),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: AppTextStyles.fontFamily,
+                fontSize: 12,
+                color: palette.textSecondary,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

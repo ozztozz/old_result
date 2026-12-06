@@ -206,6 +206,8 @@ class _FakePbHistoryRepository implements SwimRepository {
   Future<List<AthleteRaceHistoryItem>> getAthleteRaces(
     int athleteId, {
     int page = 1,
+    int pageSize = 100,
+    bool fetchAll = false,
     String? year,
     String? stroke,
     int? distance,

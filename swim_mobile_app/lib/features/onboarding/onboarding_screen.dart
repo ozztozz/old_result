@@ -246,6 +246,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             tier: GlassTier.hero,
             borderRadius: AppRadius.rounded,
             artStyle: AmbientArtStyle.flowLines,
+            fillColorOverride: palette.surfaceContrast,
+            fillAlphaOverride: 1.0,
+            borderColor: onContrast.withAlpha(28),
             padding: const EdgeInsets.all(AppSpacing.lg),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -405,7 +408,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 color: palette.textPrimary,
               ),
               decoration: InputDecoration(
+                filled: false,
                 border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
                 hintText: 'Örn: Ahmet Yılmaz (en az 2 harf)',
                 hintStyle: AppTextStyles.athleteName.copyWith(
                   color: palette.textMuted,

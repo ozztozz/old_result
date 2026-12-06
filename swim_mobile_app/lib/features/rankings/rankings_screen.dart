@@ -270,7 +270,7 @@ class _RankingsScreenState extends State<RankingsScreen> {
                             controller: _yearCtrl,
                             focusNode: _yearFocusNode,
                             isFocused: _isYearFocused,
-                            hint: 'D.Yılı (2014)',
+                            hint: 'D.Yılı',
                             keyboardType: TextInputType.number,
                           ),
                         ),

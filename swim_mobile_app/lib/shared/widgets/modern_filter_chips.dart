@@ -211,7 +211,7 @@ class ModernFilterChipBar extends StatelessWidget {
         },
         child: ListView.builder(
           scrollDirection: Axis.horizontal,
-          clipBehavior: Clip.none,
+          clipBehavior: Clip.hardEdge,
           padding: EdgeInsets.only(
             right: AppSpacing.md,
             top: softRaised ? 2 : 0,

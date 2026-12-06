@@ -131,10 +131,13 @@ class AppButton extends StatelessWidget {
     Color fg;
     BorderSide side = BorderSide.none;
 
+    Color contrastFor(Color fill) =>
+        fill.computeLuminance() > 0.36 ? const Color(0xFF090D16) : Colors.white;
+
     switch (variant) {
       case AppButtonVariant.primary:
         bg = palette.primary;
-        fg = Colors.white;
+        fg = contrastFor(bg);
         break;
       case AppButtonVariant.secondary:
         bg = palette.surfaceSecondary;
@@ -151,11 +154,11 @@ class AppButton extends StatelessWidget {
         break;
       case AppButtonVariant.danger:
         bg = palette.statusDanger;
-        fg = Colors.white;
+        fg = contrastFor(bg);
         break;
       case AppButtonVariant.success:
         bg = palette.statusSuccess;
-        fg = Colors.white;
+        fg = contrastFor(bg);
         break;
     }
 

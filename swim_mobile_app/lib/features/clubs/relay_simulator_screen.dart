@@ -10,6 +10,7 @@ import '../../core/utils/responsive.dart';
 import '../../core/utils/string_utils.dart';
 import '../../data/models/athlete.dart';
 import '../../data/repositories/swim_repository.dart';
+import '../../shared/widgets/brand_header_bar.dart';
 import '../../shared/widgets/modern_filter_chips.dart';
 import '../athletes/athlete_profile_screen.dart';
 
@@ -699,25 +700,13 @@ class _RelaySimulatorScreenState extends State<RelaySimulatorScreen> {
   }
 
   Widget _buildHeader(BuildContext context, AppColorPalette palette) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
+    return const BrandHeaderBar(
+      subtitle: 'Bayrak Simülatörü',
+      padding: EdgeInsets.fromLTRB(
         AppSpacing.s20,
         AppSpacing.s12,
         AppSpacing.s20,
         AppSpacing.md,
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          GlassCircleButton(
-            icon: Icons.arrow_back_outlined,
-            iconSize: 20,
-            iconColor: palette.textTertiary,
-            tooltip: 'Geri',
-            onTap: () => Navigator.maybePop(context),
-          ),
-          const Spacer(),
-        ],
       ),
     );
   }

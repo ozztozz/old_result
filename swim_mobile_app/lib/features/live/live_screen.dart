@@ -1340,13 +1340,13 @@ class _LiveScreenState extends State<LiveScreen>
                           const SizedBox(height: 3),
                           Text(
                             _toTurkishTitleCase(meet.name),
-                            maxLines: 1,
+                            maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontFamily: AppTextStyles.displayFontFamily,
                               fontSize: 14,
                               fontWeight: FontWeight.w800,
-                              height: 1.2,
+                              height: 1.22,
                               color: onContrast,
                             ),
                           ),
