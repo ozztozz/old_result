@@ -12,6 +12,7 @@ import '../../core/utils/string_utils.dart';
 import '../../data/models/athlete.dart';
 import '../../data/repositories/swim_repository.dart';
 import '../../main.dart';
+import '../clubs/club_map_search_screen.dart';
 
 enum _OnboardingStep { roleSelection, athleteSearch, clubSearch }
 
@@ -438,6 +439,52 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   ],
                 ),
               ),
+              if (isClub)
+                SoftGlassPanel(
+                  tier: GlassTier.subtle,
+                  borderRadius: AppRadius.full,
+                  padding: EdgeInsets.zero,
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      key: const Key('onboarding_club_map_button'),
+                      borderRadius: AppRadius.full,
+                      onTap: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => ClubMapSearchScreen(
+                              repository: widget.repository,
+                            ),
+                          ),
+                        );
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.map_outlined,
+                              size: 16,
+                              color: palette.accent,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              'Haritada Göster',
+                              style: AppTextStyles.filterChip.copyWith(
+                                color: palette.textPrimary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
             ],
           ),
           const SizedBox(height: AppSpacing.md),

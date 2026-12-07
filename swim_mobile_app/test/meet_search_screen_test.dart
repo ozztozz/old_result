@@ -5,7 +5,7 @@ import 'package:swim_mobile_app/core/theme/app_theme.dart';
 import 'package:swim_mobile_app/data/models/meet.dart';
 import 'package:swim_mobile_app/data/models/race_result.dart';
 import 'package:swim_mobile_app/data/repositories/swim_repository.dart';
-import 'package:swim_mobile_app/features/live/live_meet_detail_screen.dart';
+import 'package:swim_mobile_app/features/live/live_screen.dart';
 import 'package:swim_mobile_app/features/meets/meet_search_screen.dart';
 
 class _FakeMeetSearchRepository implements SwimRepository {
@@ -123,7 +123,7 @@ void main() {
 
       await tester.tap(find.textContaining('Antalya 9-10-11-12'));
       await tester.pumpAndSettle();
-      expect(find.byType(LiveMeetDetailScreen), findsOneWidget);
+      expect(find.byType(LiveScreen), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -159,7 +159,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(selectedMeet?.id, 766);
-      expect(find.byType(LiveMeetDetailScreen), findsNothing);
+      expect(find.byType(LiveScreen), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );

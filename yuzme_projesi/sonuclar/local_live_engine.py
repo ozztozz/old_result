@@ -93,6 +93,7 @@ from sonuclar.models import (
 )
 from sonuclar.athlete_matcher import match_athlete, clean_athlete_name_tags, clean_club_name_tags, normalize_tr
 from sonuclar.turkish_names import standardize_turkish_athlete_name
+from sonuclar.club_sync import sync_event_athlete_clubs
 from sonuclar.fina_calculator import calculate_fina_points, detect_course
 from sonuclar.local_startlist_parser import LocalStartListParser
 from sonuclar.local_resultlist_parser import LocalResultListParser
@@ -2045,6 +2046,14 @@ class LocalLiveEngine:
                         f"  [!] {filename}: StartList dışı {unmatched_skipped} sonuç satırı eklenmedi "
                         f"(logs/unmatched_result_records.jsonl dosyasına kaydedildi)."
                     )
+
+                touched_athlete_ids = {
+                    obj.sporcu_id for obj in to_create_objs if getattr(obj, "sporcu_id", None)
+                } | {
+                    obj.sporcu_id for obj in to_update_map.values() if getattr(obj, "sporcu_id", None)
+                }
+                if touched_athlete_ids:
+                    sync_event_athlete_clubs(event, touched_athlete_ids)
 
                 if doc_type == "sonuc_listesi" and club_events_out is not None:
                     changed_rows = list(to_create_objs) + [

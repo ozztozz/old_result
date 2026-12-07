@@ -165,6 +165,25 @@ class ClubSearchScreen extends StatefulWidget {
             ),
             AppSpacing.vSm,
             _ClubActionTile(
+              icon: Icons.map_outlined,
+              iconColor: palette.infoCyan,
+              title: 'Haritada Göster',
+              subtitle: 'Kulübün konumunu harita üzerinde görüntüle',
+              onTap: () {
+                Navigator.pop(sheetCtx);
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => ClubMapSearchScreen(
+                      repository: repository,
+                      onMeetSelected: onMeetSelected,
+                      initialClub: club,
+                    ),
+                  ),
+                );
+              },
+            ),
+            AppSpacing.vSm,
+            _ClubActionTile(
               icon: Icons.pool_rounded,
               iconColor: palette.infoCyan,
               title: 'Kulübün Müsabakalarını Gör',

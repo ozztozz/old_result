@@ -13,7 +13,7 @@ import '../../data/models/meet.dart';
 import '../../data/repositories/swim_repository.dart';
 import '../../shared/widgets/brand_header_bar.dart';
 import '../../shared/widgets/modern_filter_chips.dart';
-import '../live/live_meet_detail_screen.dart';
+import '../live/live_screen.dart';
 
 /// Keşfet — Gelişmiş Müsabaka / Yarış Arama ve Filtreleme Ekranı
 class MeetSearchScreen extends StatefulWidget {
@@ -188,9 +188,10 @@ class _MeetSearchScreenState extends State<MeetSearchScreen> {
     }
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => LiveMeetDetailScreen(
-          live: LiveMeetSummary.fromMeetSummary(meet),
+        builder: (_) => LiveScreen(
+          initialMeet: LiveMeetSummary.fromMeetSummary(meet),
           repository: widget.repository,
+          showBack: true,
         ),
       ),
     );

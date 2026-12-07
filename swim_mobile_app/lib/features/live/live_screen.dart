@@ -27,9 +27,9 @@ import '../../shared/widgets/baraj_event_selector.dart';
 import '../../shared/widgets/brand_header_bar.dart';
 import '../../shared/widgets/live_event_header.dart';
 import '../../shared/widgets/live_result_row.dart';
+import '../../shared/widgets/modern_filter_chips.dart';
 import '../../shared/widgets/modern_segmented_tab_bar.dart';
 import '../athletes/athlete_profile_screen.dart';
-import 'live_meet_detail_screen.dart';
 import 'live_race_results_screen.dart';
 
 /// TYF Yüzme Sonuçları — Canlı Müsabakalar Ekranı
@@ -39,6 +39,8 @@ class LiveScreen extends StatefulWidget {
   final ValueListenable<int?>? selectedMeetIdListenable;
   final ValueListenable<LiveMeetSummary?>? selectedMeetListenable;
   final bool isActive;
+  final LiveMeetSummary? initialMeet;
+  final bool showBack;
 
   const LiveScreen({
     super.key,
@@ -46,6 +48,8 @@ class LiveScreen extends StatefulWidget {
     this.selectedMeetIdListenable,
     this.selectedMeetListenable,
     this.isActive = true,
+    this.initialMeet,
+    this.showBack = false,
   });
 
   @override
@@ -98,6 +102,8 @@ class _LiveScreenState extends State<LiveScreen>
   BarajEventOption? _selectedBarajEvent;
   List<BarajRule> _selectedBarajRules = [];
   bool _isLoadingBarajRules = false;
+  String _selectedGender = 'Tümü';
+  bool _showAllEvents = false;
   Timer? _autoRefreshTimer;
   LiveSseClient? _sseClient;
   StreamSubscription<LiveSseEvent>? _sseSub;
@@ -129,7 +135,14 @@ class _LiveScreenState extends State<LiveScreen>
       }
     });
     _sseClient!.connect();
-    _loadLiveMeets();
+    if (widget.initialMeet != null) {
+      _liveMeets = [widget.initialMeet!];
+      _selectedStoryMeetId = widget.initialMeet!.id;
+      _isLoading = false;
+      _loadSelectedFeed(widget.initialMeet!.id);
+    } else {
+      _loadLiveMeets();
+    }
   }
 
   @override
@@ -626,18 +639,6 @@ class _LiveScreenState extends State<LiveScreen>
     }
   }
 
-  void _openLiveDetail(LiveMeetSummary live) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => LiveMeetDetailScreen(
-          live: live,
-          repository: widget.repository,
-        ),
-      ),
-    );
-  }
-
   static const List<String> _trMonthsShort = [
     'Oca',
     'Şub',
@@ -953,7 +954,7 @@ class _LiveScreenState extends State<LiveScreen>
               : (SelectedClubService.instance.hasSelectedClub
                   ? 'Canlı Takip · ${StringUtils.toTitleCase(SelectedClubService.instance.clubName ?? '')}'
                   : 'Canlı Takip'),
-          showBack: false,
+          showBack: widget.showBack,
           padding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
         ),
         if (isMasterDetail)
@@ -1338,10 +1339,8 @@ class _LiveScreenState extends State<LiveScreen>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
-                    child: GestureDetector(
+                    child: Container(
                       key: const ValueKey('selected_story_meet_header'),
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => _openLiveDetail(meet),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -1785,7 +1784,7 @@ class _LiveScreenState extends State<LiveScreen>
             )
           else if (events.isEmpty)
             GestureDetector(
-              onTap: () => _openLiveDetail(meet),
+              onTap: () => _loadSelectedFeed(meet.id, forceRefresh: true),
               child: Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(12),
@@ -1836,20 +1835,35 @@ class _LiveScreenState extends State<LiveScreen>
                   final hasProfileFilter =
                       SelectedAthleteService.instance.hasSelectedAthlete ||
                           SelectedClubService.instance.hasSelectedClub;
-                  final matchingEventNos = hasProfileFilter
+                  final matchingEventNos = (hasProfileFilter && !_showAllEvents)
                       ? results
                           .where(_matchesActiveProfileResult)
                           .map((r) => r.eventNo.trim())
                           .where((no) => no.isNotEmpty)
                           .toSet()
                       : null;
-                  final visibleEvents = matchingEventNos != null
-                      ? events
-                          .where(
-                            (e) => matchingEventNos.contains(e.eventNo.trim()),
-                          )
-                          .toList()
-                      : events;
+
+                  bool matchesGender(LiveEventProgramItem e) {
+                    if (_selectedGender == 'Tümü') return true;
+                    final g = (e.gender ?? '').trim().toLowerCase();
+                    if (_selectedGender == 'Kadınlar') {
+                      return g == 'k' ||
+                          g == 'f' ||
+                          g.contains('kadın') ||
+                          g.contains('bayan');
+                    }
+                    if (_selectedGender == 'Erkekler') {
+                      return g == 'e' || g == 'm' || g.contains('erkek');
+                    }
+                    return true;
+                  }
+
+                  final visibleEvents = events
+                      .where((e) =>
+                          (matchingEventNos == null ||
+                              matchingEventNos.contains(e.eventNo.trim())) &&
+                          matchesGender(e))
+                      .toList();
 
                   final completedEvents =
                       visibleEvents.where(isEventDone).toList()
@@ -1884,9 +1898,43 @@ class _LiveScreenState extends State<LiveScreen>
                     ),
                   ];
 
+                  final filterChips = <FilterChipItem>[
+                    const FilterChipItem(label: 'Tümü'),
+                    const FilterChipItem(label: 'Kadınlar'),
+                    const FilterChipItem(label: 'Erkekler'),
+                  ];
+
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: ModernFilterChipBar(
+                                chips: filterChips,
+                                selectedChip: _selectedGender,
+                                onSelected: (label) {
+                                  setState(() => _selectedGender = label);
+                                },
+                              ),
+                            ),
+                            if (hasProfileFilter) ...[
+                              const SizedBox(width: 8),
+                              ModernFilterChip(
+                                label: 'Tüm Yarışlar',
+                                isSelected: _showAllEvents,
+                                onTap: () {
+                                  setState(
+                                    () => _showAllEvents = !_showAllEvents,
+                                  );
+                                },
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
                       Padding(
                         padding: const EdgeInsets.only(bottom: 8),
                         child: ModernSegmentedTabBar(
@@ -2106,13 +2154,15 @@ class _LiveScreenState extends State<LiveScreen>
       return false;
     }
 
+    final isFavorite = r.athleteId > 0 &&
+        FavoriteAthletesService.instance.isFavorite(r.athleteId);
+
     final clubService = SelectedClubService.instance;
     if (clubService.hasSelectedClub) {
-      return clubService.matches(r.clubName, r.clubId);
+      return clubService.matches(r.clubName, r.clubId) || isFavorite;
     }
 
-    return r.athleteId > 0 &&
-        FavoriteAthletesService.instance.isFavorite(r.athleteId);
+    return isFavorite;
   }
 
   Widget _buildInlineEventFeedCard(

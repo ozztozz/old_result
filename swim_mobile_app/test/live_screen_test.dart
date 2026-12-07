@@ -9,7 +9,6 @@ import 'package:swim_mobile_app/data/models/live_meet.dart';
 import 'package:swim_mobile_app/data/models/meet.dart';
 import 'package:swim_mobile_app/data/models/race_result.dart';
 import 'package:swim_mobile_app/data/repositories/swim_repository.dart';
-import 'package:swim_mobile_app/features/live/live_meet_detail_screen.dart';
 import 'package:swim_mobile_app/features/live/live_screen.dart';
 import 'package:swim_mobile_app/shared/widgets/modern_filter_chips.dart';
 
@@ -248,7 +247,7 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(find.text('Canlı Müsabakalar'), findsNothing);
         expect(find.text('Canlı Takip'), findsOneWidget);
-        expect(find.byType(ModernFilterChipBar), findsNothing);
+        expect(find.byType(ModernFilterChipBar), findsOneWidget);
 
         // In disableAnimations mode, all cards stay at opacity 1.0 (no fading)
         final opacities = tester.widgetList<Opacity>(find.byType(Opacity));
@@ -266,10 +265,8 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
 
-        // Open full detail screen via selected meet header
-        await tester.tap(find.byKey(const ValueKey('selected_story_meet_header')));
-        await tester.pumpAndSettle();
-        expect(find.byType(LiveMeetDetailScreen), findsOneWidget);
+        // Verify selected meet header stays in LiveScreen without pushing a duplicate detail screen
+        expect(find.byKey(const ValueKey('selected_story_meet_header')), findsOneWidget);
         expect(repo.getLiveSummaryCalls, greaterThanOrEqualTo(1));
         expect(repo.getLiveFeedFullCalls, 0);
         expect(repo.getLiveEventsCalls, 0);
@@ -427,7 +424,6 @@ void main() {
       expect(repo.getMeetResultsCalls, 1);
       expect(find.textContaining('Antalya'), findsWidgets);
       expect(find.textContaining('Serbest'), findsWidgets);
-      expect(find.byType(LiveMeetDetailScreen), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );

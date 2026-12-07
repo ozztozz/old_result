@@ -18,12 +18,14 @@ class ClubMapSearchScreen extends StatefulWidget {
   final SwimRepository repository;
   final ValueChanged<MeetSummary>? onMeetSelected;
   final String initialKind;
+  final ClubSearchItem? initialClub;
 
   const ClubMapSearchScreen({
     super.key,
     required this.repository,
     this.onMeetSelected,
     this.initialKind = 'all',
+    this.initialClub,
   });
 
   @override
@@ -47,8 +49,26 @@ class _ClubMapSearchScreenState extends State<ClubMapSearchScreen> {
   void initState() {
     super.initState();
     _kind = widget.initialKind;
+    _selectedClub = widget.initialClub;
+    if (widget.initialClub != null) {
+      _searchController.text = widget.initialClub!.name;
+    }
     _loadMapClubs();
-    _centerOnUser(silent: true);
+    if (widget.initialClub?.latitude != null &&
+        widget.initialClub?.longitude != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _mapController.move(
+          LatLng(
+            widget.initialClub!.latitude!,
+            widget.initialClub!.longitude!,
+          ),
+          13.5,
+        );
+      });
+    } else {
+      _centerOnUser(silent: true);
+    }
   }
 
   @override
@@ -71,9 +91,16 @@ class _ClubMapSearchScreenState extends State<ClubMapSearchScreen> {
       setState(() {
         _clubs = list;
         _isLoading = false;
-        if (_selectedClub != null &&
-            !list.any((c) => c.id == _selectedClub!.id)) {
-          _selectedClub = null;
+        if (_selectedClub != null) {
+          final match = list.where((c) => c.id == _selectedClub!.id).firstOrNull;
+          if (match != null) {
+            _selectedClub = match;
+            if (match.latitude != null && match.longitude != null) {
+              _mapController.move(LatLng(match.latitude!, match.longitude!), 13.5);
+            }
+          } else if (widget.initialClub?.id != _selectedClub!.id) {
+            _selectedClub = null;
+          }
         }
       });
     } catch (_) {
@@ -320,9 +347,27 @@ class _ClubMapSearchScreenState extends State<ClubMapSearchScreen> {
               child: SoftGlassPanel(
                 level: 1,
                 borderRadius: BorderRadius.circular(18),
-                padding: const EdgeInsets.all(14),
-                child: Row(
-                  children: [
+                padding: EdgeInsets.zero,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(18),
+                  onTap: _selectedClub!.id != null
+                      ? () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => ClubDetailScreen(
+                                clubId: _selectedClub!.id!,
+                                clubName: _selectedClub!.name,
+                                repository: widget.repository,
+                                onMeetSelected: widget.onMeetSelected,
+                              ),
+                            ),
+                          );
+                        }
+                      : null,
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Row(
+                      children: [
                     Container(
                       width: 44,
                       height: 44,
@@ -405,10 +450,12 @@ class _ClubMapSearchScreenState extends State<ClubMapSearchScreen> {
                           ),
                         ),
                       ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
+          ),
         ],
       ),
     );
@@ -672,61 +719,81 @@ class _ClubMapSearchScreenState extends State<ClubMapSearchScreen> {
     final size = isSelected ? 40.0 : 32.0;
     final labelText = _shortClubName(club.name);
 
+    void selectClub() {
+      setState(() => _selectedClub = club);
+      _mapController.move(
+        point,
+        _mapController.camera.zoom < 12 ? 12.5 : _mapController.camera.zoom,
+      );
+    }
+
     final Widget? labelWidget = labelSide == _LabelSide.none
         ? null
-        : ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 150),
-            child: Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.sm,
-                vertical: AppSpacing.xs,
-              ),
-              decoration: BoxDecoration(
-                color: palette.surface.withValues(alpha: 0.94),
-                borderRadius: AppRadius.small,
-                border: Border.all(
-                  color: isSelected ? palette.accent : palette.border,
+        : GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: selectClub,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 150),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.sm,
+                  vertical: AppSpacing.xs,
                 ),
-                boxShadow: [
-                  BoxShadow(
-                    color: palette.shadowTint.withValues(alpha: 0.14),
-                    blurRadius: 4,
-                    offset: const Offset(0, 2),
+                decoration: BoxDecoration(
+                  color: palette.surface.withValues(alpha: 0.94),
+                  borderRadius: AppRadius.small,
+                  border: Border.all(
+                    color: isSelected ? palette.accent : palette.border,
                   ),
-                ],
-              ),
-              child: Text(
-                labelText,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontFamily: AppTextStyles.fontFamily,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  color: palette.textPrimary,
+                  boxShadow: [
+                    BoxShadow(
+                      color: palette.shadowTint.withValues(alpha: 0.14),
+                      blurRadius: 4,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: Text(
+                  labelText,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: AppTextStyles.fontFamily,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: palette.textPrimary,
+                  ),
                 ),
               ),
             ),
           );
 
+    const labelReachW = 158.0;
+    const labelReachH = 34.0;
+    final markerWidth = (labelSide == _LabelSide.left ||
+            labelSide == _LabelSide.right)
+        ? size + labelReachW * 2
+        : (labelSide == _LabelSide.none ? size : 160.0);
+    final markerHeight = (labelSide == _LabelSide.top ||
+            labelSide == _LabelSide.bottom)
+        ? size + labelReachH * 2
+        : (labelSide == _LabelSide.none ? size : math.max(size, 36.0));
+    final pinCenterOffsetX = (markerWidth - size) / 2;
+    final pinCenterOffsetY = (markerHeight - size) / 2;
+
     return Marker(
       point: point,
-      width: size,
-      height: size,
+      width: markerWidth,
+      height: markerHeight,
       alignment: Alignment.center,
-      child: GestureDetector(
-        onTap: () {
-          setState(() => _selectedClub = club);
-          _mapController.move(
-            point,
-            _mapController.camera.zoom < 12 ? 12.5 : _mapController.camera.zoom,
-          );
-        },
-        child: Stack(
-          clipBehavior: Clip.none,
-          alignment: Alignment.center,
-          children: [
-            Transform.rotate(
+      child: Stack(
+        clipBehavior: Clip.none,
+        alignment: Alignment.center,
+        children: [
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: selectClub,
+            child: Transform.rotate(
               angle: -math.pi / 4,
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 160),
@@ -764,16 +831,16 @@ class _ClubMapSearchScreenState extends State<ClubMapSearchScreen> {
                 ),
               ),
             ),
-            if (labelWidget != null && labelSide == _LabelSide.right)
-              Positioned(left: size + 6, child: labelWidget),
-            if (labelWidget != null && labelSide == _LabelSide.left)
-              Positioned(right: size + 6, child: labelWidget),
-            if (labelWidget != null && labelSide == _LabelSide.top)
-              Positioned(bottom: size + 4, child: labelWidget),
-            if (labelWidget != null && labelSide == _LabelSide.bottom)
-              Positioned(top: size + 4, child: labelWidget),
-          ],
-        ),
+          ),
+          if (labelWidget != null && labelSide == _LabelSide.right)
+            Positioned(left: pinCenterOffsetX + size + 6, child: labelWidget),
+          if (labelWidget != null && labelSide == _LabelSide.left)
+            Positioned(right: pinCenterOffsetX + size + 6, child: labelWidget),
+          if (labelWidget != null && labelSide == _LabelSide.top)
+            Positioned(bottom: pinCenterOffsetY + size + 4, child: labelWidget),
+          if (labelWidget != null && labelSide == _LabelSide.bottom)
+            Positioned(top: pinCenterOffsetY + size + 4, child: labelWidget),
+        ],
       ),
     );
   }

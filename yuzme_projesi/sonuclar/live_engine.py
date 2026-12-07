@@ -85,6 +85,7 @@ from sonuclar.models import (
 from sonuclar.athlete_matcher import match_athlete, clean_athlete_name_tags, clean_club_name_tags
 from sonuclar.turkish_names import standardize_turkish_athlete_name, tr_fold
 from sonuclar.fina_calculator import calculate_fina_points, detect_course
+from sonuclar.club_sync import sync_event_athlete_clubs
 
 # Türkiye Zaman Dilimi (UTC+3)
 TR_TIMEZONE = dt_timezone(timedelta(hours=3))
@@ -1163,6 +1164,7 @@ def _process_single_race_payload(payload: dict) -> dict:
     )
 
     races = payload.get("yarismalar") or []
+    touched_athlete_ids = set()
     if not races and (payload.get("mesafe") or payload.get("stil") or payload.get("sonuclar")):
         races = [{
             "yaris_no": payload.get("yaris_no"),
@@ -1307,13 +1309,20 @@ def _process_single_race_payload(payload: dict) -> dict:
                     for k, v in defaults.items():
                         setattr(sonuc_obj, k, v)
                     sonuc_obj.save()
+                    if athlete and athlete.id:
+                        touched_athlete_ids.add(athlete.id)
                     stats["guncellenen_sonuc"] += 1
                 else:
                     stats["mukerrer_atlanilan"] += 1
             else:
                 lookup.update(defaults)
                 YarisSonucu.objects.create(**lookup)
+                if athlete and athlete.id:
+                    touched_athlete_ids.add(athlete.id)
                 stats["eklenen_sonuc"] += 1
+
+    if touched_athlete_ids:
+        sync_event_athlete_clubs(event, touched_athlete_ids)
 
     dosya_kaydi.kayit_sayisi = stats["eklenen_sonuc"] + stats["guncellenen_sonuc"]
     dosya_kaydi.save(update_fields=["kayit_sayisi"])

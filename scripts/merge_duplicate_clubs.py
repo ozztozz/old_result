@@ -111,13 +111,25 @@ def _merge_club_into(source: Kulup, canonical: Kulup, dry_run: bool = False) -> 
         return ys_updated, sp_updated
 
 
+_KULUP_FIELDS = (
+    "id",
+    "kulup_adi",
+    "il",
+    "okul_mu",
+    "toplam_sporcu_sayisi",
+    "toplam_yaris_sayisi",
+    "ilk_yaris_tarihi",
+    "son_yaris_tarihi",
+)
+
+
 def run_club_merge(dry_run: bool = False):
     merged_count = 0
     total_races_moved = 0
     total_athletes_moved = 0
 
     # 1. Aşama: Kısaltmalı kulüpler (S.K., GSK)
-    sk_kulupler = list(Kulup.objects.filter(kulup_adi__iregex=r"(\bS\.?K\.?\b|\bGSK\b)"))
+    sk_kulupler = list(Kulup.objects.filter(kulup_adi__iregex=r"(\bS\.?K\.?\b|\bGSK\b)").only(*_KULUP_FIELDS))
     for k in sk_kulupler:
         expanded = clean_and_expand_club_name(k.kulup_adi)
         canonical = (
@@ -125,6 +137,7 @@ def run_club_merge(dry_run: bool = False):
                 Q(kulup_adi__iexact=expanded) | Q(kulup_adi__iexact=f"{expanded} Derneği")
             )
             .exclude(id=k.id)
+            .only(*_KULUP_FIELDS)
             .first()
         )
         if not canonical:
@@ -136,7 +149,7 @@ def run_club_merge(dry_run: bool = False):
         print(f"  [KISALTMA] ID={k.id} '{k.kulup_adi}' ({ys_u} yarış) ===> ID={canonical.id} '{canonical.kulup_adi}'")
 
     # 2. Aşama: Aynı il + aynı güvenli kök (okul_mu=0)
-    official_clubs = list(Kulup.objects.filter(okul_mu=0).order_by("-toplam_yaris_sayisi", "id"))
+    official_clubs = list(Kulup.objects.filter(okul_mu=0).only(*_KULUP_FIELDS).order_by("-toplam_yaris_sayisi", "id"))
     groups = defaultdict(list)
     for k in official_clubs:
         st = safe_club_stem(k.kulup_adi)

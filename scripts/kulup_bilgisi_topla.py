@@ -39,7 +39,8 @@ def load_env_key(key_name: str, required: bool = True) -> str:
 
 def load_serper_keys() -> list[str]:
     keys = []
-    for name in ("SERPER_API_KEY", "SERPER_API_KEY2"):
+    key_names = ["SERPER_API_KEY"] + [f"SERPER_API_KEY{i}" for i in range(2, 11)]
+    for name in key_names:
         val = load_env_key(name, required=(name == "SERPER_API_KEY"))
         if val and val not in keys:
             keys.append(val)
@@ -61,7 +62,7 @@ def serper_post(endpoint: str, query: str, serper_keys: str | list[str], num: in
         )
         if resp.status_code in (400, 401, 402, 403, 429):
             if isinstance(serper_keys, list) and len(keys) > 1:
-                print(f"[UYARI] Serper anahtarı kota/erişim hatası ({resp.status_code}), yedek anahtara (SERPER_API_KEY2) geçiliyor...")
+                print(f"[UYARI] Serper anahtarı kota/erişim hatası ({resp.status_code}), yedek anahtara geçiliyor (kalan: {len(keys) - 1})...")
                 keys.pop(0)
                 continue
             raise RuntimeError(f"SERPER_STOP:{resp.status_code}:{resp.text[:200]}")

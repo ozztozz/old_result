@@ -64,7 +64,7 @@ def find_abbreviated_merge_plans(cur: sqlite3.Cursor, max_races: int = 10) -> tu
             continue
         key = (tr_fold(parts[-1]), dy, tr_fold(cins))
         all_by_key[key].append((sid, name, dy, cins, kid, yaris, parts))
-        has_initial = any(len(p.rstrip(".")) == 1 for p in parts[:-1])
+        has_initial = any(len(p.rstrip(".")) == 1 or not p.strip("().,-*") for p in parts[:-1])
         if has_initial:
             abbrev_candidates.append((sid, name, dy, cins, kid, yaris, parts))
         else:
@@ -87,18 +87,20 @@ def find_abbreviated_merge_plans(cur: sqlite3.Cursor, max_races: int = 10) -> tu
         if kid:
             sp_clubs.add(kid)
 
-        initials = [tr_fold(p.rstrip(".")) for p in parts[:-1]]
+        initials = [tr_fold(p.strip("().,-*")) for p in parts[:-1]]
+        has_alpha_initials = any(i.isalnum() for i in initials)
         matched = []
         for c_sid, c_name, c_dy, c_cins, c_kid, c_yaris, c_parts in cands:
             if c_sid == sid:
                 continue
-            c_first_initials = [tr_fold(cp[0]) for cp in c_parts[:-1]]
-            if len(initials) == 1:
-                if not c_first_initials or c_first_initials[0] != initials[0]:
-                    continue
-            else:
-                if c_first_initials[: len(initials)] != initials:
-                    continue
+            c_first_initials = [tr_fold(cp[0]) for cp in c_parts[:-1] if cp]
+            if has_alpha_initials:
+                if len(initials) == 1:
+                    if not c_first_initials or c_first_initials[0] != initials[0]:
+                        continue
+                else:
+                    if c_first_initials[: len(initials)] != initials:
+                        continue
             c_clubs = set(tarihce_clubs.get(c_sid, set()))
             if c_kid:
                 c_clubs.add(c_kid)

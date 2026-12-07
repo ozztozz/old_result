@@ -181,6 +181,7 @@ def run_cleanup(db_path: str, apply: bool = False, fix_sporcu_yas: bool = True) 
                 # Aday kaydın kendi yas_grubu kendi doğum yılını doğruluyorsa (ve keeper'ı reddediyorsa) ATLA
                 confirmed_different = False
                 rule_age_as_by = False
+                rule_age_as_by_exact = False
                 rule_yas_grubu = False
 
                 for eid, cid, yg, syas in d_res:
@@ -201,12 +202,14 @@ def run_cleanup(db_path: str, apply: bool = False, fix_sporcu_yas: bool = True) 
                             rule_yas_grubu = True
                     if 2000 <= d_dy <= 2030 and abs((d_dy - 2000) - k_age) <= 1:
                         rule_age_as_by = True
+                        if (d_dy - 2000) == k_age and (str(syas or "").strip() == str(d_dy - 2000) or d_dy <= 2018):
+                            rule_age_as_by_exact = True
 
                 if confirmed_different:
                     continue
 
                 reason = None
-                if rule_age_as_by and k_cnt >= max(d_cnt * 2, d_cnt + 2):
+                if (rule_age_as_by and k_cnt >= max(d_cnt * 2, d_cnt + 2)) or (rule_age_as_by_exact and k_cnt >= d_cnt):
                     reason = "RULE_AGE_AS_BY"
                 elif rule_yas_grubu and k_cnt >= d_cnt:
                     reason = "RULE_YAS_GRUBU"

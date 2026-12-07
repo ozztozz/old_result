@@ -124,7 +124,7 @@ class AppScaffold extends StatelessWidget {
         fontFamily: AppTextStyles.fontFamily,
         fontSize: 12,
         fontWeight: FontWeight.w700,
-        color: extended ? onActive : onRailBg,
+        color: onRailBg,
       ),
       unselectedLabelTextStyle: TextStyle(
         fontFamily: AppTextStyles.fontFamily,
