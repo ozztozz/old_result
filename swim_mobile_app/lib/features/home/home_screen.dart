@@ -22,6 +22,7 @@ import '../clubs/club_search_screen.dart';
 import '../live/club_baraj_screen.dart';
 import '../live/club_live_screen.dart';
 import '../meets/meet_detail_screen.dart';
+import '../onboarding/onboarding_screen.dart';
 import '../rankings/rankings_screen.dart';
 
 // ═══════════════════════════════════════════════════════════════
@@ -273,6 +274,16 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
+  Future<void> _openChangeProfile() async {
+    await Navigator.of(context, rootNavigator: true).push(
+      MaterialPageRoute(
+        builder: (_) => OnboardingScreen(
+          repository: widget.repository,
+        ),
+      ),
+    );
+  }
+
   Future<void> _launchPdfUrl(String url) async {
     if (url.trim().isEmpty) return;
     final uri = Uri.tryParse(url.trim());
@@ -417,6 +428,53 @@ class _HomeScreenState extends State<HomeScreen>
                     ],
                   ),
                 ),
+                ListenableBuilder(
+                  listenable: SelectedClubService.instance,
+                  builder: (context, _) {
+                    final hasClub = SelectedClubService.instance.hasSelectedClub;
+                    return Material(
+                      color: c.card,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: AppRadius.full,
+                        side: BorderSide(color: c.border, width: 1),
+                      ),
+                      child: InkWell(
+                        key: const Key('home_change_profile_button'),
+                        borderRadius: AppRadius.full,
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          _openChangeProfile();
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 7,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.swap_horiz_rounded,
+                                size: 16,
+                                color: c.textPrimary,
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                hasClub ? 'Kulüp Değiştir' : 'Profil Seç',
+                                style: _display(
+                                  12,
+                                  weight: FontWeight.w600,
+                                  color: c.textPrimary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(width: 4),
                 IconButton(
                   onPressed: _newsFeed.isNotEmpty
                       ? () {

@@ -60,6 +60,37 @@ class LiveResultRow extends StatefulWidget {
         upper != 'BEKLENIYOR';
   }
 
+  /// Zaman metnini (`mm:ss.cc` veya `ss.cc`) saliseye çevirir.
+  static int? parseTimeToCs(String? s) {
+    if (s == null) return null;
+    final clean = s.trim();
+    if (clean.isEmpty || clean == '-' || clean == '0' || clean == '00:00.00') {
+      return null;
+    }
+    try {
+      final parts = clean.split(':');
+      if (parts.length == 2) {
+        final m = int.parse(parts[0]);
+        final secParts = parts[1].split('.');
+        final sec = int.parse(secParts[0]);
+        final cs = secParts.length > 1
+            ? int.parse(secParts[1].padRight(2, '0').substring(0, 2))
+            : 0;
+        return (m * 60 + sec) * 100 + cs;
+      } else if (parts.length == 1) {
+        final secParts = parts[0].split('.');
+        final sec = int.parse(secParts[0]);
+        final cs = secParts.length > 1
+            ? int.parse(secParts[1].padRight(2, '0').substring(0, 2))
+            : 0;
+        return sec * 100 + cs;
+      }
+    } catch (_) {
+      return null;
+    }
+    return null;
+  }
+
   @override
   State<LiveResultRow> createState() => _LiveResultRowState();
 }
@@ -133,35 +164,7 @@ class _LiveResultRowState extends State<LiveResultRow> {
     return null;
   }
 
-  int? _parseTimeToCs(String? s) {
-    if (s == null) return null;
-    final clean = s.trim();
-    if (clean.isEmpty || clean == '-' || clean == '0' || clean == '00:00.00') {
-      return null;
-    }
-    try {
-      final parts = clean.split(':');
-      if (parts.length == 2) {
-        final m = int.parse(parts[0]);
-        final secParts = parts[1].split('.');
-        final sec = int.parse(secParts[0]);
-        final cs = secParts.length > 1
-            ? int.parse(secParts[1].padRight(2, '0').substring(0, 2))
-            : 0;
-        return (m * 60 + sec) * 100 + cs;
-      } else if (parts.length == 1) {
-        final secParts = parts[0].split('.');
-        final sec = int.parse(secParts[0]);
-        final cs = secParts.length > 1
-            ? int.parse(secParts[1].padRight(2, '0').substring(0, 2))
-            : 0;
-        return sec * 100 + cs;
-      }
-    } catch (_) {
-      return null;
-    }
-    return null;
-  }
+  int? _parseTimeToCs(String? s) => LiveResultRow.parseTimeToCs(s);
 
   List<({String label, String lapTime, String? cumulativeTime})>
       _buildSplitLegs(

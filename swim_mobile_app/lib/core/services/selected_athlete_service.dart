@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'selected_club_service.dart';
+
 /// Kullanıcının açılışta seçtiği sporcu ve mod bilgisini kalıcı olarak saklar.
 /// ChangeNotifier yapısıyla tüm ekranların anlık güncellenmesini sağlar.
 class SelectedAthleteService extends ChangeNotifier {
@@ -52,13 +54,16 @@ class SelectedAthleteService extends ChangeNotifier {
     }
   }
 
-  /// Seçili sporcuyu kaydeder.
+  /// Seçili sporcuyu kaydeder ve varsa seçili kulübü temizler.
   Future<void> setAthlete({
     required int id,
     required String name,
     String? clubName,
     int? birthYear,
   }) async {
+    if (SelectedClubService.instance.hasSelectedClub) {
+      await SelectedClubService.instance.clearClub();
+    }
     _prefs ??= await SharedPreferences.getInstance();
     _athleteId = id;
     _athleteName = name.trim();

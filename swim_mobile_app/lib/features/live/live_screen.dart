@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/components/ambient_canvas.dart';
+import '../../core/components/app_bottom_sheet.dart';
 import '../../core/components/empty_state_widget.dart';
 import '../../core/components/soft_glass_panel.dart';
 import '../../core/services/favorite_athletes_service.dart';
@@ -25,7 +26,9 @@ import '../../data/models/race_result.dart';
 import '../../shared/widgets/baraj_event_selector.dart';
 import '../../shared/widgets/brand_header_bar.dart';
 import '../../shared/widgets/live_event_header.dart';
+import '../../shared/widgets/live_result_row.dart';
 import '../../shared/widgets/modern_segmented_tab_bar.dart';
+import '../athletes/athlete_profile_screen.dart';
 import 'live_meet_detail_screen.dart';
 import 'live_race_results_screen.dart';
 
@@ -1721,6 +1724,50 @@ class _LiveScreenState extends State<LiveScreen>
                       ),
                     ),
                   ),
+                  if (SelectedClubService.instance.hasSelectedClub &&
+                      !SelectedAthleteService.instance.hasSelectedAthlete &&
+                      feed != null) ...[
+                    const SizedBox(width: 8),
+                    GestureDetector(
+                      key: const ValueKey('club_summary_button'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => _showClubSummarySheet(palette, meet, feed),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: palette.accent.withAlpha(38),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: palette.accent.withAlpha(80),
+                            width: 1,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.analytics_outlined,
+                              size: 13,
+                              color: palette.accent,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              'Kulüp Özeti',
+                              style: TextStyle(
+                                fontFamily: AppTextStyles.fontFamily,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: onContrast,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ],
@@ -2391,6 +2438,801 @@ class _LiveScreenState extends State<LiveScreen>
     );
   }
 
+  void _showClubSummarySheet(
+    AppColorPalette palette,
+    LiveMeetSummary meet,
+    LiveFeedResponse feed,
+  ) {
+    final clubName = StringUtils.toTitleCase(
+      SelectedClubService.instance.clubName ?? 'Kulüp',
+    );
+    final clubResults = feed.results
+        .where((r) => SelectedClubService.instance.matches(r.clubName, r.clubId))
+        .toList();
+    final eventByNo = <String, LiveEventProgramItem>{
+      for (final e in feed.events) e.eventNo.trim(): e,
+    };
+
+    String eventTitleFor(RaceResult r) {
+      final ev = eventByNo[r.eventNo.trim()];
+      if (ev != null && ev.name.trim().isNotEmpty) return ev.name;
+      if (r.distance != null && r.distance! > 0) {
+        return '${r.distance}m ${r.strokeLabel}'.trim();
+      }
+      return r.strokeLabel.isNotEmpty ? r.strokeLabel : 'Yarış ${r.eventNo}';
+    }
+
+    int parseRank(String raw) =>
+        int.tryParse(raw.replaceAll('.', '').trim()) ?? 9999;
+
+    var regressionCount = 0;
+    var dqCount = 0;
+    final medalists = <({int rank, RaceResult result})>[];
+    final pbBreakers = <(
+        {
+          int diffCs,
+          int finishCs,
+          int baselineCs,
+          String baselineLabel,
+          bool isSeedFallback,
+          RaceResult result,
+        })>[];
+    final barajPassers = <({String badge, RaceResult result})>[];
+    final upcomingRaces = <RaceResult>[];
+    final dqDnsDnfList = <RaceResult>[];
+
+    for (final r in clubResults) {
+      final status = r.resultStatus.trim().toUpperCase();
+      final hasTime = LiveResultRow.hasValidRaceTime(r);
+      final isDq = status == 'DQ' || status == 'DNS' || status == 'DNF';
+      final ev = eventByNo[r.eventNo.trim()];
+      final evDone = ev != null &&
+          (!ev.isPending || ev.status.toLowerCase().contains('sonu'));
+
+      if (!hasTime && !isDq && !evDone) {
+        upcomingRaces.add(r);
+      }
+
+      if (isDq) {
+        dqDnsDnfList.add(r);
+        if (status == 'DQ' || status == 'DSQ') {
+          dqCount++;
+        }
+      }
+
+      if (hasTime && status == 'OK') {
+        final rank = parseRank(r.rank);
+        if (rank >= 1 && rank <= 3) {
+          medalists.add((rank: rank, result: r));
+        }
+
+        final finishCs = (r.timeCs != null && r.timeCs! > 0)
+            ? r.timeCs
+            : LiveResultRow.parseTimeToCs(r.time);
+        final pbCs = (r.pbTimeCs != null && r.pbTimeCs! > 0)
+            ? r.pbTimeCs
+            : LiveResultRow.parseTimeToCs(r.pbTime);
+        final seedCs = (r.seedTimeCs != null && r.seedTimeCs! > 0)
+            ? r.seedTimeCs
+            : LiveResultRow.parseTimeToCs(r.seedTime);
+
+        if (finishCs != null && finishCs > 0) {
+          if (pbCs != null && pbCs > 0 && finishCs <= pbCs) {
+            final label = (r.pbTime != null &&
+                    r.pbTime!.trim().isNotEmpty &&
+                    r.pbTime!.trim() != '-')
+                ? r.pbTime!.trim()
+                : SwimTimeFormatter.formatCs(pbCs);
+            pbBreakers.add((
+              diffCs: pbCs - finishCs,
+              finishCs: finishCs,
+              baselineCs: pbCs,
+              baselineLabel: label,
+              isSeedFallback: false,
+              result: r,
+            ));
+          } else if (pbCs == null &&
+              seedCs != null &&
+              seedCs > 0 &&
+              finishCs < seedCs) {
+            final label = (r.seedTime != null &&
+                    r.seedTime!.trim().isNotEmpty &&
+                    r.seedTime!.trim() != '-')
+                ? r.seedTime!.trim()
+                : SwimTimeFormatter.formatCs(seedCs);
+            pbBreakers.add((
+              diffCs: seedCs - finishCs,
+              finishCs: finishCs,
+              baselineCs: seedCs,
+              baselineLabel: label,
+              isSeedFallback: true,
+              result: r,
+            ));
+          } else if ((pbCs != null && pbCs > 0 && finishCs > pbCs) ||
+              (pbCs == null &&
+                  seedCs != null &&
+                  seedCs > 0 &&
+                  finishCs > seedCs)) {
+            regressionCount++;
+          }
+        }
+
+        if (_selectedBarajEvent != null && _selectedBarajRules.isNotEmpty) {
+          final m = BarajMatcher.evaluate(
+            r,
+            _selectedBarajRules,
+            fallbackDistance: ev?.distance ?? r.distance,
+            fallbackStroke: (ev?.stroke ?? r.stroke).isNotEmpty
+                ? (ev?.stroke ?? r.stroke)
+                : r.strokeLabel,
+            fallbackGender: ev?.gender,
+          );
+          if (m != null && m.passed) {
+            final label = m.rule.barajTuru.trim();
+            barajPassers.add(
+              (badge: label.isNotEmpty ? label : 'BARAJ', result: r),
+            );
+          }
+        } else if (r.qualifyingStandard?.passed == true) {
+          final b = r.qualifyingStandard!.badge.trim();
+          barajPassers.add((badge: b.isNotEmpty ? b : 'BARAJ', result: r));
+        }
+      }
+    }
+
+    medalists.sort((a, b) => a.rank.compareTo(b.rank));
+    pbBreakers.sort((a, b) => b.diffCs.compareTo(a.diffCs));
+    upcomingRaces.sort((a, b) {
+      final ao =
+          int.tryParse(a.eventNo.replaceAll(RegExp(r'[^0-9]'), '')) ?? 9999;
+      final bo =
+          int.tryParse(b.eventNo.replaceAll(RegExp(r'[^0-9]'), '')) ?? 9999;
+      return ao.compareTo(bo);
+    });
+
+    final goldCount = medalists.where((m) => m.rank == 1).length;
+    final silverCount = medalists.where((m) => m.rank == 2).length;
+    final bronzeCount = medalists.where((m) => m.rank == 3).length;
+
+    String athleteGroupKey(RaceResult r) => r.athleteId > 0
+        ? 'id:${r.athleteId}'
+        : 'name:${r.athleteName.trim().toLowerCase()}';
+
+    final pbGroups = <String, List<({String badge, String title, String? sub, String trailing, RaceResult result})>>{};
+    for (final p in pbBreakers) {
+      pbGroups.putIfAbsent(athleteGroupKey(p.result), () => []).add((
+        badge: p.isSeedFallback ? 'GELİŞİM' : '★ PB',
+        title: eventTitleFor(p.result),
+        sub: p.diffCs > 0
+            ? '${p.isSeedFallback ? 'Katılım' : 'Eski PB'}: ${p.baselineLabel}'
+            : null,
+        trailing: p.diffCs > 0
+            ? '${p.result.time ?? SwimTimeFormatter.formatCs(p.finishCs)} (-${(p.diffCs / 100).toStringAsFixed(2)}s)'
+            : (p.result.time ?? SwimTimeFormatter.formatCs(p.finishCs)),
+        result: p.result,
+      ));
+    }
+
+    final barajGroups = <String, List<({String badge, String title, String? sub, String trailing, RaceResult result})>>{};
+    for (final b in barajPassers) {
+      barajGroups.putIfAbsent(athleteGroupKey(b.result), () => []).add((
+        badge: b.badge,
+        title: eventTitleFor(b.result),
+        sub: null,
+        trailing: b.result.time ?? '-',
+        result: b.result,
+      ));
+    }
+
+    AppBottomSheet.show<void>(
+      context,
+      builder: (ctx) => DraggableScrollableSheet(
+        initialChildSize: 0.78,
+        minChildSize: 0.4,
+        maxChildSize: 0.9,
+        expand: false,
+        builder: (sheetCtx, scrollController) => AppBottomSheet(
+          scrollable: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: palette.accent.withAlpha(28),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      Icons.shield_rounded,
+                      color: palette.accent,
+                      size: 20,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          clubName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyles.raceTitle.copyWith(
+                            fontFamily: AppTextStyles.displayFontFamily,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: palette.textPrimary,
+                          ),
+                        ),
+                        Text(
+                          StringUtils.toTitleCase(meet.name),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyles.clubName.copyWith(
+                            color: palette.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.of(sheetCtx).pop(),
+                    icon:
+                        Icon(Icons.close_rounded, color: palette.textSecondary),
+                    tooltip: 'Kapat',
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Expanded(
+                child: clubResults.isEmpty
+                    ? const EmptyStateWidget(
+                        title: 'Kayıt Bulunamadı',
+                        message:
+                            'Bu müsabakada seçili kulübe ait yarış kaydı henüz bulunmuyor.',
+                        icon: Icons.groups_outlined,
+                        compact: true,
+                      )
+                    : ListView(
+                        controller: scrollController,
+                        padding: const EdgeInsets.only(bottom: 16),
+                        children: [
+                          Row(
+                            children: [
+                              _buildSummaryStatBox(
+                                palette,
+                                value: '${pbBreakers.length}',
+                                label: 'PB / Gelişim',
+                                color: palette.statusSuccess,
+                              ),
+                              const SizedBox(width: 8),
+                              _buildSummaryStatBox(
+                                palette,
+                                value: '$regressionCount',
+                                label: 'Gerileme',
+                                color: palette.statusWarning,
+                              ),
+                              const SizedBox(width: 8),
+                              _buildSummaryStatBox(
+                                palette,
+                                value: '$dqCount',
+                                label: 'Diskalifiye',
+                                color: palette.statusDanger,
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+                          _buildSummarySection(
+                            palette,
+                            icon: Icons.emoji_events_rounded,
+                            iconColor: palette.gold,
+                            title: 'Madalya / İlk 3 Dereceler',
+                            trailing:
+                                '🥇 $goldCount  🥈 $silverCount  🥉 $bronzeCount',
+                            emptyText: 'Bu müsabakada henüz ilk 3 derece yok.',
+                            items: [
+                              for (final m in medalists)
+                                _buildSummaryRow(
+                                  sheetCtx,
+                                  palette,
+                                  result: m.result,
+                                  leadingBadge: m.rank == 1
+                                      ? '🥇'
+                                      : (m.rank == 2 ? '🥈' : '🥉'),
+                                  title: StringUtils.formatAthleteName(
+                                    m.result.athleteName,
+                                  ),
+                                  subtitle: eventTitleFor(m.result),
+                                  trailingValue: m.result.time ?? '-',
+                                  trailingColor: palette.gold,
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                          _buildSummarySection(
+                            palette,
+                            icon: Icons.trending_down_rounded,
+                            iconColor: palette.statusSuccess,
+                            title: 'PB / Derece Gelişimleri',
+                            trailing:
+                                '${pbGroups.length} sporcu · ${pbBreakers.length} gelişim',
+                            emptyText:
+                                'Henüz PB veya katılım derecesini geliştiren sporcu bulunmuyor.',
+                            items: [
+                              for (final entry in pbGroups.values)
+                                _buildGroupedAthleteSummaryCard(
+                                  sheetCtx,
+                                  palette,
+                                  items: entry,
+                                  accentColor: palette.statusSuccess,
+                                  countUnit: 'gelişim',
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                          _buildSummarySection(
+                            palette,
+                            icon: Icons.flag_rounded,
+                            iconColor: palette.primary,
+                            title: _selectedBarajEvent != null
+                                ? 'Baraj Geçenler (${_selectedBarajEvent!.title})'
+                                : 'Baraj Geçenler',
+                            trailing:
+                                '${barajGroups.length} sporcu · ${barajPassers.length} geçiş',
+                            emptyText: 'Henüz baraj geçen sporcu bulunmuyor.',
+                            items: [
+                              for (final entry in barajGroups.values)
+                                _buildGroupedAthleteSummaryCard(
+                                  sheetCtx,
+                                  palette,
+                                  items: entry,
+                                  accentColor: palette.primary,
+                                  countUnit: 'baraj',
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                          _buildSummarySection(
+                            palette,
+                            icon: Icons.schedule_rounded,
+                            iconColor: palette.statusWarning,
+                            title: 'Sıradaki Beklenen Yarışlar',
+                            trailing: '${upcomingRaces.length} start',
+                            emptyText: 'Beklenen kulüp yarışı bulunmuyor.',
+                            items: [
+                              for (final u in upcomingRaces)
+                                _buildSummaryRow(
+                                  sheetCtx,
+                                  palette,
+                                  result: u,
+                                  leadingBadge: u.heat.isNotEmpty
+                                      ? 'S${u.heat}${u.lane != null ? '/K${u.lane}' : ''}'
+                                      : '#${u.eventNo}',
+                                  title: StringUtils.formatAthleteName(
+                                    u.athleteName,
+                                  ),
+                                  subtitle: eventTitleFor(u),
+                                  trailingValue: (u.estimatedTime ??
+                                              eventByNo[u.eventNo.trim()]
+                                                  ?.estimatedTime ??
+                                              '')
+                                          .trim()
+                                          .isNotEmpty
+                                      ? (u.estimatedTime ??
+                                              eventByNo[u.eventNo.trim()]!
+                                                  .estimatedTime!)
+                                          .trim()
+                                      : (u.seedTime ?? 'Bekleniyor'),
+                                  trailingColor: palette.statusWarning,
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                          _buildSummarySection(
+                            palette,
+                            icon: Icons.warning_amber_rounded,
+                            iconColor: palette.statusDanger,
+                            title: 'DQ / DNS / DNF Durumları',
+                            trailing: '${dqDnsDnfList.length} kayıt',
+                            emptyText: 'DQ, DNS veya DNF kaydı bulunmuyor.',
+                            items: [
+                              for (final d in dqDnsDnfList)
+                                _buildSummaryRow(
+                                  sheetCtx,
+                                  palette,
+                                  result: d,
+                                  leadingBadge:
+                                      d.resultStatus.trim().toUpperCase(),
+                                  title: StringUtils.formatAthleteName(
+                                    d.athleteName,
+                                  ),
+                                  subtitle:
+                                      (d.warningNote ?? '').trim().isNotEmpty
+                                          ? '${eventTitleFor(d)} · ${d.warningNote!.trim()}'
+                                          : eventTitleFor(d),
+                                  trailingValue:
+                                      d.resultStatus.trim().toUpperCase(),
+                                  trailingColor: palette.statusDanger,
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSummaryStatBox(
+    AppColorPalette palette, {
+    required String value,
+    required String label,
+    required Color color,
+  }) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+        decoration: BoxDecoration(
+          color: color.withAlpha(22),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: color.withAlpha(60)),
+        ),
+        child: Column(
+          children: [
+            Text(
+              value,
+              style: TextStyle(
+                fontFamily: AppTextStyles.displayFontFamily,
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                color: color,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: AppTextStyles.fontFamily,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: palette.textSecondary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSummarySection(
+    AppColorPalette palette, {
+    required IconData icon,
+    required Color iconColor,
+    required String title,
+    required String trailing,
+    required String emptyText,
+    required List<Widget> items,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: palette.surfaceSecondary,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: palette.divider),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 16, color: iconColor),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: AppTextStyles.displayFontFamily,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: palette.textPrimary,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                trailing,
+                style: TextStyle(
+                  fontFamily: AppTextStyles.fontFamily,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: palette.textSecondary,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (items.isEmpty)
+            Text(
+              emptyText,
+              style: TextStyle(
+                fontFamily: AppTextStyles.fontFamily,
+                fontSize: 12,
+                color: palette.textMuted,
+              ),
+            )
+          else
+            ...items,
+        ],
+      ),
+    );
+  }
+
+  Widget _buildGroupedAthleteSummaryCard(
+    BuildContext sheetCtx,
+    AppColorPalette palette, {
+    required List<
+            ({
+              String badge,
+              String title,
+              String? sub,
+              String trailing,
+              RaceResult result,
+            })>
+        items,
+    required Color accentColor,
+    required String countUnit,
+  }) {
+    final first = items.first.result;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: palette.divider),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InkWell(
+            borderRadius: BorderRadius.circular(6),
+            onTap: first.athleteId > 0
+                ? () {
+                    Navigator.of(sheetCtx).pop();
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => AthleteProfileScreen(
+                          athleteId: first.athleteId,
+                          athleteName: first.athleteName,
+                          repository: widget.repository,
+                        ),
+                      ),
+                    );
+                  }
+                : null,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      StringUtils.formatAthleteName(first.athleteName),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: AppTextStyles.displayFontFamily,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: palette.textPrimary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: accentColor.withAlpha(22),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '${items.length} $countUnit',
+                      style: TextStyle(
+                        fontFamily: AppTextStyles.fontFamily,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        color: accentColor,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 4),
+          for (var i = 0; i < items.length; i++) ...[
+            if (i > 0)
+              Divider(
+                height: 6,
+                thickness: 0.6,
+                color: palette.divider.withAlpha(140),
+              ),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Row(
+                children: [
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: accentColor.withAlpha(20),
+                      borderRadius: BorderRadius.circular(5),
+                    ),
+                    child: Text(
+                      items[i].badge,
+                      style: TextStyle(
+                        fontFamily: AppTextStyles.fontFamily,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        color: accentColor,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          items[i].title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: AppTextStyles.fontFamily,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: palette.textPrimary,
+                          ),
+                        ),
+                        if (items[i].sub != null)
+                          Text(
+                            items[i].sub!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: AppTextStyles.fontFamily,
+                              fontSize: 10.5,
+                              color: palette.textSecondary,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    items[i].trailing,
+                    style: TextStyle(
+                      fontFamily: AppTextStyles.displayFontFamily,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: accentColor,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSummaryRow(
+    BuildContext sheetCtx,
+    AppColorPalette palette, {
+    required RaceResult result,
+    required String leadingBadge,
+    required String title,
+    required String subtitle,
+    required String trailingValue,
+    required Color trailingColor,
+  }) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: result.athleteId > 0
+          ? () {
+              Navigator.of(sheetCtx).pop();
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => AthleteProfileScreen(
+                    athleteId: result.athleteId,
+                    athleteName: result.athleteName,
+                    repository: widget.repository,
+                  ),
+                ),
+              );
+            }
+          : null,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+        child: Row(
+          children: [
+            Container(
+              constraints: const BoxConstraints(minWidth: 34),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: trailingColor.withAlpha(24),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Text(
+                leadingBadge,
+                style: TextStyle(
+                  fontFamily: AppTextStyles.fontFamily,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: trailingColor,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: AppTextStyles.fontFamily,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: palette.textPrimary,
+                    ),
+                  ),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: AppTextStyles.fontFamily,
+                      fontSize: 11,
+                      color: palette.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              trailingValue,
+              style: TextStyle(
+                fontFamily: AppTextStyles.displayFontFamily,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: trailingColor,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _KheloLiveOnTapScale extends StatefulWidget {

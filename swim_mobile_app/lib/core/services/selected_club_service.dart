@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'notification_service.dart';
+import 'selected_athlete_service.dart';
 
 /// Global Seçili Takım / Kulüp Servisi
 /// Kullanıcının seçtiği takımı SharedPreferences ile kalıcı olarak saklar
@@ -41,8 +42,11 @@ class SelectedClubService extends ChangeNotifier {
     }
   }
 
-  /// Takım seçimi kaydeder
+  /// Takım seçimi kaydeder ve varsa seçili sporcuyu temizler.
   Future<void> setClub({int? id, required String name}) async {
+    if (SelectedAthleteService.instance.hasSelectedAthlete) {
+      await SelectedAthleteService.instance.clearAthlete();
+    }
     _prefs ??= await SharedPreferences.getInstance();
     _clubId = id;
     _clubName = name.trim();

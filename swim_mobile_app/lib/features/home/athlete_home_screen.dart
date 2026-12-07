@@ -171,10 +171,8 @@ class _AthleteHomeScreenState extends State<AthleteHomeScreen> {
   Future<void> _openChangeAthlete() async {
     await Navigator.of(context, rootNavigator: true).push(
       MaterialPageRoute(
-        builder: (routeContext) => OnboardingScreen(
+        builder: (_) => OnboardingScreen(
           repository: widget.repository,
-          startWithAthleteSearch: true,
-          onAthleteSelected: () => Navigator.of(routeContext).pop(),
         ),
       ),
     );

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../core/components/empty_state_widget.dart';
 import '../../core/components/soft_glass_panel.dart';
 import '../../core/services/favorite_athletes_service.dart';
+import '../../core/services/selected_athlete_service.dart';
 import '../../core/services/selected_club_service.dart';
 import '../../core/theme/tokens/tokens.dart';
 import '../../core/utils/responsive.dart';
@@ -40,6 +41,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
     super.initState();
     _searchFocusNode = FocusNode()..addListener(_handleSearchFocusChange);
     FavoriteAthletesService.instance.addListener(_onFavoritesChanged);
+    SelectedAthleteService.instance.addListener(_onFavoritesChanged);
     SelectedClubService.instance.addListener(_onFavoritesChanged);
     _loadFavorites();
   }
@@ -49,6 +51,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
     _searchFocusNode.removeListener(_handleSearchFocusChange);
     _searchFocusNode.dispose();
     FavoriteAthletesService.instance.removeListener(_onFavoritesChanged);
+    SelectedAthleteService.instance.removeListener(_onFavoritesChanged);
     SelectedClubService.instance.removeListener(_onFavoritesChanged);
     super.dispose();
   }
@@ -65,9 +68,13 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
     }
   }
 
+  bool get _isClubMode =>
+      SelectedClubService.instance.hasSelectedClub &&
+      !SelectedAthleteService.instance.hasSelectedAthlete;
+
   Future<void> _loadFavorites() async {
     final clubService = SelectedClubService.instance;
-    if (clubService.hasSelectedClub) {
+    if (_isClubMode) {
       await _loadClubActiveAthletes(clubService);
       return;
     }
@@ -235,7 +242,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
     final palette = context.palette;
     final filtered = _filteredFavorites;
     final clubService = SelectedClubService.instance;
-    final hasClub = clubService.hasSelectedClub;
+    final hasClub = _isClubMode;
 
     return AppPageShell(
       subtitle: hasClub
@@ -430,9 +437,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
             children: [
               Expanded(
                 child: Text(
-                  SelectedClubService.instance.hasSelectedClub
-                      ? 'KULÜP SPORCULARI'
-                      : 'TAKİP ÖZETİ',
+                  _isClubMode ? 'KULÜP SPORCULARI' : 'TAKİP ÖZETİ',
                   style: TextStyle(
                     fontFamily: AppTextStyles.displayFontFamily,
                     fontSize: 12,

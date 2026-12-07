@@ -36,6 +36,11 @@ Future<void> main() async {
     FavoriteLiveMeetsService.instance.init().catchError((_) {}),
   ]);
 
+  if (SelectedAthleteService.instance.hasSelectedAthlete &&
+      SelectedClubService.instance.hasSelectedClub) {
+    await SelectedClubService.instance.clearClub();
+  }
+
   try {
     await NotificationService.instance.init(
       initialFavoriteMeetIds: FavoriteLiveMeetsService.instance.favoriteIds,

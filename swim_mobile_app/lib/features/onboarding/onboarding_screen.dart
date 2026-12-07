@@ -149,10 +149,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     );
 
     if (!mounted) return;
-    Navigator.of(context).pushReplacement(
+    Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(
         builder: (_) => MainNavigationContainer(repository: widget.repository),
       ),
+      (_) => false,
     );
   }
 
@@ -174,10 +175,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       return;
     }
 
-    Navigator.of(context).pushReplacement(
+    Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(
         builder: (_) => MainNavigationContainer(repository: widget.repository),
       ),
+      (_) => false,
     );
   }
 
