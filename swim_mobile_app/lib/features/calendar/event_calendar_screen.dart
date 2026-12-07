@@ -5,10 +5,11 @@ import '../../core/components/empty_state_widget.dart';
 import '../../core/components/soft_glass_panel.dart';
 import '../../core/theme/tokens/tokens.dart';
 import '../../data/models/calendar_event.dart';
+import '../../data/models/live_meet.dart';
 import '../../data/repositories/swim_repository.dart';
 import '../../shared/widgets/app_page_shell.dart';
 import '../../shared/widgets/formatted_summary_view.dart';
-import '../meets/meet_detail_screen.dart';
+import '../live/live_screen.dart';
 
 /// Ulusal (TYF) ve İl Etkinlik Takvimi Ekranı
 class EventCalendarScreen extends StatefulWidget {
@@ -160,13 +161,24 @@ class _EventCalendarScreenState extends State<EventCalendarScreen>
 
   void _onEventTap(CalendarEvent ev, AppColorPalette palette) {
     if (ev.hasResults) {
+      final live = LiveMeetSummary(
+        id: ev.id > 0 ? -ev.id : 0,
+        meetId: ev.id,
+        name: ev.name,
+        city: ev.city,
+        date: ev.startDate,
+        status: 'TAMAMLANDI',
+        totalAthletes: 0,
+        startListProgress: LiveProgress(processed: 0, total: 0),
+        resultListProgress: LiveProgress(processed: 0, total: 0),
+      );
       Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (_) => MeetDetailScreen(
-            meetId: ev.id,
-            meetTitle: ev.name,
+          builder: (_) => LiveScreen(
+            initialMeet: live,
             repository: widget.repository,
+            showBack: true,
           ),
         ),
       );

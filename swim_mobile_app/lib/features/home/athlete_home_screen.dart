@@ -22,7 +22,7 @@ import '../../shared/widgets/baraj_event_selector.dart';
 import '../../shared/widgets/live_result_row.dart';
 import '../athletes/athlete_profile_screen.dart';
 import '../live/live_race_results_screen.dart';
-import '../meets/meet_detail_screen.dart';
+import '../live/live_screen.dart';
 import '../onboarding/onboarding_screen.dart';
 import '../rankings/rankings_screen.dart';
 
@@ -671,12 +671,23 @@ class _AthleteHomeScreenState extends State<AthleteHomeScreen> {
 
     void openMeetDetail() {
       if (latestMeet.meetId <= 0) return;
+      final live = LiveMeetSummary(
+        id: -latestMeet.meetId,
+        meetId: latestMeet.meetId,
+        name: latestMeet.meetName,
+        city: '',
+        date: latestMeet.date,
+        status: 'TAMAMLANDI',
+        totalAthletes: 0,
+        startListProgress: LiveProgress(processed: 0, total: 0),
+        resultListProgress: LiveProgress(processed: 0, total: 0),
+      );
       Navigator.of(context).push(
         MaterialPageRoute(
-          builder: (_) => MeetDetailScreen(
-            meetId: latestMeet.meetId,
-            meetTitle: latestMeet.meetName,
+          builder: (_) => LiveScreen(
+            initialMeet: live,
             repository: widget.repository,
+            showBack: true,
           ),
         ),
       );

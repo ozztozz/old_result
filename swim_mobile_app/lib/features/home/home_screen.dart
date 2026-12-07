@@ -10,6 +10,7 @@ import '../../core/theme/tokens/tokens.dart';
 import '../../core/utils/responsive.dart';
 import '../../core/utils/string_utils.dart';
 import '../../data/models/athlete.dart';
+import '../../data/models/live_meet.dart';
 import '../../data/models/meet.dart';
 import '../../data/models/tyf_news.dart';
 import '../../data/repositories/swim_repository.dart';
@@ -21,7 +22,7 @@ import '../calendar/event_calendar_screen.dart';
 import '../clubs/club_search_screen.dart';
 import '../live/club_baraj_screen.dart';
 import '../live/club_live_screen.dart';
-import '../meets/meet_detail_screen.dart';
+import '../live/live_screen.dart';
 import '../onboarding/onboarding_screen.dart';
 import '../rankings/rankings_screen.dart';
 
@@ -837,10 +838,10 @@ class _HomeScreenState extends State<HomeScreen>
               Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (_) => MeetDetailScreen(
-                    meetId: meet.id,
-                    meetTitle: meet.name,
+                  builder: (_) => LiveScreen(
+                    initialMeet: LiveMeetSummary.fromMeetSummary(meet),
                     repository: widget.repository,
+                    showBack: true,
                   ),
                 ),
               );

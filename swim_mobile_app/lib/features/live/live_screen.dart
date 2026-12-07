@@ -474,8 +474,38 @@ class _LiveScreenState extends State<LiveScreen>
       }
       if (meet != null && meet.id <= 0 && meet.meetId != null) {
         final selectedAthleteId = SelectedAthleteService.instance.athleteId;
-        final selectedClubId = SelectedClubService.instance.clubId;
+        var selectedClubId = SelectedClubService.instance.clubId;
+        if (selectedClubId == null &&
+            SelectedClubService.instance.hasSelectedClub) {
+          final cachedP = _participantsCache[meet.meetId!] ??
+              await widget.repository
+                  .getMeetParticipants(meet.meetId!)
+                  .catchError((_) => MeetParticipants(
+                      meetId: meet.meetId!, clubs: [], athletes: []));
+          _participantsCache[meet.meetId!] = cachedP;
+          for (final c in cachedP.clubs) {
+            if (SelectedClubService.instance.matches(c.name, c.id)) {
+              selectedClubId = c.id;
+              break;
+            }
+          }
+        }
         final favIds = FavoriteAthletesService.instance.favoriteIds;
+
+        Future<List<RaceResult>> fetchAllClubPages(int clubId) async {
+          final collected = <RaceResult>[];
+          for (var page = 1; page <= 6; page++) {
+            final batch = await widget.repository.getMeetResults(
+              meet.meetId!,
+              clubId: clubId,
+              page: page,
+            );
+            collected.addAll(batch);
+            if (batch.length < 50) break;
+          }
+          return collected;
+        }
+
         final extraFetches = <Future<List<RaceResult>>>[
           if (selectedAthleteId != null)
             widget.repository
@@ -486,9 +516,7 @@ class _LiveScreenState extends State<LiveScreen>
                 )
                 .catchError((_) => <RaceResult>[]),
           if (selectedClubId != null)
-            widget.repository
-                .getMeetResults(meet.meetId!, clubId: selectedClubId, page: 1)
-                .catchError((_) => <RaceResult>[]),
+            fetchAllClubPages(selectedClubId).catchError((_) => <RaceResult>[]),
           for (final favId in favIds)
             if (favId != selectedAthleteId)
               widget.repository
@@ -1859,10 +1887,13 @@ class _LiveScreenState extends State<LiveScreen>
                   }
 
                   final visibleEvents = events
-                      .where((e) =>
-                          (matchingEventNos == null ||
-                              matchingEventNos.contains(e.eventNo.trim())) &&
-                          matchesGender(e))
+                      .where((e) {
+                        final matchesProfile = matchingEventNos == null ||
+                            (widget.initialMeet != null &&
+                                matchingEventNos.isEmpty) ||
+                            matchingEventNos.contains(e.eventNo.trim());
+                        return matchesProfile && matchesGender(e);
+                      })
                       .toList();
 
                   final completedEvents =
@@ -1987,12 +2018,39 @@ class _LiveScreenState extends State<LiveScreen>
                                                   horizontal: 8,
                                                   vertical: 16,
                                                 ),
-                                                child: Text(
-                                                  emptyMessage,
-                                                  style: TextStyle(
-                                                    fontSize: 13,
-                                                    color: palette.textMuted,
-                                                  ),
+                                                child: Column(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  children: [
+                                                    Text(
+                                                      emptyMessage,
+                                                      style: TextStyle(
+                                                        fontSize: 13,
+                                                        color:
+                                                            palette.textMuted,
+                                                      ),
+                                                    ),
+                                                    if (hasProfileFilter &&
+                                                        !_showAllEvents) ...[
+                                                      const SizedBox(
+                                                          height: 10),
+                                                      OutlinedButton.icon(
+                                                        onPressed: () {
+                                                          setState(() =>
+                                                              _showAllEvents =
+                                                                  true);
+                                                        },
+                                                        icon: const Icon(
+                                                          Icons
+                                                              .list_alt_rounded,
+                                                          size: 16,
+                                                        ),
+                                                        label: const Text(
+                                                          'Tüm Yarışları Göster',
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ],
                                                 ),
                                               ),
                                             ],
