@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../core/components/ambient_canvas.dart';
 import '../../core/components/app_bottom_sheet.dart';
 import '../../core/components/app_skeleton.dart';
@@ -142,6 +143,7 @@ class _LiveRaceResultsScreenState extends State<LiveRaceResultsScreen> {
   }
 
   void _toggleAutoRefresh(bool enable) {
+    HapticFeedback.lightImpact();
     setState(() => _isAutoRefresh = enable);
     _refreshTimer?.cancel();
     if (enable) {
@@ -308,12 +310,13 @@ class _LiveRaceResultsScreenState extends State<LiveRaceResultsScreen> {
 
     final resultsListView = ListView(
       controller: widget.sheetScrollController,
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: EdgeInsets.fromLTRB(
         widget.asSheet ? 0 : AppSpacing.s20,
         AppSpacing.sm,
         widget.asSheet ? 0 : AppSpacing.s20,
         widget.asSheet
-            ? AppSpacing.lg
+            ? (AppSpacing.lg + MediaQuery.viewPaddingOf(context).bottom)
             : (64 +
                 AppSpacing.md +
                 MediaQuery.of(context).padding.bottom +
@@ -341,7 +344,7 @@ class _LiveRaceResultsScreenState extends State<LiveRaceResultsScreen> {
                                 ),
                                 decoration: BoxDecoration(
                                   color: palette.surface,
-                                  borderRadius: BorderRadius.circular(14),
+                                  borderRadius: AppRadius.inputRadius,
                                   border: Border.all(
                                     color: _isSearchFocused
                                         ? palette.accent.withValues(alpha: 0.45)
@@ -370,6 +373,7 @@ class _LiveRaceResultsScreenState extends State<LiveRaceResultsScreen> {
                                     child: TextField(
                                       controller: _searchController,
                                       focusNode: _searchFocusNode,
+                                      textInputAction: TextInputAction.search,
                                       onChanged: (val) {
                                         _searchQuery = val;
                                         _applyFilter();
@@ -398,13 +402,20 @@ class _LiveRaceResultsScreenState extends State<LiveRaceResultsScreen> {
                                     ),
                                   ),
                                   if (_searchQuery.isNotEmpty)
-                                    GestureDetector(
-                                      onTap: () {
+                                    IconButton(
+                                      tooltip: 'Aramayı temizle',
+                                      padding: EdgeInsets.zero,
+                                      constraints: const BoxConstraints(
+                                        minWidth: 40,
+                                        minHeight: 40,
+                                      ),
+                                      visualDensity: VisualDensity.compact,
+                                      onPressed: () {
                                         _searchController.clear();
                                         _searchQuery = '';
                                         _applyFilter();
                                       },
-                                      child: Icon(
+                                      icon: Icon(
                                         Icons.close_outlined,
                                         size: 18,
                                         color: palette.textSecondary,
@@ -420,6 +431,7 @@ class _LiveRaceResultsScreenState extends State<LiveRaceResultsScreen> {
                               chips: statusChips,
                               selectedChip: selectedChipLabel,
                               onSelected: (label) {
+                                HapticFeedback.selectionClick();
                                 setState(() {
                                   _selectedStatus = switch (label) {
                                     'Sonuçlananlar' => 'finished',
@@ -621,39 +633,62 @@ class _LiveRaceResultsScreenState extends State<LiveRaceResultsScreen> {
               ],
             ),
           ),
-          const SizedBox(width: 8),
-          GestureDetector(
-            onTap: () => _toggleAutoRefresh(!_isAutoRefresh),
-            child: Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                color: _isAutoRefresh
-                    ? palette.accent.withValues(alpha: 0.14)
-                    : palette.surfaceSecondary,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.autorenew_rounded,
-                size: 17,
-                color: _isAutoRefresh ? palette.accent : palette.textSecondary,
+          AppSpacing.hSm,
+          Tooltip(
+            message: _isAutoRefresh
+                ? 'Otomatik Yenileme Açık'
+                : 'Otomatik Yenileme Kapalı',
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => _toggleAutoRefresh(!_isAutoRefresh),
+              child: SizedBox(
+                width: 44,
+                height: 44,
+                child: Center(
+                  child: Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: _isAutoRefresh
+                          ? palette.accent.withValues(alpha: 0.14)
+                          : palette.surfaceSecondary,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      Icons.autorenew_rounded,
+                      size: 17,
+                      color: _isAutoRefresh
+                          ? palette.accent
+                          : palette.textSecondary,
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
-          const SizedBox(width: 6),
-          GestureDetector(
-            onTap: () => Navigator.maybePop(context),
-            child: Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                color: palette.surfaceSecondary,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.close_rounded,
-                size: 18,
-                color: palette.textSecondary,
+          Tooltip(
+            message: 'Kapat',
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => Navigator.maybePop(context),
+              child: SizedBox(
+                width: 44,
+                height: 44,
+                child: Center(
+                  child: Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: palette.surfaceSecondary,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      Icons.close_rounded,
+                      size: 18,
+                      color: palette.textSecondary,
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
@@ -673,6 +708,7 @@ class _LiveRaceResultsScreenState extends State<LiveRaceResultsScreen> {
               child: GestureDetector(
                 onTap: () {
                   if (_detailTabIndex != tab.$1) {
+                    HapticFeedback.selectionClick();
                     setState(() => _detailTabIndex = tab.$1);
                   }
                 },
@@ -683,7 +719,7 @@ class _LiveRaceResultsScreenState extends State<LiveRaceResultsScreen> {
                     color: _detailTabIndex == tab.$1
                         ? palette.accent
                         : palette.surface,
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: AppRadius.buttonRadius,
                     boxShadow: [
                       BoxShadow(
                         color: (_detailTabIndex == tab.$1
@@ -852,7 +888,7 @@ class _LiveRaceResultsScreenState extends State<LiveRaceResultsScreen> {
                     decoration: BoxDecoration(
                       color: palette.progressTrack,
                       borderRadius: const BorderRadius.horizontal(
-                        left: Radius.circular(4),
+                        left: AppRadius.rXs,
                       ),
                     ),
                     child: Align(
@@ -863,7 +899,7 @@ class _LiveRaceResultsScreenState extends State<LiveRaceResultsScreen> {
                           decoration: BoxDecoration(
                             color: leftColor,
                             borderRadius: const BorderRadius.horizontal(
-                              left: Radius.circular(4),
+                              left: AppRadius.rXs,
                             ),
                           ),
                         ),
@@ -871,14 +907,14 @@ class _LiveRaceResultsScreenState extends State<LiveRaceResultsScreen> {
                     ),
                   ),
                 ),
-                const SizedBox(width: 4),
+                AppSpacing.hXs,
                 Expanded(
                   child: Container(
                     height: 6,
                     decoration: BoxDecoration(
                       color: palette.progressTrack,
                       borderRadius: const BorderRadius.horizontal(
-                        right: Radius.circular(4),
+                        right: AppRadius.rXs,
                       ),
                     ),
                     child: Align(
@@ -889,7 +925,7 @@ class _LiveRaceResultsScreenState extends State<LiveRaceResultsScreen> {
                           decoration: BoxDecoration(
                             color: rightColor,
                             borderRadius: const BorderRadius.horizontal(
-                              right: Radius.circular(4),
+                              right: AppRadius.rXs,
                             ),
                           ),
                         ),
@@ -937,7 +973,7 @@ class _LiveRaceResultsScreenState extends State<LiveRaceResultsScreen> {
           ],
           if (topClubs.isNotEmpty) ...[
             Divider(height: 1, color: palette.divider),
-            const SizedBox(height: 12),
+            AppSpacing.v12,
             Text(
               'Katılım Sağlayan Kulüpler',
               style: TextStyle(
@@ -947,10 +983,10 @@ class _LiveRaceResultsScreenState extends State<LiveRaceResultsScreen> {
                 color: palette.textPrimary,
               ),
             ),
-            const SizedBox(height: 8),
+            AppSpacing.vSm,
             for (final entry in topClubs.take(5))
               Padding(
-                padding: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -969,7 +1005,7 @@ class _LiveRaceResultsScreenState extends State<LiveRaceResultsScreen> {
                             ),
                           ),
                         ),
-                        const SizedBox(width: 8),
+                        AppSpacing.hSm,
                         Text(
                           '${entry.value} sporcu',
                           style: TextStyle(
@@ -982,9 +1018,9 @@ class _LiveRaceResultsScreenState extends State<LiveRaceResultsScreen> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 4),
+                    AppSpacing.vXs,
                     ClipRRect(
-                      borderRadius: BorderRadius.circular(4),
+                      borderRadius: const BorderRadius.all(AppRadius.rXs),
                       child: LinearProgressIndicator(
                         value: (entry.value / total).clamp(0.0, 1.0),
                         minHeight: 5,
@@ -1205,20 +1241,12 @@ class _LiveRaceResultsScreenState extends State<LiveRaceResultsScreen> {
 
     for (var gIdx = 0; gIdx < groups.length; gIdx++) {
       final group = groups[gIdx];
-      final panel = Container(
-        decoration: BoxDecoration(
-          color: palette.surface,
-          borderRadius: BorderRadius.circular(18),
-          boxShadow: [
-            BoxShadow(
-              color: palette.textPrimary.withValues(alpha: 0.05),
-              blurRadius: 16,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
+      final panel = SoftGlassPanel(
+        level: 2,
+        borderRadius: AppRadius.cardRadius,
+        padding: EdgeInsets.zero,
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: AppRadius.cardRadius,
           child: Column(
             children: group.results.asMap().entries.map((entry) {
               final index = entry.key;

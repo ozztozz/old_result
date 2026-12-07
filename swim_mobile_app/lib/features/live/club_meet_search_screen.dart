@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/components/empty_state_widget.dart';
 import '../../core/components/soft_glass_panel.dart';
@@ -356,11 +357,11 @@ class _ClubMeetSearchScreenState extends State<ClubMeetSearchScreen> {
                   fillColor: palette.surface,
                   contentPadding: const EdgeInsets.symmetric(vertical: 10),
                   border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: AppRadius.inputRadius,
                     borderSide: BorderSide(color: palette.border),
                   ),
                   enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: AppRadius.inputRadius,
                     borderSide: BorderSide(color: palette.border),
                   ),
                 ),
@@ -390,11 +391,11 @@ class _ClubMeetSearchScreenState extends State<ClubMeetSearchScreen> {
                   fillColor: palette.surface,
                   contentPadding: const EdgeInsets.symmetric(vertical: 10),
                   border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: AppRadius.inputRadius,
                     borderSide: BorderSide(color: palette.border),
                   ),
                   enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: AppRadius.inputRadius,
                     borderSide: BorderSide(color: palette.border),
                   ),
                 ),
@@ -417,6 +418,7 @@ class _ClubMeetSearchScreenState extends State<ClubMeetSearchScreen> {
                 selected: selected,
                 visualDensity: VisualDensity.compact,
                 onSelected: (_) {
+                  HapticFeedback.selectionClick();
                   setState(() => _selectedYear = y);
                   _runSearch(reset: true);
                 },
@@ -464,7 +466,13 @@ class _ClubMeetSearchScreenState extends State<ClubMeetSearchScreen> {
       onRefresh: () => _runSearch(reset: true),
       child: ListView.separated(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: EdgeInsets.fromLTRB(
+          16,
+          4,
+          16,
+          24 + MediaQuery.viewPaddingOf(context).bottom,
+        ),
         itemCount: _meets.length + (_hasMore ? 1 : 0),
         separatorBuilder: (_, __) => const SizedBox(height: 10),
         itemBuilder: (context, index) {

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../core/components/empty_state_widget.dart';
 import '../../core/components/soft_glass_panel.dart';
 import '../../core/services/favorite_athletes_service.dart';
+import '../../core/services/selected_club_service.dart';
 import '../../core/theme/tokens/tokens.dart';
 import '../../core/utils/responsive.dart';
 import '../../core/utils/string_utils.dart';
@@ -39,6 +40,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
     super.initState();
     _searchFocusNode = FocusNode()..addListener(_handleSearchFocusChange);
     FavoriteAthletesService.instance.addListener(_onFavoritesChanged);
+    SelectedClubService.instance.addListener(_onFavoritesChanged);
     _loadFavorites();
   }
 
@@ -47,6 +49,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
     _searchFocusNode.removeListener(_handleSearchFocusChange);
     _searchFocusNode.dispose();
     FavoriteAthletesService.instance.removeListener(_onFavoritesChanged);
+    SelectedClubService.instance.removeListener(_onFavoritesChanged);
     super.dispose();
   }
 
@@ -63,6 +66,12 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
   }
 
   Future<void> _loadFavorites() async {
+    final clubService = SelectedClubService.instance;
+    if (clubService.hasSelectedClub) {
+      await _loadClubActiveAthletes(clubService);
+      return;
+    }
+
     final favoriteIds = FavoriteAthletesService.instance.favoriteIds;
     if (favoriteIds.isEmpty) {
       if (mounted) {
@@ -92,6 +101,87 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
       if (mounted) {
         setState(() {
           _errorMessage = 'Favori sporcular yüklenirken bir sorun oluştu.';
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _loadClubActiveAthletes(SelectedClubService clubService) async {
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final meets = await widget.repository.searchMeets(
+        clubId: clubService.clubId,
+        club: clubService.clubName,
+        page: 1,
+      );
+      final recentMeets = meets.take(6).toList();
+      final athleteIds = <int>{};
+
+      await Future.wait(
+        recentMeets.map((m) async {
+          try {
+            final page1 = await widget.repository.getMeetResults(
+              m.id,
+              clubId: clubService.clubId,
+              page: 1,
+            );
+            for (final r in page1) {
+              if (r.athleteId > 0 &&
+                  (clubService.clubId != null ||
+                      clubService.matches(r.clubName, r.clubId))) {
+                athleteIds.add(r.athleteId);
+              }
+            }
+            if (page1.length >= 50) {
+              final page2 = await widget.repository.getMeetResults(
+                m.id,
+                clubId: clubService.clubId,
+                page: 2,
+              );
+              for (final r in page2) {
+                if (r.athleteId > 0 &&
+                    (clubService.clubId != null ||
+                        clubService.matches(r.clubName, r.clubId))) {
+                  athleteIds.add(r.athleteId);
+                }
+              }
+            }
+          } catch (_) {}
+        }),
+      );
+
+      final idsList = athleteIds.toList();
+      final chunks = <List<int>>[];
+      for (var i = 0; i < idsList.length; i += 40) {
+        chunks.add(idsList.sublist(i, (i + 40).clamp(0, idsList.length)));
+      }
+
+      final summaryBatches = await Future.wait(
+        chunks.map((c) => widget.repository.getAthletesSummary(c)),
+      );
+      final combined = summaryBatches.expand((b) => b).toList()
+        ..sort((a, b) {
+          final ptsA = a.topPerformance?.points ?? -1;
+          final ptsB = b.topPerformance?.points ?? -1;
+          if (ptsB != ptsA) return ptsB.compareTo(ptsA);
+          return a.name.compareTo(b.name);
+        });
+
+      if (mounted) {
+        setState(() {
+          _favoritesData = combined;
+          _isLoading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _errorMessage = 'Kulüp sporcuları yüklenirken bir sorun oluştu.';
           _isLoading = false;
         });
       }
@@ -144,9 +234,13 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final filtered = _filteredFavorites;
+    final clubService = SelectedClubService.instance;
+    final hasClub = clubService.hasSelectedClub;
 
     return AppPageShell(
-      subtitle: 'Favori Sporcular',
+      subtitle: hasClub
+          ? '${StringUtils.toTitleCase(clubService.clubName!)} · Sporcular'
+          : 'Favori Sporcular',
       showBack: false,
       maxWidth: null,
       actions: [
@@ -183,13 +277,16 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
                                   color: palette.primary,
                                   onRefresh: _loadFavorites,
                                   child: ListView(
+                                  keyboardDismissBehavior:
+                                      ScrollViewKeyboardDismissBehavior.onDrag,
                                   padding: EdgeInsets.fromLTRB(
                                     AppSpacing.s20,
                                     AppSpacing.sm,
                                     AppSpacing.s20,
                                     64 +
                                         AppSpacing.md +
-                                        MediaQuery.of(context).padding.bottom +
+                                        MediaQuery.viewPaddingOf(context)
+                                            .bottom +
                                         AppSpacing.lg,
                                   ),
                                   children: [
@@ -201,7 +298,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
                                     SoftGlassPanel(
                                       level: 3,
                                       height: 48,
-                                      borderRadius: BorderRadius.circular(24),
+                                      borderRadius: AppRadius.full,
                                       padding: const EdgeInsets.symmetric(
                                         horizontal: AppSpacing.md,
                                       ),
@@ -226,6 +323,8 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
                                           Expanded(
                                             child: TextField(
                                               focusNode: _searchFocusNode,
+                                              textInputAction:
+                                                  TextInputAction.search,
                                               onChanged: (val) => setState(
                                                 () => _searchQuery = val,
                                               ),
@@ -236,8 +335,9 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
                                                 color: palette.textPrimary,
                                               ),
                                               decoration: InputDecoration(
-                                                hintText:
-                                                    'Sporcu veya kulüp ara...',
+                                                hintText: hasClub
+                                                    ? 'Kulüp sporcusu ara...'
+                                                    : 'Sporcu veya kulüp ara...',
                                                 hintStyle: TextStyle(
                                                   fontFamily:
                                                       AppTextStyles.fontFamily,
@@ -330,7 +430,9 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
             children: [
               Expanded(
                 child: Text(
-                  'TAKİP ÖZETİ',
+                  SelectedClubService.instance.hasSelectedClub
+                      ? 'KULÜP SPORCULARI'
+                      : 'TAKİP ÖZETİ',
                   style: TextStyle(
                     fontFamily: AppTextStyles.displayFontFamily,
                     fontSize: 12,

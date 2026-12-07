@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/components/ambient_canvas.dart';
 import '../../core/components/app_bottom_sheet.dart';
@@ -13,12 +14,14 @@ import '../../core/utils/responsive.dart';
 import '../../core/utils/string_utils.dart';
 import '../../data/models/athlete.dart';
 import '../../data/models/baraj_rule.dart';
+import '../../data/models/live_meet.dart';
 import '../../data/repositories/swim_repository.dart';
 import '../../shared/widgets/action_tile_card.dart';
 import '../../shared/widgets/athlete_info_card.dart';
 import '../../shared/widgets/baraj_event_selector.dart';
 import '../../shared/widgets/live_result_row.dart';
 import '../athletes/athlete_profile_screen.dart';
+import '../live/live_race_results_screen.dart';
 import '../meets/meet_detail_screen.dart';
 import '../onboarding/onboarding_screen.dart';
 import '../rankings/rankings_screen.dart';
@@ -482,7 +485,10 @@ class _AthleteHomeScreenState extends State<AthleteHomeScreen> {
       title: 'BEST TIME',
       subtitle: 'Kişisel en iyiler',
       height: 108,
-      onTap: () => _openProfileSheet(0),
+      onTap: () {
+        HapticFeedback.selectionClick();
+        _openProfileSheet(0);
+      },
     );
     final barajCard = ActionTileCard(
       key: const ValueKey('athlete_home_link_baraj'),
@@ -492,7 +498,10 @@ class _AthleteHomeScreenState extends State<AthleteHomeScreen> {
       title: 'BARAJLAR',
       subtitle: 'A / B baraj hedefleri',
       height: 108,
-      onTap: () => _openProfileSheet(2),
+      onTap: () {
+        HapticFeedback.selectionClick();
+        _openProfileSheet(2);
+      },
     );
     final takvimCard = ActionTileCard(
       key: const ValueKey('athlete_home_link_calendar'),
@@ -502,7 +511,10 @@ class _AthleteHomeScreenState extends State<AthleteHomeScreen> {
       title: 'TAKVİM',
       subtitle: 'Yarış takvimi',
       height: 108,
-      onTap: () => _openProfileSheet(1),
+      onTap: () {
+        HapticFeedback.selectionClick();
+        _openProfileSheet(1);
+      },
     );
     final top25Card = ActionTileCard(
       key: const ValueKey('athlete_home_link_top25'),
@@ -512,7 +524,10 @@ class _AthleteHomeScreenState extends State<AthleteHomeScreen> {
       title: 'TOP 25',
       subtitle: 'Branş ve yaş sırası',
       height: 108,
-      onTap: _openRankingsSheet,
+      onTap: () {
+        HapticFeedback.selectionClick();
+        _openRankingsSheet();
+      },
     );
 
     if (context.screenWidth >= 720) {
@@ -755,7 +770,10 @@ class _AthleteHomeScreenState extends State<AthleteHomeScreen> {
                   child: GestureDetector(
                     key: const ValueKey('athlete_home_select_baraj_button'),
                     behavior: HitTestBehavior.opaque,
-                    onTap: _openBarajPicker,
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      _openBarajPicker();
+                    },
                     child: Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 10,
@@ -765,7 +783,7 @@ class _AthleteHomeScreenState extends State<AthleteHomeScreen> {
                         color: _selectedBarajEvent != null
                             ? palette.primary.withAlpha(24)
                             : palette.textSecondary.withAlpha(20),
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: AppRadius.small,
                         border: Border.all(
                           color: _selectedBarajEvent != null
                               ? palette.primary.withAlpha(80)
@@ -970,12 +988,53 @@ class _AthleteHomeScreenState extends State<AthleteHomeScreen> {
             highlightMyTeam: false,
             showDivider: i < dayRaces.length - 1,
             barajMatch: barajMatch,
-            onTap: meetId > 0 ? onOpenMeetDetail : null,
+            onTap: meetId > 0
+                ? () {
+                    if (item.eventNo.trim().isEmpty) {
+                      onOpenMeetDetail();
+                      return;
+                    }
+                    _openRaceDetailSheet(item);
+                  }
+                : null,
           ),
         );
       }
     }
 
     return widgets;
+  }
+
+  void _openRaceDetailSheet(AthleteRaceHistoryItem item) {
+    final live = LiveMeetSummary(
+      id: item.meetId > 0 ? -item.meetId : 0,
+      meetId: item.meetId,
+      name: item.meetName,
+      city: '',
+      date: item.date,
+      status: 'TAMAMLANDI',
+      totalAthletes: 0,
+      startListProgress: LiveProgress(processed: 0, total: 0),
+      resultListProgress: LiveProgress(processed: 0, total: 0),
+    );
+    final event = LiveEventProgramItem(
+      eventNo: item.eventNo,
+      day: item.day,
+      name: _buildEventTitle(item),
+      distance: item.distance,
+      stroke: item.stroke,
+      strokeLabel: item.strokeLabel,
+      gender: _athlete?.gender,
+      isPending: false,
+      status: 'Tamamlandı',
+    );
+    LiveRaceResultsScreen.showSheet(
+      context,
+      live: live,
+      event: event,
+      repository: widget.repository,
+      selectedBarajName: _selectedBarajEvent?.title,
+      selectedBarajRules: _selectedBarajRules,
+    );
   }
 }

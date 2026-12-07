@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/components/empty_state_widget.dart';
 import '../../core/components/soft_glass_panel.dart';
@@ -324,11 +325,11 @@ class _EventCalendarScreenState extends State<EventCalendarScreen>
                       fillColor: palette.surface,
                       contentPadding: const EdgeInsets.symmetric(vertical: 10),
                       border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: AppRadius.inputRadius,
                         borderSide: BorderSide(color: palette.border),
                       ),
                       enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: AppRadius.inputRadius,
                         borderSide: BorderSide(color: palette.border),
                       ),
                     ),
@@ -451,7 +452,14 @@ class _EventCalendarScreenState extends State<EventCalendarScreen>
                               color: palette.primary,
                               onRefresh: _loadCalendar,
                               child: ListView(
-                                padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+                                keyboardDismissBehavior:
+                                    ScrollViewKeyboardDismissBehavior.onDrag,
+                                padding: EdgeInsets.fromLTRB(
+                                  16,
+                                  4,
+                                  16,
+                                  28 + MediaQuery.viewPaddingOf(context).bottom,
+                                ),
                                 children: [
                                   if (_showCalendarGrid) ...[
                                     _MonthlyCalendarCard(
@@ -589,7 +597,10 @@ class _EventCalendarScreenState extends State<EventCalendarScreen>
     return ChoiceChip(
       label: Text(label),
       selected: selected,
-      onSelected: (_) => onTap(),
+      onSelected: (_) {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
       visualDensity: VisualDensity.compact,
       selectedColor: palette.accentSoft,
       labelStyle: TextStyle(

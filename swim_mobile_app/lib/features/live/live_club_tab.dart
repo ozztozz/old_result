@@ -302,11 +302,12 @@ class _LiveClubMeetScreenState extends State<LiveClubMeetScreen> {
         onRefresh: _handleRefresh,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: EdgeInsets.fromLTRB(
             16,
             12,
             16,
-            24 + MediaQuery.of(context).padding.bottom,
+            24 + MediaQuery.viewPaddingOf(context).bottom,
           ),
           children: [
                         _buildClubSummaryCard(
@@ -323,6 +324,7 @@ class _LiveClubMeetScreenState extends State<LiveClubMeetScreen> {
                         // Arama Kutusu
                         TextField(
                           controller: _searchController,
+                          textInputAction: TextInputAction.search,
                           onChanged: (v) => setState(() => _searchQuery = v),
                           style: TextStyle(
                             fontFamily: AppTextStyles.fontFamily,

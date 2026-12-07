@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/components/empty_state_widget.dart';
@@ -9,7 +10,6 @@ import '../../core/theme/tokens/tokens.dart';
 import '../../core/utils/responsive.dart';
 import '../../core/utils/string_utils.dart';
 import '../../data/models/athlete.dart';
-import '../../data/models/live_meet.dart';
 import '../../data/models/meet.dart';
 import '../../data/models/tyf_news.dart';
 import '../../data/repositories/swim_repository.dart';
@@ -19,7 +19,9 @@ import '../athletes/athlete_profile_screen.dart';
 import '../barajlar/barajlar_screen.dart';
 import '../calendar/event_calendar_screen.dart';
 import '../clubs/club_search_screen.dart';
-import '../live/live_meet_detail_screen.dart';
+import '../live/club_baraj_screen.dart';
+import '../live/club_live_screen.dart';
+import '../meets/meet_detail_screen.dart';
 import '../rankings/rankings_screen.dart';
 
 // ═══════════════════════════════════════════════════════════════
@@ -123,7 +125,7 @@ class _HomeScreenState extends State<HomeScreen>
     with SingleTickerProviderStateMixin {
   bool _isLoading = true;
   String? _errorMessage;
-  List<LiveMeetSummary> _liveMeets = [];
+  List<MeetSummary> _clubRecentMeets = [];
   List<TyfNewsItem> _newsFeed = [];
 
   final PageController _newsPageController = PageController(viewportFraction: 1);
@@ -152,14 +154,45 @@ class _HomeScreenState extends State<HomeScreen>
     ).animate(curved);
     _brandScale = Tween<double>(begin: 0.85, end: 1.0).animate(curved);
     _brandController.forward();
+    SelectedClubService.instance.addListener(_onSelectedClubChanged);
     _loadData();
   }
 
   @override
   void dispose() {
+    SelectedClubService.instance.removeListener(_onSelectedClubChanged);
     _brandController.dispose();
     _newsPageController.dispose();
     super.dispose();
+  }
+
+  void _onSelectedClubChanged() {
+    if (!mounted) return;
+    _loadClubRecentMeets();
+  }
+
+  Future<void> _loadClubRecentMeets() async {
+    final club = SelectedClubService.instance;
+    if (!club.hasSelectedClub) {
+      if (mounted && _clubRecentMeets.isNotEmpty) {
+        setState(() => _clubRecentMeets = []);
+      }
+      return;
+    }
+    try {
+      final meets = await widget.repository.searchMeets(
+        clubId: club.clubId,
+        club: club.clubName,
+        page: 1,
+      );
+      if (mounted) {
+        setState(() => _clubRecentMeets = meets.take(3).toList());
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _clubRecentMeets = []);
+      }
+    }
   }
 
   Future<void> _loadData() async {
@@ -167,17 +200,27 @@ class _HomeScreenState extends State<HomeScreen>
       _isLoading = true;
       _errorMessage = null;
     });
+    final club = SelectedClubService.instance;
     try {
       final results = await Future.wait([
-        widget.repository.getLiveMeets(),
         widget.repository
             .getNewsFeed(limit: 15)
             .catchError((_) => <TyfNewsItem>[]),
+        if (club.hasSelectedClub)
+          widget.repository
+              .searchMeets(
+                clubId: club.clubId,
+                club: club.clubName,
+                page: 1,
+              )
+              .catchError((_) => <MeetSummary>[]),
       ]);
       if (mounted) {
         setState(() {
-          _liveMeets = results[0] as List<LiveMeetSummary>;
-          _newsFeed = results[1] as List<TyfNewsItem>;
+          _newsFeed = results[0] as List<TyfNewsItem>;
+          _clubRecentMeets = club.hasSelectedClub && results.length > 1
+              ? (results[1] as List<MeetSummary>).take(3).toList()
+              : [];
           _newsPageIndex = 0;
           _isLoading = false;
         });
@@ -197,6 +240,14 @@ class _HomeScreenState extends State<HomeScreen>
       context: context,
       delegate: _SwimSearchDelegate(
         repository: widget.repository,
+        onClubSelected: (club) {
+          ClubSearchScreen.showClubActionsSheet(
+            context,
+            club: club,
+            repository: widget.repository,
+            onMeetSelected: widget.onOpenMeetInLive,
+          );
+        },
       ),
     );
   }
@@ -207,6 +258,16 @@ class _HomeScreenState extends State<HomeScreen>
         builder: (_) => ClubSearchScreen(
           repository: widget.repository,
           onMeetSelected: widget.onOpenMeetInLive,
+        ),
+      ),
+    );
+  }
+
+  void _openClubLive() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ClubLiveScreen(
+          repository: widget.repository,
         ),
       ),
     );
@@ -243,7 +304,7 @@ class _HomeScreenState extends State<HomeScreen>
                   ),
                 ],
               )
-            : _errorMessage != null && _liveMeets.isEmpty && _newsFeed.isEmpty
+            : _errorMessage != null && _clubRecentMeets.isEmpty && _newsFeed.isEmpty
                 ? Column(
                     children: [
                       _buildBrandBar(c),
@@ -276,9 +337,10 @@ class _HomeScreenState extends State<HomeScreen>
                           _buildToolCards(c),
                           const SizedBox(height: 14),
                           _buildSearchPill(c),
-                          if (_liveMeets.isNotEmpty) ...[
+                          if (SelectedClubService.instance.hasSelectedClub &&
+                              _clubRecentMeets.isNotEmpty) ...[
                             const SizedBox(height: 22),
-                            _buildLiveFeed(c),
+                            _buildClubRecentMeets(c),
                           ],
                         ],
                       ),
@@ -520,19 +582,28 @@ class _HomeScreenState extends State<HomeScreen>
   // ═════════════════════════════════════════════════════════════
 
   Widget _buildToolCards(_PoolColors c) {
-    final barajlarCard = ActionTileCard(
-      baseColor: c.navy,
-      number: '01',
-      icon: Icons.timer_outlined,
-      accentColor: c.cyan,
-      title: 'BARAJLAR',
-      subtitle: 'A / B baraj süreleri',
-      onTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => BarajlarScreen(repository: widget.repository),
-          ),
+    final barajlarCard = ListenableBuilder(
+      listenable: SelectedClubService.instance,
+      builder: (context, _) {
+        final hasClub = SelectedClubService.instance.hasSelectedClub;
+        return ActionTileCard(
+          baseColor: c.navy,
+          number: '01',
+          icon: Icons.timer_outlined,
+          accentColor: c.cyan,
+          title: 'BARAJLAR',
+          subtitle: hasClub ? 'Kulüp baraj durumu' : 'A / B baraj süreleri',
+          onTap: () {
+            HapticFeedback.selectionClick();
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => hasClub
+                    ? ClubBarajScreen(repository: widget.repository)
+                    : BarajlarScreen(repository: widget.repository),
+              ),
+            );
+          },
         );
       },
     );
@@ -544,6 +615,7 @@ class _HomeScreenState extends State<HomeScreen>
       title: 'TOP 25',
       subtitle: 'Branş ve yaş sırası',
       onTap: () {
+        HapticFeedback.selectionClick();
         Navigator.push(
           context,
           MaterialPageRoute(
@@ -560,6 +632,7 @@ class _HomeScreenState extends State<HomeScreen>
       title: 'TAKVİM',
       subtitle: 'Yarış takvimi',
       onTap: () {
+        HapticFeedback.selectionClick();
         Navigator.push(
           context,
           MaterialPageRoute(
@@ -582,7 +655,14 @@ class _HomeScreenState extends State<HomeScreen>
           accentColor: const Color(0xFF7DD3FC),
           title: 'KULÜPLER',
           subtitle: subtitle,
-          onTap: _openClubSearch,
+          onTap: () {
+            HapticFeedback.selectionClick();
+            if (club.hasSelectedClub) {
+              _openClubLive();
+            } else {
+              _openClubSearch();
+            }
+          },
         );
       },
     );
@@ -631,12 +711,15 @@ class _HomeScreenState extends State<HomeScreen>
       child: Material(
         color: c.card,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(999),
+          borderRadius: AppRadius.full,
           side: BorderSide(color: c.border, width: 1),
         ),
         child: InkWell(
-          onTap: _openSearchModal,
-          borderRadius: BorderRadius.circular(999),
+          onTap: () {
+            HapticFeedback.selectionClick();
+            _openSearchModal();
+          },
+          borderRadius: AppRadius.full,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
             child: Row(
@@ -645,7 +728,7 @@ class _HomeScreenState extends State<HomeScreen>
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    'Sporcu ara',
+                    'Sporcu veya kulüp ara',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: _display(
@@ -672,8 +755,50 @@ class _HomeScreenState extends State<HomeScreen>
   // 7. CANLI AKIŞ (Düz Liste Satırları)
   // ═════════════════════════════════════════════════════════════
 
-  Widget _buildLiveFeed(_PoolColors c) {
-    final items = _liveMeets.take(3).toList();
+  Widget _buildClubRecentMeets(_PoolColors c) {
+    final items = _clubRecentMeets.take(3).toList();
+    return _buildMeetSection(
+      c,
+      title: 'KULÜBÜN SON YARIŞLARI',
+      dotColor: c.cyan,
+      count: items.length,
+      rows: [
+        for (var i = 0; i < items.length; i++)
+          _buildMeetRow(
+            c,
+            lane: i + 1,
+            name: items[i].name,
+            date: items[i].startDate,
+            city: items[i].city,
+            onTap: () {
+              final meet = items[i];
+              if (widget.onOpenMeetInLive != null) {
+                widget.onOpenMeetInLive!(meet);
+                return;
+              }
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => MeetDetailScreen(
+                    meetId: meet.id,
+                    meetTitle: meet.name,
+                    repository: widget.repository,
+                  ),
+                ),
+              );
+            },
+          ),
+      ],
+    );
+  }
+
+  Widget _buildMeetSection(
+    _PoolColors c, {
+    required String title,
+    required Color dotColor,
+    required int count,
+    required List<Widget> rows,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -689,14 +814,14 @@ class _HomeScreenState extends State<HomeScreen>
                       width: 9,
                       height: 9,
                       decoration: BoxDecoration(
-                        color: c.coral,
+                        color: dotColor,
                         shape: BoxShape.circle,
                       ),
                     ),
                     const SizedBox(width: 8),
                     Flexible(
                       child: Text(
-                        'CANLI AKIŞ',
+                        title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: _display(
@@ -712,7 +837,7 @@ class _HomeScreenState extends State<HomeScreen>
               ),
               const SizedBox(width: 8),
               Text(
-                '${items.length} yarış',
+                '$count yarış',
                 style: _display(
                   12.5,
                   weight: FontWeight.w500,
@@ -723,9 +848,9 @@ class _HomeScreenState extends State<HomeScreen>
           ),
         ),
         const SizedBox(height: 8),
-        for (var i = 0; i < items.length; i++) ...[
-          _buildLiveRow(c, i + 1, items[i]),
-          if (i != items.length - 1)
+        for (var i = 0; i < rows.length; i++) ...[
+          rows[i],
+          if (i != rows.length - 1)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
               child: Divider(height: 1, thickness: 1, color: c.divider),
@@ -735,33 +860,22 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  Widget _buildLiveRow(
-    _PoolColors c,
-    int lane,
-    LiveMeetSummary live,
-  ) {
-    final city = StringUtils.toTitleCase(live.city.trim());
+  Widget _buildMeetRow(
+    _PoolColors c, {
+    required int lane,
+    required String name,
+    required String date,
+    required String city,
+    required VoidCallback onTap,
+  }) {
+    final cityLabel = StringUtils.toTitleCase(city.trim());
     final subtitleText = [
-      if (live.date.trim().isNotEmpty) live.date.trim(),
-      if (city.isNotEmpty) city,
+      if (date.trim().isNotEmpty) date.trim(),
+      if (cityLabel.isNotEmpty) cityLabel,
     ].join(' · ');
 
     return InkWell(
-      onTap: () {
-        if (widget.onOpenLiveMeet != null) {
-          widget.onOpenLiveMeet!(live.id);
-          return;
-        }
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => LiveMeetDetailScreen(
-              live: live,
-              repository: widget.repository,
-            ),
-          ),
-        );
-      },
+      onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
         child: Row(
@@ -779,7 +893,7 @@ class _HomeScreenState extends State<HomeScreen>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    StringUtils.toTitleCase(live.name),
+                    StringUtils.toTitleCase(name),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: _display(
@@ -1058,10 +1172,13 @@ class _FlippableAnnouncementCardState extends State<_FlippableAnnouncementCard>
                 children: [
                   Material(
                     color: c.coral,
-                    borderRadius: BorderRadius.circular(999),
+                    borderRadius: AppRadius.full,
                     child: InkWell(
-                      onTap: _toggleFlip,
-                      borderRadius: BorderRadius.circular(999),
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        _toggleFlip();
+                      },
+                      borderRadius: AppRadius.full,
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 18,
@@ -1094,15 +1211,18 @@ class _FlippableAnnouncementCardState extends State<_FlippableAnnouncementCard>
                     Material(
                       color: Colors.white.withAlpha(38),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(999),
+                        borderRadius: AppRadius.full,
                         side: BorderSide(
                           color: Colors.white.withAlpha(170),
                           width: 1.2,
                         ),
                       ),
                       child: InkWell(
-                        onTap: widget.onOpenPdf,
-                        borderRadius: BorderRadius.circular(999),
+                        onTap: () {
+                          HapticFeedback.lightImpact();
+                          widget.onOpenPdf?.call();
+                        },
+                        borderRadius: AppRadius.full,
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 15,
@@ -1277,10 +1397,10 @@ class _FlippableAnnouncementCardState extends State<_FlippableAnnouncementCard>
                   Expanded(
                     child: Material(
                       color: Colors.white.withAlpha(24),
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: AppRadius.small,
                       child: InkWell(
                         onTap: widget.onOpenDetail,
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: AppRadius.small,
                         child: Padding(
                           padding: const EdgeInsets.symmetric(vertical: 9),
                           child: Row(
@@ -1312,10 +1432,10 @@ class _FlippableAnnouncementCardState extends State<_FlippableAnnouncementCard>
                   Expanded(
                     child: Material(
                       color: c.coral,
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: AppRadius.small,
                       child: InkWell(
                         onTap: widget.onOpenPdf,
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: AppRadius.small,
                         child: Padding(
                           padding: const EdgeInsets.symmetric(vertical: 9),
                           child: Row(
@@ -1350,16 +1470,18 @@ class _FlippableAnnouncementCardState extends State<_FlippableAnnouncementCard>
   }
 }
 
-/// Sporcu Arama Delegesi
+/// Sporcu ve Kulüp Arama Delegesi
 class _SwimSearchDelegate extends SearchDelegate {
   final SwimRepository repository;
+  final ValueChanged<ClubSearchItem> onClubSelected;
 
   _SwimSearchDelegate({
     required this.repository,
+    required this.onClubSelected,
   });
 
   @override
-  String get searchFieldLabel => 'Sporcu ara...';
+  String get searchFieldLabel => 'Sporcu veya kulüp ara...';
 
   @override
   List<Widget>? buildActions(BuildContext context) {
@@ -1389,7 +1511,7 @@ class _SwimSearchDelegate extends SearchDelegate {
     }
 
     return FutureBuilder<GlobalSearchResult>(
-      future: repository.searchGlobal(query.trim(), type: 'athlete'),
+      future: repository.searchGlobal(query.trim()),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Center(child: CircularProgressIndicator());
@@ -1399,46 +1521,82 @@ class _SwimSearchDelegate extends SearchDelegate {
         }
 
         final athletes = snapshot.data!.athletes;
+        final clubs = snapshot.data!.clubs;
 
-        if (athletes.isEmpty) {
-          return const Center(child: Text('Eşleşen sporcu bulunamadı.'));
+        if (athletes.isEmpty && clubs.isEmpty) {
+          return const Center(
+            child: Text('Eşleşen sporcu veya kulüp bulunamadı.'),
+          );
         }
 
         return ListView(
           children: [
-            const Padding(
-              padding: EdgeInsets.all(12),
-              child: Text(
-                'Sporcular',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-              ),
-            ),
-            ...athletes.map(
-              (a) => ListTile(
-                leading: CircleAvatar(
-                  backgroundColor: Theme.of(context).colorScheme.primary,
-                  child: Icon(
-                    Icons.person,
-                    color: Theme.of(context).colorScheme.onPrimary,
-                    size: 20,
-                  ),
+            if (clubs.isNotEmpty) ...[
+              const Padding(
+                padding: EdgeInsets.all(12),
+                child: Text(
+                  'Kulüpler',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                 ),
-                title: Text(StringUtils.formatAthleteName(a.name)),
-                subtitle: Text('${a.birthYear ?? '-'} · ${a.clubName}'),
-                onTap: () {
-                  close(context, null);
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => AthleteProfileScreen(
-                        athleteId: a.id,
-                        athleteName: a.name,
-                        repository: repository,
-                      ),
-                    ),
-                  );
-                },
               ),
-            ),
+              ...clubs.map(
+                (club) => ListTile(
+                  leading: CircleAvatar(
+                    backgroundColor: Theme.of(context).colorScheme.secondary,
+                    child: Icon(
+                      Icons.shield_rounded,
+                      color: Theme.of(context).colorScheme.onSecondary,
+                      size: 20,
+                    ),
+                  ),
+                  title: Text(StringUtils.toTitleCase(club.name)),
+                  subtitle: Text(
+                    club.city != null && club.city!.isNotEmpty
+                        ? '${StringUtils.toTitleCase(club.city!)} · ${club.athleteCount} Sporcu'
+                        : '${club.athleteCount} Sporcu',
+                  ),
+                  onTap: () {
+                    close(context, null);
+                    onClubSelected(club);
+                  },
+                ),
+              ),
+            ],
+            if (athletes.isNotEmpty) ...[
+              const Padding(
+                padding: EdgeInsets.all(12),
+                child: Text(
+                  'Sporcular',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                ),
+              ),
+              ...athletes.map(
+                (a) => ListTile(
+                  leading: CircleAvatar(
+                    backgroundColor: Theme.of(context).colorScheme.primary,
+                    child: Icon(
+                      Icons.person,
+                      color: Theme.of(context).colorScheme.onPrimary,
+                      size: 20,
+                    ),
+                  ),
+                  title: Text(StringUtils.formatAthleteName(a.name)),
+                  subtitle: Text('${a.birthYear ?? '-'} · ${a.clubName}'),
+                  onTap: () {
+                    close(context, null);
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => AthleteProfileScreen(
+                          athleteId: a.id,
+                          athleteName: a.name,
+                          repository: repository,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
           ],
         );
       },

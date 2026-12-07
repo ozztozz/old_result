@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/components/empty_state_widget.dart';
 import '../../core/components/soft_glass_panel.dart';
@@ -635,7 +636,10 @@ class _BarajlarScreenState extends State<BarajlarScreen> {
     return ChoiceChip(
       label: Text(label),
       selected: selected,
-      onSelected: (_) => onTap(),
+      onSelected: (_) {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
       visualDensity: VisualDensity.compact,
       selectedColor: palette.accentSoft,
       labelStyle: TextStyle(

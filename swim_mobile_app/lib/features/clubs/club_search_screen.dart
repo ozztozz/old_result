@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../core/components/ambient_canvas.dart';
 import '../../core/components/app_bottom_sheet.dart';
 import '../../core/components/app_skeleton.dart';
@@ -14,6 +15,7 @@ import '../../data/models/meet.dart';
 import '../../data/repositories/swim_repository.dart';
 import '../../shared/widgets/brand_header_bar.dart';
 import '../../shared/widgets/modern_filter_chips.dart';
+import '../live/club_live_screen.dart';
 import '../meets/meet_search_screen.dart';
 import 'club_detail_screen.dart';
 import 'club_map_search_screen.dart';
@@ -138,6 +140,27 @@ class ClubSearchScreen extends StatefulWidget {
                   );
                 }
                 if (sheetCtx.mounted) Navigator.pop(sheetCtx);
+              },
+            ),
+            AppSpacing.vSm,
+            _ClubActionTile(
+              icon: Icons.live_tv_rounded,
+              iconColor: palette.accent,
+              title: 'Kulüp Canlı Takip',
+              subtitle: 'Kulübün canlı müsabaka ve baraj sonuçlarını izle',
+              onTap: () async {
+                await SelectedClubService.instance.setClub(
+                  id: club.id,
+                  name: club.name,
+                );
+                if (!sheetCtx.mounted) return;
+                Navigator.pop(sheetCtx);
+                if (!context.mounted) return;
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => ClubLiveScreen(repository: repository),
+                  ),
+                );
               },
             ),
             AppSpacing.vSm,
@@ -430,13 +453,15 @@ class _ClubSearchScreenState extends State<ClubSearchScreen> {
               _buildHeader(context, palette),
               Expanded(
                 child: ListView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
                   padding: EdgeInsets.fromLTRB(
                     AppSpacing.s20,
                     AppSpacing.xs,
                     AppSpacing.s20,
                     64 +
                         AppSpacing.md +
-                        MediaQuery.of(context).padding.bottom +
+                        MediaQuery.viewPaddingOf(context).bottom +
                         AppSpacing.lg,
                   ),
                   children: [
@@ -447,7 +472,10 @@ class _ClubSearchScreenState extends State<ClubSearchScreen> {
                           .map((k) => FilterChipItem(label: k))
                           .toList(),
                       selectedChip: _selectedKind,
-                      onSelected: _selectKind,
+                      onSelected: (val) {
+                        HapticFeedback.selectionClick();
+                        _selectKind(val);
+                      },
                     ),
                     AppSpacing.vSm,
                     Row(
@@ -463,7 +491,10 @@ class _ClubSearchScreenState extends State<ClubSearchScreen> {
                           .map((c) => FilterChipItem(label: c))
                           .toList(),
                       selectedChip: selectedChip,
-                      onSelected: _selectQuickCity,
+                      onSelected: (val) {
+                        HapticFeedback.selectionClick();
+                        _selectQuickCity(val);
+                      },
                     ),
                     AppSpacing.vSm,
                     _buildAlphabetBar(palette),

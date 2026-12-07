@@ -10,6 +10,7 @@ import '../../core/services/favorite_athletes_service.dart';
 import '../../core/services/favorite_live_meets_service.dart';
 import '../../core/services/live_sse_service.dart';
 import '../../core/services/notification_service.dart';
+import '../../core/services/selected_athlete_service.dart';
 import '../../core/services/selected_club_service.dart';
 import '../../core/theme/tokens/tokens.dart';
 import '../../core/utils/baraj_matcher.dart';
@@ -25,7 +26,6 @@ import '../../shared/widgets/baraj_event_selector.dart';
 import '../../shared/widgets/brand_header_bar.dart';
 import '../../shared/widgets/live_event_header.dart';
 import '../../shared/widgets/modern_segmented_tab_bar.dart';
-import 'club_live_screen.dart';
 import 'live_meet_detail_screen.dart';
 import 'live_race_results_screen.dart';
 
@@ -107,7 +107,8 @@ class _LiveScreenState extends State<LiveScreen>
     _feedTabController = TabController(length: 3, vsync: this);
     WidgetsBinding.instance.addObserver(this);
     FavoriteLiveMeetsService.instance.addListener(_onFavoriteLiveMeetsChanged);
-    SelectedClubService.instance.addListener(_onClubOrFavoritesChanged);
+    SelectedAthleteService.instance.addListener(_onProfileOrClubChanged);
+    SelectedClubService.instance.addListener(_onProfileOrClubChanged);
     FavoriteAthletesService.instance.addListener(_onClubOrFavoritesChanged);
     widget.selectedMeetIdListenable?.addListener(_onRequestedMeetIdChanged);
     widget.selectedMeetListenable?.addListener(_onRequestedMeetChanged);
@@ -143,10 +144,19 @@ class _LiveScreenState extends State<LiveScreen>
     widget.selectedMeetIdListenable?.removeListener(_onRequestedMeetIdChanged);
     FavoriteLiveMeetsService.instance
         .removeListener(_onFavoriteLiveMeetsChanged);
-    SelectedClubService.instance.removeListener(_onClubOrFavoritesChanged);
+    SelectedAthleteService.instance.removeListener(_onProfileOrClubChanged);
+    SelectedClubService.instance.removeListener(_onProfileOrClubChanged);
     FavoriteAthletesService.instance.removeListener(_onClubOrFavoritesChanged);
     _feedTabController.dispose();
     super.dispose();
+  }
+
+  void _onProfileOrClubChanged() {
+    if (!mounted) return;
+    _feedCache.clear();
+    _selectedFeed = null;
+    _selectedStoryMeetId = null;
+    _loadLiveMeets();
   }
 
   void _onClubOrFavoritesChanged() {
@@ -212,10 +222,28 @@ class _LiveScreenState extends State<LiveScreen>
     try {
       await Future.wait([
         FavoriteLiveMeetsService.instance.init(),
+        SelectedAthleteService.instance.init(),
         SelectedClubService.instance.init(),
         FavoriteAthletesService.instance.init(),
       ]);
-      final rawList = await widget.repository.getLiveMeets();
+      final athleteService = SelectedAthleteService.instance;
+      final clubService = SelectedClubService.instance;
+      final List<LiveMeetSummary> rawList;
+      if (athleteService.hasSelectedAthlete &&
+          athleteService.athleteId != null) {
+        final allMeets = await widget.repository.getLiveMeets();
+        rawList = await _filterMeetsForAthlete(
+          allMeets,
+          athleteService.athleteId!,
+        );
+      } else if (clubService.hasSelectedClub) {
+        rawList = await widget.repository.getClubLiveMeets(
+          clubId: clubService.clubId,
+          clubName: clubService.clubName,
+        );
+      } else {
+        rawList = await widget.repository.getLiveMeets();
+      }
       final list =
           FavoriteLiveMeetsService.instance.sortWithFavoritesFirst(rawList);
       if (mounted) {
@@ -272,6 +300,37 @@ class _LiveScreenState extends State<LiveScreen>
         });
       }
     }
+  }
+
+  Future<List<LiveMeetSummary>> _filterMeetsForAthlete(
+    List<LiveMeetSummary> meets,
+    int athleteId,
+  ) async {
+    if (meets.isEmpty) return [];
+    final athleteName = SelectedAthleteService.instance.athleteName;
+    final matches = await Future.wait(
+      meets.map((m) async {
+        try {
+          if (m.id > 0) {
+            final feed = await widget.repository.getLiveSummary(
+              m.id,
+              athleteName: athleteName,
+              athleteIds: [athleteId],
+            );
+            return feed.results.any(_matchesActiveProfileResult) ? m : null;
+          } else if (m.meetId != null) {
+            final res = await widget.repository.getMeetResults(
+              m.meetId!,
+              athleteId: athleteId,
+              page: 1,
+            );
+            return res.any(_matchesActiveProfileResult) ? m : null;
+          }
+        } catch (_) {}
+        return null;
+      }),
+    );
+    return matches.whereType<LiveMeetSummary>().toList();
   }
 
   void _selectStoryMeet(LiveMeetSummary meet) {
@@ -398,17 +457,27 @@ class _LiveScreenState extends State<LiveScreen>
         }).catchError((_) {});
       }
       if (meet != null && meet.id <= 0 && meet.meetId != null) {
+        final selectedAthleteId = SelectedAthleteService.instance.athleteId;
         final selectedClubId = SelectedClubService.instance.clubId;
         final favIds = FavoriteAthletesService.instance.favoriteIds;
         final extraFetches = <Future<List<RaceResult>>>[
+          if (selectedAthleteId != null)
+            widget.repository
+                .getMeetResults(
+                  meet.meetId!,
+                  athleteId: selectedAthleteId,
+                  page: 1,
+                )
+                .catchError((_) => <RaceResult>[]),
           if (selectedClubId != null)
             widget.repository
                 .getMeetResults(meet.meetId!, clubId: selectedClubId, page: 1)
                 .catchError((_) => <RaceResult>[]),
           for (final favId in favIds)
-            widget.repository
-                .getMeetResults(meet.meetId!, athleteId: favId, page: 1)
-                .catchError((_) => <RaceResult>[]),
+            if (favId != selectedAthleteId)
+              widget.repository
+                  .getMeetResults(meet.meetId!, athleteId: favId, page: 1)
+                  .catchError((_) => <RaceResult>[]),
         ];
         final responses = await Future.wait([
           widget.repository.getMeetDetail(meet.meetId!),
@@ -478,12 +547,17 @@ class _LiveScreenState extends State<LiveScreen>
           data: results,
         );
       } else {
+        final selectedAthleteId = SelectedAthleteService.instance.athleteId;
         final favIds = FavoriteAthletesService.instance.favoriteIds;
+        final athleteIds = <int>{
+          if (selectedAthleteId != null) selectedAthleteId,
+          ...favIds,
+        }.toList();
         feed = await widget.repository.getLiveSummary(
           liveMeetId,
           clubId: SelectedClubService.instance.clubId,
           clubName: SelectedClubService.instance.clubName,
-          athleteIds: favIds.isNotEmpty ? favIds : null,
+          athleteIds: athleteIds.isNotEmpty ? athleteIds : null,
         );
       }
       _feedCache[liveMeetId] = feed;
@@ -835,17 +909,24 @@ class _LiveScreenState extends State<LiveScreen>
     List<LiveMeetSummary> meets,
   ) {
     if (meets.isEmpty) {
+      final athleteService = SelectedAthleteService.instance;
+      final clubService = SelectedClubService.instance;
+      final emptyMsg = athleteService.hasSelectedAthlete
+          ? '${StringUtils.formatAthleteName(athleteService.athleteName ?? '')} için aktif canlı müsabaka bulunamadı.'
+          : clubService.hasSelectedClub
+              ? '${StringUtils.toTitleCase(clubService.clubName ?? '')} için aktif canlı müsabaka bulunamadı.'
+              : 'Filtre kriterlerinize uyan canlı yarış şu anda bulunmuyor.';
+
       return RefreshIndicator(
         color: palette.primary,
         onRefresh: _loadLiveMeets,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.only(top: 12),
-          children: const [
+          children: [
             EmptyStateWidget(
               title: 'Aktif Müsabaka Bulunamadı',
-              message:
-                  'Filtre kriterlerinize uyan canlı yarış şu anda bulunmuyor.',
+              message: emptyMsg,
               icon: Icons.pool_outlined,
             ),
           ],
@@ -864,29 +945,13 @@ class _LiveScreenState extends State<LiveScreen>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         BrandHeaderBar(
-          subtitle: 'Canlı Takip',
+          subtitle: SelectedAthleteService.instance.hasSelectedAthlete
+              ? 'Canlı Takip · ${StringUtils.formatAthleteName(SelectedAthleteService.instance.athleteName ?? '')}'
+              : (SelectedClubService.instance.hasSelectedClub
+                  ? 'Canlı Takip · ${StringUtils.toTitleCase(SelectedClubService.instance.clubName ?? '')}'
+                  : 'Canlı Takip'),
           showBack: false,
           padding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
-          actions: [
-            GlassCircleButton(
-              icon: Icons.groups_outlined,
-              iconSize: 20,
-              iconColor: palette.textPrimary,
-              tooltip: 'Kulüp Takibi',
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => ClubLiveScreen(
-                      repository: widget.repository,
-                      initialMeets: _liveMeets,
-                      initialMeetId: _selectedStoryMeetId,
-                    ),
-                  ),
-                );
-              },
-            ),
-          ],
         ),
         if (isMasterDetail)
           Expanded(
@@ -1721,14 +1786,32 @@ class _LiveScreenState extends State<LiveScreen>
                       ) ??
                       0;
 
+                  final hasProfileFilter =
+                      SelectedAthleteService.instance.hasSelectedAthlete ||
+                          SelectedClubService.instance.hasSelectedClub;
+                  final matchingEventNos = hasProfileFilter
+                      ? results
+                          .where(_matchesActiveProfileResult)
+                          .map((r) => r.eventNo.trim())
+                          .where((no) => no.isNotEmpty)
+                          .toSet()
+                      : null;
+                  final visibleEvents = matchingEventNos != null
+                      ? events
+                          .where(
+                            (e) => matchingEventNos.contains(e.eventNo.trim()),
+                          )
+                          .toList()
+                      : events;
+
                   final completedEvents =
-                      events.where(isEventDone).toList()
+                      visibleEvents.where(isEventDone).toList()
                         ..sort(
                           (a, b) =>
                               parseEventOrder(b).compareTo(parseEventOrder(a)),
                         );
                   final pendingEvents =
-                      events.where((e) => !isEventDone(e)).toList()
+                      visibleEvents.where((e) => !isEventDone(e)).toList()
                         ..sort(
                           (a, b) =>
                               parseEventOrder(a).compareTo(parseEventOrder(b)),
@@ -1773,11 +1856,17 @@ class _LiveScreenState extends State<LiveScreen>
                               Builder(
                                 builder: (context) {
                                   final tabEvents = eventsForTab(pageIndex);
-                                  final emptyMessage = pageIndex == 1
-                                      ? 'Beklenen yarış bulunmuyor.'
-                                      : pageIndex == 2
-                                          ? 'Henüz sonuçlanan yarış bulunmuyor.'
-                                          : 'Bu sekmede yarış bulunmuyor.';
+                                  final emptyMessage = SelectedAthleteService
+                                          .instance.hasSelectedAthlete
+                                      ? 'Seçili sporcu için bu sekmede yarış bulunmuyor.'
+                                      : SelectedClubService
+                                              .instance.hasSelectedClub
+                                          ? 'Seçili kulüp için bu sekmede yarış bulunmuyor.'
+                                          : pageIndex == 1
+                                              ? 'Beklenen yarış bulunmuyor.'
+                                              : pageIndex == 2
+                                                  ? 'Henüz sonuçlanan yarış bulunmuyor.'
+                                                  : 'Bu sekmede yarış bulunmuyor.';
                                   final listBottomPadding = 64 +
                                       16 +
                                       MediaQuery.of(context).padding.bottom;
@@ -1955,6 +2044,30 @@ class _LiveScreenState extends State<LiveScreen>
     );
   }
 
+  bool _matchesActiveProfileResult(RaceResult r) {
+    final athleteService = SelectedAthleteService.instance;
+    if (athleteService.hasSelectedAthlete) {
+      final targetId = athleteService.athleteId;
+      if (targetId != null && r.athleteId > 0) {
+        return r.athleteId == targetId;
+      }
+      final targetName = athleteService.athleteName;
+      if (targetName != null && targetName.trim().isNotEmpty) {
+        return r.athleteName.trim().toLowerCase() ==
+            targetName.trim().toLowerCase();
+      }
+      return false;
+    }
+
+    final clubService = SelectedClubService.instance;
+    if (clubService.hasSelectedClub) {
+      return clubService.matches(r.clubName, r.clubId);
+    }
+
+    return r.athleteId > 0 &&
+        FavoriteAthletesService.instance.isFavorite(r.athleteId);
+  }
+
   Widget _buildInlineEventFeedCard(
     AppColorPalette palette,
     LiveMeetSummary meet,
@@ -1963,21 +2076,11 @@ class _LiveScreenState extends State<LiveScreen>
     String? sectionTag,
     bool showDayChip = true,
   }) {
-    bool isTeamMatch(RaceResult r) {
-      return SelectedClubService.instance.hasSelectedClub &&
-          SelectedClubService.instance.matches(r.clubName, r.clubId);
-    }
-
-    bool isFavoriteMatch(RaceResult r) {
-      return r.athleteId > 0 &&
-          FavoriteAthletesService.instance.isFavorite(r.athleteId);
-    }
-
-    // Seçili takım sporcuları ve favori sporcuları göster; aynı kişi ikisinde de varsa tekille.
+    // Seçili sporcu veya kulüp varsa yalnızca eşleşen yarışçıları göster; yoksa favorileri göster.
     final displayedResults = <RaceResult>[];
     final seenKeys = <String>{};
     for (final r in eventResults) {
-      if (!isTeamMatch(r) && !isFavoriteMatch(r)) {
+      if (!_matchesActiveProfileResult(r)) {
         continue;
       }
       final dedupKey = r.athleteId > 0
@@ -2073,7 +2176,11 @@ class _LiveScreenState extends State<LiveScreen>
                     isDone: isDone,
                   ),
                   result: result,
-                  isHighlighted: isFavoriteMatch(result),
+                  isHighlighted: SelectedAthleteService
+                          .instance.hasSelectedAthlete ||
+                      (result.athleteId > 0 &&
+                          FavoriteAthletesService.instance
+                              .isFavorite(result.athleteId)),
                   isPending: !isDone,
                   barajMatch: _selectedBarajEvent != null &&
                           _selectedBarajRules.isNotEmpty

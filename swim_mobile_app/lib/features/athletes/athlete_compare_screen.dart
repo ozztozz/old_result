@@ -150,13 +150,15 @@ class _AthleteCompareScreenState extends State<AthleteCompareScreen>
               _buildHeader(context, palette),
               Expanded(
                 child: ListView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
                   padding: EdgeInsets.fromLTRB(
                     AppSpacing.s20,
                     AppSpacing.xs,
                     AppSpacing.s20,
                     64 +
                         AppSpacing.md +
-                        MediaQuery.of(context).padding.bottom +
+                        MediaQuery.viewPaddingOf(context).bottom +
                         AppSpacing.lg,
                   ),
                   children: [
@@ -239,6 +241,7 @@ class _AthleteCompareScreenState extends State<AthleteCompareScreen>
                               child: TextField(
                                 controller: _searchCtrl,
                                 focusNode: _searchFocusNode,
+                                textInputAction: TextInputAction.search,
                                 onChanged: _onSearchChanged,
                                 style: TextStyle(
                                   fontFamily: AppTextStyles.fontFamily,

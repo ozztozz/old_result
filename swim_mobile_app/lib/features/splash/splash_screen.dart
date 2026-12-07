@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../core/components/ambient_canvas.dart';
 import '../../core/components/soft_glass_panel.dart';
 import '../../core/services/selected_athlete_service.dart';
+import '../../core/services/selected_club_service.dart';
 import '../../core/theme/tokens/tokens.dart';
 import '../../data/repositories/swim_repository.dart';
 import '../../main.dart';
@@ -85,7 +86,8 @@ class _SplashScreenState extends State<SplashScreen>
 
     Future.delayed(const Duration(milliseconds: 1600), () {
       if (!mounted) return;
-      final targetScreen = SelectedAthleteService.instance.hasSelectedAthlete
+      final targetScreen = SelectedAthleteService.instance.hasSelectedAthlete ||
+              SelectedClubService.instance.hasSelectedClub
           ? MainNavigationContainer(repository: widget.repository)
           : OnboardingScreen(repository: widget.repository);
       Navigator.of(context).pushReplacement(

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../../core/components/ambient_canvas.dart';
 import '../../core/components/app_skeleton.dart';
@@ -591,6 +592,7 @@ class _MeetDetailScreenState extends State<MeetDetailScreen> {
             chips: eventChips,
             selectedChip: selectedEventLabel,
             onSelected: (label) {
+              HapticFeedback.selectionClick();
               if (label == 'Tüm Yarışlar') {
                 setState(() => _selectedEventNo = null);
               } else {
@@ -761,6 +763,7 @@ class _MeetDetailScreenState extends State<MeetDetailScreen> {
           chips: statusChips,
           selectedChip: selectedStatusLabel,
           onSelected: (label) {
+            HapticFeedback.selectionClick();
             setState(() {
               _selectedStatus = switch (label) {
                 'Sonuçlanan' => 'finished',

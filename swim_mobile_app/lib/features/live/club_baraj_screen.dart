@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/components/app_bottom_sheet.dart';
 import '../../core/components/empty_state_widget.dart';
@@ -198,7 +199,14 @@ class _ClubBarajScreenState extends State<ClubBarajScreen> {
                   onRefresh: _loadClubStatus,
                   child: ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      6,
+                      16,
+                      24 + MediaQuery.viewPaddingOf(context).bottom,
+                    ),
                     children: [
                       if (_events.isNotEmpty)
                         BarajEventSelector(
@@ -404,6 +412,7 @@ class _ClubBarajScreenState extends State<ClubBarajScreen> {
       ),
       const SizedBox(height: 10),
       TextField(
+        textInputAction: TextInputAction.search,
         onChanged: (v) => setState(() => _searchQuery = v),
         decoration: InputDecoration(
           hintText: 'Sporcu ara...',
@@ -412,16 +421,16 @@ class _ClubBarajScreenState extends State<ClubBarajScreen> {
           fillColor: palette.surface,
           contentPadding: const EdgeInsets.symmetric(vertical: 10),
           border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: AppRadius.inputRadius,
             borderSide: BorderSide(color: palette.border),
           ),
           enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: AppRadius.inputRadius,
             borderSide: BorderSide(color: palette.border),
           ),
         ),
       ),
-      const SizedBox(height: 8),
+      AppSpacing.vSm,
       Wrap(
         spacing: 6,
         children: [
@@ -434,7 +443,10 @@ class _ClubBarajScreenState extends State<ClubBarajScreen> {
               label: Text(f.$2),
               selected: _statusFilter == f.$1,
               visualDensity: VisualDensity.compact,
-              onSelected: (_) => setState(() => _statusFilter = f.$1),
+              onSelected: (_) {
+                HapticFeedback.selectionClick();
+                setState(() => _statusFilter = f.$1);
+              },
             ),
         ],
       ),

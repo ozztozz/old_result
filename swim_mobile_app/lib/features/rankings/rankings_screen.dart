@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../core/components/ambient_canvas.dart';
 import '../../core/components/app_button.dart';
 import '../../core/components/app_skeleton.dart';
@@ -148,13 +149,14 @@ class _RankingsScreenState extends State<RankingsScreen> {
     final selectedDistanceLabel = '${_distance}m';
 
     final listContent = ListView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: EdgeInsets.fromLTRB(
         widget.embedded ? 0 : AppSpacing.s20,
         AppSpacing.xs,
         widget.embedded ? 0 : AppSpacing.s20,
         64 +
             AppSpacing.md +
-            MediaQuery.of(context).padding.bottom +
+            MediaQuery.viewPaddingOf(context).bottom +
             AppSpacing.lg,
       ),
       children: [
@@ -225,6 +227,7 @@ class _RankingsScreenState extends State<RankingsScreen> {
                       chips: strokeChips,
                       selectedChip: selectedStrokeLabel,
                       onSelected: (label) {
+                        HapticFeedback.selectionClick();
                         final match = _strokes.firstWhere(
                           (s) => s.$2 == label,
                           orElse: () => _strokes.first,
@@ -240,6 +243,7 @@ class _RankingsScreenState extends State<RankingsScreen> {
                       chips: distanceChips,
                       selectedChip: selectedDistanceLabel,
                       onSelected: (label) {
+                        HapticFeedback.selectionClick();
                         final parsed = int.tryParse(label.replaceAll('m', ''));
                         if (parsed != null) {
                           setState(() => _distance = parsed);
@@ -392,7 +396,7 @@ class _RankingsScreenState extends State<RankingsScreen> {
     return SoftGlassPanel(
       level: 3,
       height: 48,
-      borderRadius: BorderRadius.circular(24),
+      borderRadius: AppRadius.full,
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
       animationDuration: const Duration(milliseconds: 180),
       fillAlphaOverride: palette.isDark
@@ -406,6 +410,7 @@ class _RankingsScreenState extends State<RankingsScreen> {
           controller: controller,
           focusNode: focusNode,
           keyboardType: keyboardType,
+          textInputAction: TextInputAction.search,
           onSubmitted: (_) => _loadRankings(),
           style: TextStyle(
             fontFamily: AppTextStyles.fontFamily,

@@ -6,11 +6,14 @@ import '../../core/components/ambient_canvas.dart';
 import '../../core/components/empty_state_widget.dart';
 import '../../core/components/soft_glass_panel.dart';
 import '../../core/services/selected_athlete_service.dart';
+import '../../core/services/selected_club_service.dart';
 import '../../core/theme/tokens/tokens.dart';
 import '../../core/utils/string_utils.dart';
 import '../../data/models/athlete.dart';
 import '../../data/repositories/swim_repository.dart';
 import '../../main.dart';
+
+enum _OnboardingStep { roleSelection, athleteSearch, clubSearch }
 
 /// İlk girişte kullanıcıya Sporcu veya Kulüp seçimi yaptıran açılış ekranı.
 class OnboardingScreen extends StatefulWidget {
@@ -30,7 +33,7 @@ class OnboardingScreen extends StatefulWidget {
 }
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
-  late bool _isAthleteSearchStep;
+  late _OnboardingStep _step;
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
   Timer? _debounce;
@@ -38,14 +41,17 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   bool _isSearching = false;
   bool _isSaving = false;
   String? _searchError;
-  List<AthleteSearchItem> _results = [];
+  List<AthleteSearchItem> _athleteResults = [];
+  List<ClubSearchItem> _clubResults = [];
   String _lastQuery = '';
 
   @override
   void initState() {
     super.initState();
-    _isAthleteSearchStep = widget.startWithAthleteSearch;
-    if (_isAthleteSearchStep) {
+    _step = widget.startWithAthleteSearch
+        ? _OnboardingStep.athleteSearch
+        : _OnboardingStep.roleSelection;
+    if (_step != _OnboardingStep.roleSelection) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _searchFocusNode.requestFocus();
       });
@@ -60,21 +66,20 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     super.dispose();
   }
 
-  void _openAthleteSearch() {
-    setState(() => _isAthleteSearchStep = true);
+  void _openSearchStep(_OnboardingStep step) {
+    _debounce?.cancel();
+    _searchController.clear();
+    setState(() {
+      _step = step;
+      _isSearching = false;
+      _searchError = null;
+      _athleteResults = [];
+      _clubResults = [];
+      _lastQuery = '';
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _searchFocusNode.requestFocus();
     });
-  }
-
-  void _onClubTapped() {
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Kulüp seçimi özelliği yakında eklenecektir.'),
-        duration: Duration(seconds: 2),
-      ),
-    );
   }
 
   void _onSearchChanged(String value) {
@@ -84,7 +89,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       setState(() {
         _isSearching = false;
         _searchError = null;
-        _results = [];
+        _athleteResults = [];
+        _clubResults = [];
         _lastQuery = trimmed;
       });
       return;
@@ -96,6 +102,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   Future<void> _performSearch(String query) async {
+    final activeStep = _step;
     setState(() {
       _isSearching = true;
       _searchError = null;
@@ -103,19 +110,50 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     });
 
     try {
-      final res = await widget.repository.searchGlobal(query, type: 'athlete');
-      if (!mounted || _lastQuery != query) return;
-      setState(() {
-        _results = res.athletes;
-        _isSearching = false;
-      });
+      if (activeStep == _OnboardingStep.clubSearch) {
+        final clubs = await widget.repository.searchClubs(q: query);
+        if (!mounted || _lastQuery != query || _step != activeStep) return;
+        setState(() {
+          _clubResults = clubs;
+          _isSearching = false;
+        });
+      } else {
+        final res = await widget.repository.searchGlobal(query, type: 'athlete');
+        if (!mounted || _lastQuery != query || _step != activeStep) return;
+        setState(() {
+          _athleteResults = res.athletes;
+          _isSearching = false;
+        });
+      }
     } catch (_) {
-      if (!mounted || _lastQuery != query) return;
+      if (!mounted || _lastQuery != query || _step != activeStep) return;
       setState(() {
-        _searchError = 'Sporcular aranırken bir hata oluştu.';
+        _searchError = activeStep == _OnboardingStep.clubSearch
+            ? 'Kulüpler aranırken bir hata oluştu.'
+            : 'Sporcular aranırken bir hata oluştu.';
         _isSearching = false;
       });
     }
+  }
+
+  Future<void> _selectClub(ClubSearchItem club) async {
+    if (_isSaving) return;
+    setState(() => _isSaving = true);
+
+    if (SelectedAthleteService.instance.hasSelectedAthlete) {
+      await SelectedAthleteService.instance.clearAthlete();
+    }
+    await SelectedClubService.instance.setClub(
+      id: club.id,
+      name: club.name,
+    );
+
+    if (!mounted) return;
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (_) => MainNavigationContainer(repository: widget.repository),
+      ),
+    );
   }
 
   Future<void> _selectAthlete(AthleteSearchItem athlete) async {
@@ -156,9 +194,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               constraints: const BoxConstraints(maxWidth: 560),
               child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 240),
-                child: _isAthleteSearchStep
-                    ? _buildAthleteSearchStep(palette)
-                    : _buildRoleSelectionStep(palette),
+                child: _step == _OnboardingStep.roleSelection
+                    ? _buildRoleSelectionStep(palette)
+                    : _buildSearchStep(palette),
               ),
             ),
           ),
@@ -308,29 +346,33 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               size: 16,
               color: palette.primary,
             ),
-            onTap: _openAthleteSearch,
+            onTap: () => _openSearchStep(_OnboardingStep.athleteSearch),
           ),
           const SizedBox(height: AppSpacing.md),
           _RoleChoiceCard(
             key: const Key('onboarding_club_card'),
-            tier: GlassTier.subtle,
+            tier: GlassTier.card,
             icon: Icons.groups_rounded,
             title: 'Kulüp Seç',
             description:
-                'Kulüp bazlı yarış takibi ve takım istatistikleri çok yakında eklenecektir.',
-            accentColor: palette.textSecondary,
-            badgeText: 'Yakında',
-            muted: true,
-            onTap: _onClubTapped,
+                'Kulübünüzün canlı yarış takibini, baraj analizlerini ve takım sonuçlarını görüntüleyin.',
+            accentColor: palette.accent,
+            trailing: Icon(
+              Icons.arrow_forward_ios_rounded,
+              size: 16,
+              color: palette.accent,
+            ),
+            onTap: () => _openSearchStep(_OnboardingStep.clubSearch),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildAthleteSearchStep(AppColorPalette palette) {
+  Widget _buildSearchStep(AppColorPalette palette) {
+    final isClub = _step == _OnboardingStep.clubSearch;
     return Padding(
-      key: const ValueKey('athlete-search'),
+      key: ValueKey(isClub ? 'club-search' : 'athlete-search'),
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.lg,
         vertical: AppSpacing.md,
@@ -352,10 +394,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     customBorder: const CircleBorder(),
                     onTap: () {
                       if (widget.startWithAthleteSearch &&
+                          !isClub &&
                           Navigator.of(context).canPop()) {
                         Navigator.of(context).pop();
                       } else {
-                        setState(() => _isAthleteSearchStep = false);
+                        setState(() => _step = _OnboardingStep.roleSelection);
                       }
                     },
                     child: Icon(
@@ -372,7 +415,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Sporcu Seç',
+                      isClub ? 'Kulüp Seç' : 'Sporcu Seç',
                       style: TextStyle(
                         fontFamily: AppTextStyles.displayFontFamily,
                         fontFamilyFallback: AppTextStyles.fontFamilyFallback,
@@ -383,7 +426,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       ),
                     ),
                     Text(
-                      'Ad veya soyad ile sporcu arayın',
+                      isClub
+                          ? 'Kulüp adı ile kulüp arayın'
+                          : 'Ad veya soyad ile sporcu arayın',
                       style: AppTextStyles.categorySeries.copyWith(
                         color: palette.textSecondary,
                       ),
@@ -399,7 +444,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
             borderRadius: AppRadius.large,
             child: TextField(
-              key: const Key('onboarding_athlete_search_field'),
+              key: Key(isClub
+                  ? 'onboarding_club_search_field'
+                  : 'onboarding_athlete_search_field'),
               controller: _searchController,
               focusNode: _searchFocusNode,
               onChanged: _onSearchChanged,
@@ -412,13 +459,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 border: InputBorder.none,
                 enabledBorder: InputBorder.none,
                 focusedBorder: InputBorder.none,
-                hintText: 'Örn: Ahmet Yılmaz (en az 2 harf)',
+                hintText: isClub
+                    ? 'Örn: Galatasaray (en az 2 harf)'
+                    : 'Örn: Ahmet Yılmaz (en az 2 harf)',
                 hintStyle: AppTextStyles.athleteName.copyWith(
                   color: palette.textMuted,
                 ),
                 icon: Icon(
                   Icons.search_rounded,
-                  color: palette.primary,
+                  color: isClub ? palette.accent : palette.primary,
                 ),
                 suffixIcon: _searchController.text.isNotEmpty
                     ? IconButton(
@@ -446,6 +495,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   Widget _buildSearchResultsBody(AppColorPalette palette) {
+    final isClub = _step == _OnboardingStep.clubSearch;
     if (_isSearching || _isSaving) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -465,128 +515,219 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     }
 
     if (_lastQuery.length < 2) {
-      return const EmptyStateWidget(
-        icon: Icons.person_search_rounded,
-        title: 'Sporcu Arayın',
-        message: 'Takip etmek istediğiniz sporcunun adını yazmaya başlayın.',
+      return EmptyStateWidget(
+        icon: isClub ? Icons.groups_rounded : Icons.person_search_rounded,
+        title: isClub ? 'Kulüp Arayın' : 'Sporcu Arayın',
+        message: isClub
+            ? 'Takip etmek istediğiniz kulübün adını yazmaya başlayın.'
+            : 'Takip etmek istediğiniz sporcunun adını yazmaya başlayın.',
       );
     }
 
-    if (_results.isEmpty) {
-      return const EmptyStateWidget(
+    final itemCount = isClub ? _clubResults.length : _athleteResults.length;
+    if (itemCount == 0) {
+      return EmptyStateWidget(
         icon: Icons.search_off_rounded,
-        title: 'Sporcu Bulunamadı',
-        message: 'Farklı bir ad veya soyad ile tekrar deneyin.',
+        title: isClub ? 'Kulüp Bulunamadı' : 'Sporcu Bulunamadı',
+        message: isClub
+            ? 'Farklı bir kulüp adı ile tekrar deneyin.'
+            : 'Farklı bir ad veya soyad ile tekrar deneyin.',
       );
     }
 
     return ListView.separated(
-      itemCount: _results.length,
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      itemCount: itemCount,
       separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.sm),
       itemBuilder: (context, index) {
-        final athlete = _results[index];
-        final displayName = StringUtils.formatAthleteName(athlete.name);
-        final clubDisplay = athlete.clubName.trim().isNotEmpty
-            ? StringUtils.toTitleCase(athlete.clubName)
-            : 'Ferdi';
-        final initials = _initialsFor(displayName);
+        if (isClub) {
+          return _buildClubResultCard(palette, _clubResults[index]);
+        }
+        return _buildAthleteResultCard(palette, _athleteResults[index]);
+      },
+    );
+  }
 
-        return SoftGlassPanel(
-          tier: GlassTier.card,
+  Widget _buildClubResultCard(AppColorPalette palette, ClubSearchItem club) {
+    final displayName = StringUtils.toTitleCase(club.name);
+    final subtitle = club.city != null && club.city!.isNotEmpty
+        ? '${StringUtils.toTitleCase(club.city!)} · ${club.athleteCount} Sporcu'
+        : '${club.athleteCount} Sporcu';
+
+    return SoftGlassPanel(
+      tier: GlassTier.card,
+      borderRadius: AppRadius.large,
+      padding: EdgeInsets.zero,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
           borderRadius: AppRadius.large,
-          padding: EdgeInsets.zero,
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              borderRadius: AppRadius.large,
-              onTap: () => _selectAthlete(athlete),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.md,
-                  vertical: AppSpacing.sm + 4,
+          onTap: () => _selectClub(club),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.md,
+              vertical: AppSpacing.sm + 4,
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: palette.accent.withAlpha(24),
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: palette.accent.withAlpha(70),
+                    ),
+                  ),
+                  child: Icon(
+                    Icons.shield_rounded,
+                    size: 20,
+                    color: palette.accent,
+                  ),
                 ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 42,
-                      height: 42,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: palette.primary.withAlpha(24),
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: palette.primary.withAlpha(70),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        displayName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.athleteName.copyWith(
+                          color: palette.textPrimary,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
-                      child: Text(
-                        initials,
-                        style: TextStyle(
-                          fontFamily: AppTextStyles.displayFontFamily,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w800,
-                          color: palette.primary,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.md),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            displayName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTextStyles.athleteName.copyWith(
-                              color: palette.textPrimary,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            clubDisplay,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTextStyles.clubName.copyWith(
-                              color: palette.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (athlete.birthYear != null) ...[
-                      const SizedBox(width: AppSpacing.sm),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: palette.accentSoft,
-                          borderRadius: AppRadius.small,
-                        ),
-                        child: Text(
-                          '${athlete.birthYear}',
-                          style: AppTextStyles.laneRank.copyWith(
-                            fontSize: 12,
-                            color: palette.textPrimary,
-                            fontWeight: FontWeight.w600,
-                          ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.clubName.copyWith(
+                          color: palette.textSecondary,
                         ),
                       ),
                     ],
-                    const SizedBox(width: AppSpacing.xs),
-                    Icon(
-                      Icons.chevron_right_rounded,
-                      color: palette.textMuted,
-                    ),
-                  ],
+                  ),
                 ),
-              ),
+                const SizedBox(width: AppSpacing.xs),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  color: palette.textMuted,
+                ),
+              ],
             ),
           ),
-        );
-      },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAthleteResultCard(
+      AppColorPalette palette, AthleteSearchItem athlete) {
+    final displayName = StringUtils.formatAthleteName(athlete.name);
+    final clubDisplay = athlete.clubName.trim().isNotEmpty
+        ? StringUtils.toTitleCase(athlete.clubName)
+        : 'Ferdi';
+    final initials = _initialsFor(displayName);
+
+    return SoftGlassPanel(
+      tier: GlassTier.card,
+      borderRadius: AppRadius.large,
+      padding: EdgeInsets.zero,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: AppRadius.large,
+          onTap: () => _selectAthlete(athlete),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.md,
+              vertical: AppSpacing.sm + 4,
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: palette.primary.withAlpha(24),
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: palette.primary.withAlpha(70),
+                    ),
+                  ),
+                  child: Text(
+                    initials,
+                    style: TextStyle(
+                      fontFamily: AppTextStyles.displayFontFamily,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                      color: palette.primary,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        displayName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.athleteName.copyWith(
+                          color: palette.textPrimary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        clubDisplay,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.clubName.copyWith(
+                          color: palette.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (athlete.birthYear != null) ...[
+                  const SizedBox(width: AppSpacing.sm),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: palette.accentSoft,
+                      borderRadius: AppRadius.small,
+                    ),
+                    child: Text(
+                      '${athlete.birthYear}',
+                      style: AppTextStyles.laneRank.copyWith(
+                        fontSize: 12,
+                        color: palette.textPrimary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(width: AppSpacing.xs),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  color: palette.textMuted,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -605,9 +746,7 @@ class _RoleChoiceCard extends StatelessWidget {
   final String title;
   final String description;
   final Color accentColor;
-  final String? badgeText;
   final Widget? trailing;
-  final bool muted;
   final VoidCallback onTap;
 
   const _RoleChoiceCard({
@@ -617,9 +756,7 @@ class _RoleChoiceCard extends StatelessWidget {
     required this.title,
     required this.description,
     required this.accentColor,
-    this.badgeText,
     this.trailing,
-    this.muted = false,
     required this.onTap,
   });
 
@@ -636,10 +773,8 @@ class _RoleChoiceCard extends StatelessWidget {
         child: InkWell(
           borderRadius: AppRadius.rounded,
           onTap: onTap,
-          child: Opacity(
-            opacity: muted ? 0.72 : 1.0,
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.lg),
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.lg),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -661,40 +796,13 @@ class _RoleChoiceCard extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                title,
-                                style: AppTextStyles.raceTitle.copyWith(
-                                  fontFamily: AppTextStyles.displayFontFamily,
-                                  color: palette.textPrimary,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                            if (badgeText != null) ...[
-                              const SizedBox(width: AppSpacing.sm),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: palette.surfaceSecondary,
-                                  borderRadius: AppRadius.full,
-                                  border: Border.all(color: palette.border),
-                                ),
-                                child: Text(
-                                  badgeText!,
-                                  style: AppTextStyles.badge.copyWith(
-                                    color: palette.textSecondary,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ],
+                        Text(
+                          title,
+                          style: AppTextStyles.raceTitle.copyWith(
+                            fontFamily: AppTextStyles.displayFontFamily,
+                            color: palette.textPrimary,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                         const SizedBox(height: 6),
                         Text(
@@ -719,7 +827,6 @@ class _RoleChoiceCard extends StatelessWidget {
             ),
           ),
         ),
-      ),
-    );
+      );
   }
 }

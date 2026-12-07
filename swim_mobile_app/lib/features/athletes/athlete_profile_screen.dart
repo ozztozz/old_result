@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/components/ambient_canvas.dart';
 import '../../core/components/app_bottom_sheet.dart';
@@ -171,6 +172,7 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
   }
 
   Future<void> _toggleFavorite() async {
+    HapticFeedback.lightImpact();
     final added =
         await FavoriteAthletesService.instance.toggleFavorite(widget.athleteId);
     if (!mounted) return;
@@ -238,7 +240,7 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
                 onPressed: () => Navigator.of(context).pop(),
                 icon: Icon(Icons.close_rounded, color: palette.textSecondary),
                 tooltip: 'Kapat',
-                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
               ),
             ],
           ),
@@ -359,13 +361,20 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
     );
   }
 
+  double _bottomListPadding(BuildContext context) {
+    final safeBottom = MediaQuery.viewPaddingOf(context).bottom;
+    return widget.singleTabSheet
+        ? (AppSpacing.lg + safeBottom)
+        : (64 + AppSpacing.md + safeBottom + AppSpacing.lg);
+  }
+
   Widget _buildLoadingSkeleton(BuildContext context) {
     return ListView(
       padding: EdgeInsets.fromLTRB(
         AppSpacing.s20,
         AppSpacing.s12,
         AppSpacing.s20,
-        64 + AppSpacing.md + MediaQuery.of(context).padding.bottom + AppSpacing.lg,
+        _bottomListPadding(context),
       ),
       children: [
         const AppSkeleton.line(width: 140, height: 14),
@@ -437,6 +446,7 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
     final selectedChip = _selectedCourseIndex == 0 ? chip50 : chip25;
 
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(
@@ -452,6 +462,7 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
             ],
             selectedChip: selectedChip,
             onSelected: (label) {
+              HapticFeedback.selectionClick();
               setState(() {
                 _selectedCourseIndex = label == chip50 ? 0 : 1;
               });
@@ -466,10 +477,7 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
                       AppSpacing.s20,
                       AppSpacing.sm,
                       AppSpacing.s20,
-                      64 +
-                          AppSpacing.md +
-                          MediaQuery.of(context).padding.bottom +
-                          AppSpacing.lg,
+                      _bottomListPadding(context),
                     ),
                     child: EmptyStateWidget(
                       title: 'Kayıtlı PB Bulunamadı',
@@ -480,26 +488,20 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
                     ),
                   ),
                 )
-              : ListView(
+              : ListView.separated(
                   padding: EdgeInsets.fromLTRB(
                     AppSpacing.s20,
                     AppSpacing.xs,
                     AppSpacing.s20,
-                    64 +
-                        AppSpacing.md +
-                        MediaQuery.of(context).padding.bottom +
-                        AppSpacing.lg,
+                    _bottomListPadding(context),
                   ),
-                  children: [
-                    for (int i = 0; i < groupedPbs.length; i++) ...[
-                      if (i > 0) AppSpacing.v12,
-                      _buildStrokeSection(
-                        palette,
-                        groupedPbs.keys.elementAt(i),
-                        groupedPbs.values.elementAt(i),
-                      ),
-                    ],
-                  ],
+                  itemCount: groupedPbs.length,
+                  separatorBuilder: (_, __) => AppSpacing.v12,
+                  itemBuilder: (context, i) => _buildStrokeSection(
+                    palette,
+                    groupedPbs.keys.elementAt(i),
+                    groupedPbs.values.elementAt(i),
+                  ),
                 ),
         ),
       ],
@@ -537,6 +539,7 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
     final selectedChip = _selectedCourseIndex == 0 ? chip50 : chip25;
 
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(
@@ -552,6 +555,7 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
             ],
             selectedChip: selectedChip,
             onSelected: (label) {
+              HapticFeedback.selectionClick();
               setState(() {
                 _selectedCourseIndex = label == chip50 ? 0 : 1;
               });
@@ -566,10 +570,7 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
                       AppSpacing.s20,
                       AppSpacing.sm,
                       AppSpacing.s20,
-                      64 +
-                          AppSpacing.md +
-                          MediaQuery.of(context).padding.bottom +
-                          AppSpacing.lg,
+                      _bottomListPadding(context),
                     ),
                     child: EmptyStateWidget(
                       title: 'Baraj Bilgisi Bulunamadı',
@@ -585,10 +586,7 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
                     AppSpacing.s20,
                     AppSpacing.xs,
                     AppSpacing.s20,
-                    64 +
-                        AppSpacing.md +
-                        MediaQuery.of(context).padding.bottom +
-                        AppSpacing.lg,
+                    _bottomListPadding(context),
                   ),
                   children: [
                     _buildSeasonBarajCard(palette, havuzFilter),
@@ -735,10 +733,11 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
 
     return SoftGlassPanel(
       level: 2,
+      width: double.infinity,
       borderRadius: AppRadius.cardRadius,
       padding: AppSpacing.cardPadding,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
@@ -868,7 +867,7 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
               decoration: BoxDecoration(
                 color: palette.statusWarningBg,
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: AppRadius.small,
                 border: Border.all(
                   color: palette.statusWarning.withAlpha(65),
                 ),
@@ -1008,10 +1007,11 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
 
     return SoftGlassPanel(
       level: 2,
+      width: double.infinity,
       borderRadius: AppRadius.cardRadius,
       padding: AppSpacing.cardPadding,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
@@ -1060,13 +1060,16 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
                       color: Colors.transparent,
                       child: InkWell(
                         borderRadius: AppRadius.medium,
-                        onTap: () => PbHistorySheet.show(
-                          context,
-                          athleteId: widget.athleteId,
-                          pb: pb,
-                          strokeLabel: strokeName,
-                          repository: widget.repository,
-                        ),
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          PbHistorySheet.show(
+                            context,
+                            athleteId: widget.athleteId,
+                            pb: pb,
+                            strokeLabel: strokeName,
+                            repository: widget.repository,
+                          );
+                        },
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(minHeight: 44),
                           child: Container(
@@ -1078,21 +1081,7 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
                                 width: 1.0,
                               ),
                             ),
-                            child: Stack(
-                              children: [
-                                Positioned(
-                                  top: 6,
-                                  right: 6,
-                                  child: Container(
-                                    width: 5,
-                                    height: 5,
-                                    decoration: BoxDecoration(
-                                      color: palette.accent,
-                                      shape: BoxShape.circle,
-                                    ),
-                                  ),
-                                ),
-                                Padding(
+                            child: Padding(
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: AppSpacing.xs,
                                     vertical: AppSpacing.sm,
@@ -1179,9 +1168,7 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
                                                     color: palette.primary
                                                         .withValues(
                                                             alpha: 0.14),
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                            6),
+                                                    borderRadius: AppRadius.small,
                                                   ),
                                                   child: Text(
                                                     'Rudolph ${pb.rudolphPoints}',
@@ -1207,17 +1194,11 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
                                                   ),
                                                   decoration: BoxDecoration(
                                                     color: (pb.trPoints != null
-                                                            ? (palette.isDark
-                                                                ? const Color(
-                                                                    0xFFA78BFA)
-                                                                : const Color(
-                                                                    0xFF7C3AED))
+                                                            ? palette.secondary
                                                             : palette.textMuted)
                                                         .withValues(
                                                             alpha: 0.14),
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                            6),
+                                                    borderRadius: AppRadius.small,
                                                   ),
                                                   child: Text(
                                                     pb.trPoints != null
@@ -1230,11 +1211,7 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
                                                       fontWeight:
                                                           FontWeight.w700,
                                                       color: pb.trPoints != null
-                                                          ? (palette.isDark
-                                                              ? const Color(
-                                                                  0xFFA78BFA)
-                                                              : const Color(
-                                                                  0xFF7C3AED))
+                                                          ? palette.secondary
                                                           : palette.textMuted,
                                                       fontFeatures: const [
                                                         FontFeature
@@ -1250,8 +1227,6 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
                                     ),
                                   ),
                                 ),
-                              ],
-                            ),
                           ),
                         ),
                       ),
@@ -1292,10 +1267,7 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
         AppSpacing.s20,
         AppSpacing.sm,
         AppSpacing.s20,
-        64 +
-            AppSpacing.md +
-            MediaQuery.of(context).padding.bottom +
-            AppSpacing.lg,
+        _bottomListPadding(context),
       ),
       children: [
         // 1. Scout Teknik Değerlendirme Raporu
@@ -1482,7 +1454,7 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
                         margin: const EdgeInsets.only(right: 8),
                         decoration: BoxDecoration(
                           color: palette.primary.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: AppRadius.small,
                         ),
                         child: Text(
                           '${peakRudolphPb.rudolphPoints}/20 Rudolph',
@@ -1555,7 +1527,7 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
                         margin: const EdgeInsets.only(right: 8),
                         decoration: BoxDecoration(
                           color: palette.accent.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: AppRadius.small,
                         ),
                         child: Text(
                           '${peakPb.points} FINA',
@@ -1726,7 +1698,7 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
                       margin: const EdgeInsets.only(right: 8),
                       decoration: BoxDecoration(
                         color: palette.primary.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: AppRadius.small,
                       ),
                       child: Text(
                         'En Güçlü',
@@ -1788,7 +1760,7 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
                       color: idx == 0
                           ? palette.primary.withValues(alpha: 0.12)
                           : palette.surfaceSecondary,
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: AppRadius.small,
                       border: Border.all(
                         color: idx == 0
                             ? palette.primary.withValues(alpha: 0.45)
@@ -1854,9 +1826,9 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
           children: [
             for (int i = 0; i < top.length; i++) ...[
               if (i > 0) ...[
-                const SizedBox(height: 8),
+                AppSpacing.vSm,
                 Divider(color: palette.divider, height: 1),
-                const SizedBox(height: 8),
+                AppSpacing.vSm,
               ],
               Row(
                 children: [
@@ -1895,7 +1867,7 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
                     ),
                     decoration: BoxDecoration(
                       color: palette.primary.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: AppRadius.small,
                     ),
                     child: Text(
                       'Sadece ${((top[i]['_diff_cs'] as int) / 100.0).toStringAsFixed(2)} sn',
@@ -2005,11 +1977,11 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
               Row(
                 children: [
                   Icon(
-                    Icons.auto_awesome_rounded,
+                    Icons.history_rounded,
                     size: 16,
                     color: palette.primary,
                   ),
-                  const SizedBox(width: 8),
+                  AppSpacing.hSm,
                   Expanded(
                     child: Text(
                       'En Güncel PB: ${latestPb.distance}m ${latestPb.strokeLabel} (${SwimTimeFormatter.formatCs(latestPb.timeCs)})'

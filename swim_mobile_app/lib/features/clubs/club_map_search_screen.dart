@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
@@ -224,7 +225,7 @@ class _ClubMapSearchScreenState extends State<ClubMapSearchScreen> {
                       Expanded(
                         child: SoftGlassPanel(
                           level: 2,
-                          borderRadius: BorderRadius.circular(14),
+                          borderRadius: AppRadius.inputRadius,
                           padding: const EdgeInsets.symmetric(horizontal: 12),
                           child: Row(
                             children: [
@@ -233,10 +234,15 @@ class _ClubMapSearchScreenState extends State<ClubMapSearchScreen> {
                                 size: 18,
                                 color: palette.textSecondary,
                               ),
-                              const SizedBox(width: 8),
+                              AppSpacing.hSm,
                               Expanded(
                                 child: TextField(
                                   controller: _searchController,
+                                  textInputAction: TextInputAction.search,
+                                  onSubmitted: (_) {
+                                    HapticFeedback.selectionClick();
+                                    _loadMapClubs();
+                                  },
                                   onChanged: (_) {
                                     _debounce?.cancel();
                                     _debounce = Timer(

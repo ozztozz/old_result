@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../core/components/ambient_canvas.dart';
 import '../../core/components/app_skeleton.dart';
 import '../../core/components/empty_state_widget.dart';
@@ -175,13 +176,15 @@ class _RelaySimulatorScreenState extends State<RelaySimulatorScreen> {
               _buildHeader(context, palette),
               Expanded(
                 child: ListView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
                   padding: EdgeInsets.fromLTRB(
                     AppSpacing.s20,
                     AppSpacing.xs,
                     AppSpacing.s20,
                     64 +
                         AppSpacing.md +
-                        MediaQuery.of(context).padding.bottom +
+                        MediaQuery.viewPaddingOf(context).bottom +
                         AppSpacing.lg,
                   ),
                   children: [
@@ -271,6 +274,7 @@ class _RelaySimulatorScreenState extends State<RelaySimulatorScreen> {
                               child: TextField(
                                 controller: _clubSearchCtrl,
                                 focusNode: _clubSearchFocusNode,
+                                textInputAction: TextInputAction.search,
                                 onChanged: _onClubSearchChanged,
                                 style: TextStyle(
                                   fontFamily: AppTextStyles.fontFamily,
@@ -390,6 +394,7 @@ class _RelaySimulatorScreenState extends State<RelaySimulatorScreen> {
                         chips: relayChips,
                         selectedChip: selectedRelayLabel,
                         onSelected: (label) {
+                          HapticFeedback.selectionClick();
                           final match = _relayOptions.firstWhere(
                             (r) => r.$2 == label,
                             orElse: () => _relayOptions.first,
@@ -590,7 +595,7 @@ class _RelaySimulatorScreenState extends State<RelaySimulatorScreen> {
     final yearField = SoftGlassPanel(
       level: 3,
       height: 40,
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: AppRadius.cardRadius,
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s12),
       animationDuration: const Duration(milliseconds: 180),
       fillAlphaOverride: palette.isDark

@@ -132,7 +132,8 @@ class SwimApp extends StatelessWidget {
               );
             },
             home: kIsWeb
-                ? (SelectedAthleteService.instance.hasSelectedAthlete
+                ? (SelectedAthleteService.instance.hasSelectedAthlete ||
+                        SelectedClubService.instance.hasSelectedClub
                     ? MainNavigationContainer(repository: repository)
                     : OnboardingScreen(repository: repository))
                 : SplashScreen(repository: repository),

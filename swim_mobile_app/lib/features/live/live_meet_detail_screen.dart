@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../../core/components/ambient_canvas.dart';
 import '../../core/components/empty_state_widget.dart';
@@ -400,9 +401,10 @@ class _LiveMeetDetailScreenState extends State<LiveMeetDetailScreen>
                                       child: ModernFilterChipBar(
                                         chips: filterChips,
                                         selectedChip: _selectedFilter,
-                                        onSelected: (chip) => setState(
-                                          () => _selectedFilter = chip,
-                                        ),
+                                        onSelected: (chip) {
+                                          HapticFeedback.selectionClick();
+                                          setState(() => _selectedFilter = chip);
+                                        },
                                       ),
                                     ),
                                   ),

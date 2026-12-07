@@ -213,13 +213,15 @@ class _MeetSearchScreenState extends State<MeetSearchScreen> {
               _buildHeader(context, palette),
               Expanded(
                 child: ListView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
                   padding: EdgeInsets.fromLTRB(
                     AppSpacing.s20,
                     AppSpacing.xs,
                     AppSpacing.s20,
                     64 +
                         AppSpacing.md +
-                        MediaQuery.of(context).padding.bottom +
+                        MediaQuery.viewPaddingOf(context).bottom +
                         AppSpacing.lg,
                   ),
                   children: [
@@ -378,7 +380,7 @@ class _MeetSearchScreenState extends State<MeetSearchScreen> {
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
       decoration: BoxDecoration(
         color: palette.surface,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: AppRadius.inputRadius,
         border: Border.all(
           color: palette.border.withValues(alpha: 0.6),
           width: 1,
@@ -398,6 +400,7 @@ class _MeetSearchScreenState extends State<MeetSearchScreen> {
           Expanded(
             child: TextField(
               controller: _queryController,
+              textInputAction: TextInputAction.search,
               onChanged: (_) => _onFilterTextChanged(),
               style: TextStyle(
                 fontFamily: AppTextStyles.fontFamily,
@@ -421,12 +424,16 @@ class _MeetSearchScreenState extends State<MeetSearchScreen> {
             ),
           ),
           if (_queryController.text.isNotEmpty)
-            GestureDetector(
-              onTap: () {
+            IconButton(
+              tooltip: 'Aramayı temizle',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+              visualDensity: VisualDensity.compact,
+              onPressed: () {
                 _queryController.clear();
                 _onFilterTextChanged();
               },
-              child: Icon(
+              icon: Icon(
                 Icons.close_outlined,
                 size: 18,
                 color: palette.textSecondary,
@@ -580,7 +587,7 @@ class _MeetSearchScreenState extends State<MeetSearchScreen> {
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s12),
       decoration: BoxDecoration(
         color: palette.surfaceSecondary,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: AppRadius.buttonRadius,
         border: Border.all(
           color: palette.border.withValues(alpha: 0.45),
         ),
@@ -588,10 +595,11 @@ class _MeetSearchScreenState extends State<MeetSearchScreen> {
       child: Row(
         children: [
           Icon(icon, size: 16, color: palette.textSecondary),
-          const SizedBox(width: 8),
+          AppSpacing.hSm,
           Expanded(
             child: TextField(
               controller: controller,
+              textInputAction: TextInputAction.search,
               onChanged: (_) => _onFilterTextChanged(),
               style: TextStyle(
                 fontFamily: AppTextStyles.fontFamily,
@@ -615,12 +623,16 @@ class _MeetSearchScreenState extends State<MeetSearchScreen> {
             ),
           ),
           if (controller.text.isNotEmpty)
-            GestureDetector(
-              onTap: () {
+            IconButton(
+              tooltip: 'Temizle',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+              visualDensity: VisualDensity.compact,
+              onPressed: () {
                 controller.clear();
                 _onFilterTextChanged();
               },
-              child: Icon(
+              icon: Icon(
                 Icons.close_rounded,
                 size: 15,
                 color: palette.textSecondary,
