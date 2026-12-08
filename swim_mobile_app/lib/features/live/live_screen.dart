@@ -30,6 +30,7 @@ import '../../shared/widgets/live_result_row.dart';
 import '../../shared/widgets/modern_filter_chips.dart';
 import '../../shared/widgets/modern_segmented_tab_bar.dart';
 import '../athletes/athlete_profile_screen.dart';
+import '../meets/meet_club_cards_screen.dart';
 import 'live_race_results_screen.dart';
 
 /// TYF Yüzme Sonuçları — Canlı Müsabakalar Ekranı
@@ -1786,6 +1787,55 @@ class _LiveScreenState extends State<LiveScreen>
                               style: TextStyle(
                                 fontFamily: AppTextStyles.fontFamily,
                                 fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: onContrast,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                  if ((meet.meetId ?? 0) > 0) ...[
+                    AppSpacing.hSm,
+                    GestureDetector(
+                      key: const ValueKey('meet_club_cards_button'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => MeetClubCardsScreen(
+                              meetId: meet.meetId!,
+                              meetName: meet.name,
+                              repository: widget.repository,
+                            ),
+                          ),
+                        );
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.s12,
+                          vertical: AppSpacing.xs,
+                        ),
+                        decoration: BoxDecoration(
+                          color: palette.gold.withValues(alpha: 0.16),
+                          borderRadius: AppRadius.small,
+                          border: Border.all(
+                            color: palette.gold.withValues(alpha: 0.45),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.workspace_premium_rounded,
+                              size: 13,
+                              color: palette.gold,
+                            ),
+                            AppSpacing.hXs,
+                            Text(
+                              'Başarı Kartları',
+                              style: AppTextStyles.badge.copyWith(
                                 fontWeight: FontWeight.w700,
                                 color: onContrast,
                               ),

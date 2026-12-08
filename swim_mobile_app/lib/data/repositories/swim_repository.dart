@@ -1,3 +1,7 @@
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
+
 import '../../core/network/api_client.dart';
 import '../models/meet.dart';
 import '../models/race_result.dart';
@@ -6,6 +10,7 @@ import '../models/live_meet.dart';
 import '../models/tyf_news.dart';
 import '../models/calendar_event.dart';
 import '../models/baraj_rule.dart';
+import '../models/club_achievement_card.dart';
 
 /// Mobil API Servislerini Yöneten Ana Veri Deposu (Repository)
 class SwimRepository {
@@ -488,6 +493,88 @@ class SwimRepository {
     final res =
         await apiClient.get('/clubs/baraj-status/', queryParameters: query);
     return ClubBarajStatusResponse.fromJson(res.data as Map<String, dynamic>);
+  }
+
+  final Map<String, Uint8List> _clubCardImageCache = {};
+
+  /// Müsabaka Adil Kulüp Başarı Kartları (JSON API)
+  Future<MeetClubCardsReport> getMeetClubCards(
+    int meetId, {
+    String? league,
+    String? province,
+    int? clubId,
+    bool includeSummary = true,
+  }) async {
+    final query = <String, dynamic>{
+      'include_summary': includeSummary ? '1' : '0',
+    };
+    if (league != null && league.trim().isNotEmpty) {
+      query['league'] = league.trim().toLowerCase();
+    }
+    if (province != null && province.trim().isNotEmpty) {
+      query['province'] = province.trim();
+    }
+    if (clubId != null && clubId > 0) {
+      query['club_id'] = clubId.toString();
+    }
+
+    final res = await apiClient.get(
+      '/meets/$meetId/club-cards/',
+      queryParameters: query,
+      options: Options(receiveTimeout: const Duration(seconds: 45)),
+    );
+    return MeetClubCardsReport.fromJson(res.data as Map<String, dynamic>);
+  }
+
+  /// Kulüp başarı kartı PNG URL'i (Post 1080x1080 veya Story 1080x1920)
+  String buildClubCardImageUrl(
+    int meetId,
+    int clubId, {
+    String format = 'post',
+    String? category,
+  }) {
+    final base = apiClient.dio.options.baseUrl.replaceAll(RegExp(r'/$'), '');
+    final params = <String>['format=$format'];
+    if (category != null && category.trim().isNotEmpty) {
+      params.add('category=${Uri.encodeQueryComponent(category.trim())}');
+    }
+    return '$base/meets/$meetId/club-cards/$clubId/image/?${params.join('&')}';
+  }
+
+  /// Kulüp başarı kartı PNG baytlarını bellek önbellekli indirir (Post/Story önizleme için)
+  Future<Uint8List> fetchClubCardImageBytes(
+    int meetId,
+    int clubId, {
+    String format = 'post',
+    String? category,
+  }) async {
+    final cacheKey = '$meetId|$clubId|$format|${category ?? ''}';
+    final cached = _clubCardImageCache[cacheKey];
+    if (cached != null) return cached;
+
+    final query = <String, dynamic>{'format': format};
+    if (category != null && category.trim().isNotEmpty) {
+      query['category'] = category.trim();
+    }
+    final res = await apiClient.dio.get<List<int>>(
+      '/meets/$meetId/club-cards/$clubId/image/',
+      queryParameters: query,
+      options: Options(
+        responseType: ResponseType.bytes,
+        headers: {'Accept': 'image/png'},
+        receiveTimeout: const Duration(seconds: 45),
+      ),
+    );
+    final raw = res.data;
+    if (raw == null || raw.isEmpty) {
+      throw StateError('Kart görseli alınamadı.');
+    }
+    final bytes = Uint8List.fromList(raw);
+    if (_clubCardImageCache.length >= 24) {
+      _clubCardImageCache.remove(_clubCardImageCache.keys.first);
+    }
+    _clubCardImageCache[cacheKey] = bytes;
+    return bytes;
   }
 }
 
