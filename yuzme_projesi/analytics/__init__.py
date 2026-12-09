@@ -1,0 +1,52 @@
+# -*- coding: utf-8 -*-
+"""Adil Kulüp Başarı Kartı Motoru (Fair Club Achievement Engine) analitik paketi."""
+
+from .club_cards import (
+    ALL_RANKED_CATEGORIES,
+    CATEGORY_META,
+    EB_SHRINKAGE_K_DEFAULT,
+    LEAGUE_BASIS_TEXT,
+    LEAGUE_SPECS,
+    MIN_RANK_GROUP_SIZE,
+    MIN_VALID_STARTS,
+    WILSON_Z_DEFAULT,
+    ClubAchievementEngine,
+    EngineConfig,
+    LeagueSpec,
+    LeagueTier,
+    build_methodology_footnote,
+    classify_league,
+    compute_inverse_gini,
+    compute_normalized_shannon_entropy,
+    compute_scope_rankings,
+    empirical_bayes_shrinkage,
+    filter_mad_outliers,
+    wilson_lower_bound,
+)
+from .schema_adapter import MeetInfo, SchemaFieldMapping, SwimmingSchemaAdapter
+
+__all__ = [
+    "ALL_RANKED_CATEGORIES",
+    "CATEGORY_META",
+    "EB_SHRINKAGE_K_DEFAULT",
+    "LEAGUE_BASIS_TEXT",
+    "LEAGUE_SPECS",
+    "MIN_RANK_GROUP_SIZE",
+    "MIN_VALID_STARTS",
+    "WILSON_Z_DEFAULT",
+    "ClubAchievementEngine",
+    "EngineConfig",
+    "LeagueSpec",
+    "LeagueTier",
+    "MeetInfo",
+    "SchemaFieldMapping",
+    "SwimmingSchemaAdapter",
+    "build_methodology_footnote",
+    "classify_league",
+    "compute_inverse_gini",
+    "compute_normalized_shannon_entropy",
+    "compute_scope_rankings",
+    "empirical_bayes_shrinkage",
+    "filter_mad_outliers",
+    "wilson_lower_bound",
+]

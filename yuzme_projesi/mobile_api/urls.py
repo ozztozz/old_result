@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 from django.urls import path
-from . import views_config, views_meets, views_athletes, views_live, views_tools
+from . import views_config, views_meets, views_athletes, views_live, views_tools, views_club_cards
 from sonuclar import live_sse
 
 app_name = 'mobile_api'
@@ -15,6 +15,8 @@ urlpatterns = [
     path('meets/<int:meet_id>/', views_meets.get_meet_detail, name='meet_detail'),
     path('meets/<int:meet_id>/participants/', views_meets.get_meet_participants, name='meet_participants'),
     path('meets/<int:meet_id>/results/', views_meets.get_meet_results, name='meet_results'),
+    path('meets/<int:meet_id>/club-cards/', views_club_cards.get_meet_club_cards, name='meet_club_cards'),
+    path('meets/<int:meet_id>/club-cards/<int:club_id>/image/', views_club_cards.get_meet_club_card_image, name='meet_club_card_image'),
 
     # 3. Sporcular, PB Karnesi & Favoriler
     path('athletes/<int:athlete_id>/', views_athletes.get_athlete_detail, name='athlete_detail'),

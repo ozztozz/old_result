@@ -97,29 +97,40 @@ DATABASES = {
     }
 }
 
-# Redis Cache + Güçlü Geri Dönüş (Failover: Redis kapalıysa SQLite'a kesintisiz düşer)
+# Redis Cache + Güçlü Geri Dönüş (Failover: Redis kapalıysa veya django_redis kurulu değilse LocMemCache'e düşer)
+import importlib.util as _importlib_util
+
 REDIS_URL = os.environ.get("REDIS_URL", "redis://127.0.0.1:6379/0")
 DJANGO_REDIS_IGNORE_EXCEPTIONS = True
 DJANGO_REDIS_LOG_IGNORED_EXCEPTIONS = True
 
-CACHES = {
-    "default": {
-        "BACKEND": "django_redis.cache.RedisCache",
-        "LOCATION": REDIS_URL,
-        "TIMEOUT": 600,  # 10 dakika varsayılan önbellek süresi
-        "KEY_PREFIX": "yuzme",
-        "OPTIONS": {
-            "CLIENT_CLASS": "django_redis.client.DefaultClient",
-            "IGNORE_EXCEPTIONS": True,
-            "SOCKET_CONNECT_TIMEOUT": 1,
-            "SOCKET_TIMEOUT": 1,
-            "CONNECTION_POOL_KWARGS": {
-                "max_connections": 64,
-                "retry_on_timeout": True,
+if _importlib_util.find_spec("django_redis") is not None:
+    CACHES = {
+        "default": {
+            "BACKEND": "django_redis.cache.RedisCache",
+            "LOCATION": REDIS_URL,
+            "TIMEOUT": 600,  # 10 dakika varsayılan önbellek süresi
+            "KEY_PREFIX": "yuzme",
+            "OPTIONS": {
+                "CLIENT_CLASS": "django_redis.client.DefaultClient",
+                "IGNORE_EXCEPTIONS": True,
+                "SOCKET_CONNECT_TIMEOUT": 1,
+                "SOCKET_TIMEOUT": 1,
+                "CONNECTION_POOL_KWARGS": {
+                    "max_connections": 64,
+                    "retry_on_timeout": True,
+                },
             },
-        },
+        }
     }
-}
+else:
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+            "LOCATION": "yuzme-local-cache",
+            "TIMEOUT": 600,
+        }
+    }
 
 AUTH_PASSWORD_VALIDATORS = [
     {
@@ -150,5 +161,42 @@ STATICFILES_DIRS = [BASE_DIR / "static"] if (BASE_DIR / "static").exists() else 
 # Media files (APK uploads, documents)
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
+
+# Adil Kulüp Başarı Kartı Motoru (Fair Club Achievement Engine) Yapılandırması
+CLUB_CARDS_FONT_DIR = Path(
+    os.environ.get(
+        "CLUB_CARDS_FONT_DIR",
+        str(ROOT_DIR / "swim_mobile_app" / "assets" / "fonts"),
+    )
+)
+CLUB_CARDS_FONTS = {
+    "display_extrabold": CLUB_CARDS_FONT_DIR / "PlusJakartaSans-800.ttf",
+    "display_bold": CLUB_CARDS_FONT_DIR / "PlusJakartaSans-700.ttf",
+    "body_bold": CLUB_CARDS_FONT_DIR / "Inter-Bold.ttf",
+    "body_semibold": CLUB_CARDS_FONT_DIR / "Inter-SemiBold.ttf",
+    "body_medium": CLUB_CARDS_FONT_DIR / "Inter-Medium.ttf",
+    "body_regular": CLUB_CARDS_FONT_DIR / "Inter-Regular.ttf",
+    "mono_bold": CLUB_CARDS_FONT_DIR / "JetBrainsMono-700.ttf",
+    "mono_medium": CLUB_CARDS_FONT_DIR / "JetBrainsMono-500.ttf",
+}
+CLUB_CARDS_CONFIG = {
+    "min_valid_starts": 8,
+    "min_rank_group_size": 5,
+    "min_baseline_athletes": 5,
+    "min_depth_athletes": 5,
+    "min_z_prior_races": 3,
+    "z_lookback_races": 5,
+    "z_threshold": 1.5,
+    "mad_outlier_multiplier": 4.0,
+    "wilson_z": 1.96,
+    "eb_shrinkage_k": 8.0,
+    "baseline_days": 180,
+    "depth_weight": 0.6,
+    "stability_weight": 0.4,
+    "depth_athlete_score_mode": "sum",  # "sum" veya "best"
+    "youth_share_weight": 0.5,
+    "youth_rudolph_weight": 0.5,
+    "max_cards_per_club": 2,
+}
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

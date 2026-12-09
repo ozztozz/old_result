@@ -14,11 +14,16 @@ import '../../core/services/selected_club_service.dart';
 import '../../core/theme/tokens/tokens.dart';
 import '../../core/utils/responsive.dart';
 import '../../core/utils/string_utils.dart';
+import '../../core/utils/ui_essentials.dart';
 import '../../data/models/athlete.dart';
+import '../../data/models/club_achievement_card.dart';
 import '../../data/models/meet.dart';
 import '../../data/repositories/swim_repository.dart';
 import '../../shared/widgets/animated_count_text.dart';
 import '../../shared/widgets/brand_header_bar.dart';
+import '../../shared/widgets/club_achievement_card_widget.dart';
+import '../../shared/widgets/modern_filter_chips.dart';
+import '../meets/meet_club_cards_screen.dart';
 import '../meets/meet_search_screen.dart';
 
 /// Kulüp Profili, İletişim/Sosyal Medya Kartı ve Sporcuları
@@ -41,9 +46,19 @@ class ClubDetailScreen extends StatefulWidget {
 }
 
 class _ClubDetailScreenState extends State<ClubDetailScreen> {
+  final ScrollController _scrollController = ScrollController();
+
   bool _isLoading = true;
   String? _error;
   ClubDetailModel? _detail;
+
+  // Kulübün son müsabakaları ve seçili müsabaka başarı kartları
+  bool _isLoadingMeets = true;
+  List<MeetSummary> _recentMeets = [];
+  MeetSummary? _selectedCardMeet;
+  bool _isLoadingClubCards = false;
+  String? _clubCardsError;
+  ClubCardsEntry? _clubCardsEntry;
 
   @override
   void initState() {
@@ -51,11 +66,18 @@ class _ClubDetailScreenState extends State<ClubDetailScreen> {
     _loadDetail();
   }
 
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
   Future<void> _loadDetail() async {
     setState(() {
       _isLoading = true;
       _error = null;
     });
+    _loadRecentMeets();
     try {
       final detail = await widget.repository.getClubDetail(widget.clubId);
       if (!mounted) return;
@@ -68,6 +90,72 @@ class _ClubDetailScreenState extends State<ClubDetailScreen> {
       setState(() {
         _error = e.toString();
         _isLoading = false;
+      });
+    }
+  }
+
+  Future<void> _loadRecentMeets() async {
+    setState(() {
+      _isLoadingMeets = true;
+      _clubCardsError = null;
+    });
+    try {
+      final meets = await widget.repository.searchMeets(
+        clubId: widget.clubId,
+        page: 1,
+      );
+      if (!mounted) return;
+      final recent = meets.take(8).toList();
+      setState(() {
+        _recentMeets = recent;
+        _isLoadingMeets = false;
+      });
+      if (recent.isNotEmpty) {
+        final target = (_selectedCardMeet != null &&
+                recent.any((m) => m.id == _selectedCardMeet!.id))
+            ? _selectedCardMeet!
+            : recent.first;
+        await _loadClubCardsForMeet(target);
+      } else {
+        setState(() {
+          _selectedCardMeet = null;
+          _clubCardsEntry = null;
+        });
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isLoadingMeets = false;
+        _clubCardsError = 'Kulübün müsabaka geçmişi alınamadı.';
+      });
+    }
+  }
+
+  Future<void> _loadClubCardsForMeet(MeetSummary meet) async {
+    setState(() {
+      _selectedCardMeet = meet;
+      _isLoadingClubCards = true;
+      _clubCardsError = null;
+    });
+    try {
+      final report = await widget.repository.getMeetClubCards(
+        meet.id,
+        clubId: widget.clubId,
+        includeSummary: true,
+      );
+      if (!mounted || _selectedCardMeet?.id != meet.id) return;
+      final matched = report.clubs.where((c) => c.clubId == widget.clubId).firstOrNull ??
+          (report.clubs.isNotEmpty ? report.clubs.first : null);
+      setState(() {
+        _clubCardsEntry = matched;
+        _isLoadingClubCards = false;
+      });
+    } catch (_) {
+      if (!mounted || _selectedCardMeet?.id != meet.id) return;
+      setState(() {
+        _clubCardsEntry = null;
+        _clubCardsError = 'Bu müsabaka için başarı kartı hesaplanamadı.';
+        _isLoadingClubCards = false;
       });
     }
   }
@@ -95,18 +183,21 @@ class _ClubDetailScreenState extends State<ClubDetailScreen> {
   Widget build(BuildContext context) {
     final palette = context.palette;
 
-    return Scaffold(
-      backgroundColor: palette.background,
-      body: AmbientBackground(
-        child: SafeArea(
-          bottom: false,
-          child: ResponsiveCenter(
-            maxWidth: 1040,
-            child: Column(
-              children: [
-                _buildTopBar(palette),
-                Expanded(child: _buildBody(palette)),
-              ],
+    return PrimaryScrollController(
+      controller: _scrollController,
+      child: Scaffold(
+        backgroundColor: palette.background,
+        body: AmbientBackground(
+          child: SafeArea(
+            bottom: false,
+            child: ResponsiveCenter(
+              maxWidth: 1040,
+              child: Column(
+                children: [
+                  _buildTopBar(palette),
+                  Expanded(child: _buildBody(palette)),
+                ],
+              ),
             ),
           ),
         ),
@@ -201,38 +292,214 @@ class _ClubDetailScreenState extends State<ClubDetailScreen> {
     final club = _detail!;
     return RefreshIndicator(
       onRefresh: _loadDetail,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.lg,
-          AppSpacing.xs,
-          AppSpacing.lg,
-          AppSpacing.xxl,
-        ),
-        children: [
-          if (club.hasContactInfo && context.isMasterDetail)
-            IntrinsicHeight(
-              child: Row(
+      child: Scrollbar(
+        controller: _scrollController,
+        child: ListView(
+          controller: _scrollController,
+          padding: EdgeInsets.only(
+            top: AppSpacing.xs,
+            bottom: BottomPadding.of(context, minimum: AppSpacing.xxl),
+          ),
+          children: [
+            Padding(
+              padding: AppSpacing.paddingHorizontalLg,
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(child: _buildHeaderCard(palette, club)),
-                  const SizedBox(width: AppSpacing.md),
-                  Expanded(child: _buildContactCard(palette, club)),
+                  if (club.hasContactInfo && context.isMasterDetail)
+                    IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(child: _buildHeaderCard(palette, club)),
+                          AppSpacing.hMd,
+                          Expanded(child: _buildContactCard(palette, club)),
+                        ],
+                      ),
+                    )
+                  else ...[
+                    _buildHeaderCard(palette, club),
+                    if (club.hasContactInfo) ...[
+                      AppSpacing.vMd,
+                      _buildContactCard(palette, club),
+                    ],
+                  ],
+                  AppSpacing.vLg,
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: SectionHeader(title: 'Müsabaka Başarı Kartları'),
+                      ),
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => ClubCardsMetricGuideSheet.show(context),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.xs,
+                            vertical: AppSpacing.xs,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.help_outline_rounded,
+                                size: 15,
+                                color: palette.primary,
+                              ),
+                              AppSpacing.hXs,
+                              Text(
+                                'Metrikler ne demek?',
+                                style: AppTextStyles.badge.copyWith(
+                                  color: palette.primary,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ],
               ),
-            )
-          else ...[
-            _buildHeaderCard(palette, club),
-            if (club.hasContactInfo) ...[
-              AppSpacing.vMd,
-              _buildContactCard(palette, club),
-            ],
+            ),
+            AppSpacing.vSm,
+            _buildAchievementCardsSection(palette),
+            Padding(
+              padding: AppSpacing.paddingHorizontalLg,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  AppSpacing.vLg,
+                  const SectionHeader(title: 'Kulüp Özeti ve Aktif Yaş Dağılımı'),
+                  AppSpacing.vSm,
+                  _buildSummaryCard(palette, club.summary),
+                ],
+              ),
+            ),
           ],
-          AppSpacing.vLg,
-          SectionHeader(title: 'Kulüp Özeti ve Aktif Yaş Dağılımı'),
-          AppSpacing.vSm,
-          _buildSummaryCard(palette, club.summary),
-        ],
+        ),
       ),
+    );
+  }
+
+  Widget _buildAchievementCardsSection(AppColorPalette palette) {
+    if (_isLoadingMeets) {
+      return const Padding(
+        padding: AppSpacing.paddingHorizontalLg,
+        child: AppSkeleton.card(height: 180),
+      );
+    }
+
+    if (_recentMeets.isEmpty) {
+      return Padding(
+        padding: AppSpacing.paddingHorizontalLg,
+        child: EmptyStateWidget(
+          icon: Icons.workspace_premium_outlined,
+          title: 'Başarı kartı için müsabaka kaydı yok',
+          message:
+              'Kulübün resmi müsabaka sonuçları yüklendiğinde objektif başarı kartları burada görünür.',
+        ),
+      );
+    }
+
+    final selectedMeet = _selectedCardMeet ?? _recentMeets.first;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Kenardan kenara yatay son müsabaka seçici
+        SizedBox(
+          height: 40,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: AppSpacing.paddingHorizontalLg,
+            itemCount: _recentMeets.length,
+            separatorBuilder: (_, __) => AppSpacing.hSm,
+            itemBuilder: (_, index) {
+              final meet = _recentMeets[index];
+              final shortName = StringUtils.toTitleCase(meet.name);
+              final label = shortName.length > 34
+                  ? '${shortName.substring(0, 33)}…'
+                  : shortName;
+              return ModernFilterChip(
+                label: label,
+                isSelected: selectedMeet.id == meet.id,
+                onTap: () => _loadClubCardsForMeet(meet),
+              );
+            },
+          ),
+        ),
+        AppSpacing.v12,
+        Padding(
+          padding: AppSpacing.paddingHorizontalLg,
+          child: _isLoadingClubCards
+              ? const AppSkeleton.card(height: 210)
+              : _clubCardsError != null
+                  ? EmptyStateWidget(
+                      icon: Icons.analytics_outlined,
+                      title: 'Başarı kartı yüklenemedi',
+                      message: _clubCardsError!,
+                      actionText: 'Tekrar Dene',
+                      onAction: () => _loadClubCardsForMeet(selectedMeet),
+                    )
+                  : (_clubCardsEntry == null ||
+                          (_clubCardsEntry!.achievementCards.isEmpty &&
+                              _clubCardsEntry!.unifiedMetrics.isEmpty))
+                      ? EmptyStateWidget(
+                          icon: Icons.workspace_premium_outlined,
+                          title: 'Bu müsabakada kulüp kartı üretilmedi',
+                          message:
+                              'Farklı bir müsabaka seçerek kulübün başarı kartlarını inceleyebilirsiniz.',
+                        )
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            ClubUnifiedCardWidget(
+                              entry: _clubCardsEntry!,
+                              repository: widget.repository,
+                              showClubHeader: false,
+                              initiallyExpandAll: true,
+                            ),
+                            AppSpacing.v12,
+                            SizedBox(
+                              width: double.infinity,
+                              child: OutlinedButton.icon(
+                                onPressed: () {
+                                  Navigator.of(context).push(
+                                    MaterialPageRoute(
+                                      builder: (_) => MeetClubCardsScreen(
+                                        meetId: selectedMeet.id,
+                                        meetName: selectedMeet.name,
+                                        repository: widget.repository,
+                                        highlightClubId: widget.clubId,
+                                      ),
+                                    ),
+                                  );
+                                },
+                                icon: const Icon(
+                                  Icons.workspace_premium_rounded,
+                                  size: 18,
+                                ),
+                                label: const Text(
+                                  'Müsabakanın Tüm Kulüp Kartlarını Gör',
+                                ),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: palette.primary,
+                                  side: BorderSide(color: palette.border),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: AppRadius.buttonRadius,
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: AppSpacing.s12,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+        ),
+      ],
     );
   }
 
