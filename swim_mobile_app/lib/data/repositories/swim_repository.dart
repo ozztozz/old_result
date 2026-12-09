@@ -489,5 +489,41 @@ class SwimRepository {
         await apiClient.get('/clubs/baraj-status/', queryParameters: query);
     return ClubBarajStatusResponse.fromJson(res.data as Map<String, dynamic>);
   }
+
+  /// 2027 Federasyon Karması (13-16 Yaş) sporcu puanı ve detayları
+  Future<Map<String, dynamic>> getFederasyonKarmasiAthlete(
+    int athleteId, {
+    String mode = 'simulation',
+  }) async {
+    final res = await apiClient.get(
+      '/federasyon-karmasi/athlete/$athleteId/',
+      queryParameters: {'mode': mode},
+    );
+    return (res.data['data'] as Map<String, dynamic>?) ?? {};
+  }
+
+  /// 2027 Federasyon Karması (13-16 Yaş) Türkiye & Bölge sıralaması
+  Future<Map<String, dynamic>> getFederasyonKarmasiRankings({
+    required int birthYear,
+    required String gender,
+    String mode = 'simulation',
+    int? bolge,
+    int limit = 100,
+  }) async {
+    final query = <String, dynamic>{
+      'birth_year': birthYear.toString(),
+      'gender': gender,
+      'mode': mode,
+      'limit': limit.toString(),
+    };
+    if (bolge != null && bolge >= 1 && bolge <= 6) {
+      query['bolge'] = bolge.toString();
+    }
+    final res = await apiClient.get(
+      '/federasyon-karmasi/rankings/',
+      queryParameters: query,
+    );
+    return (res.data['data'] as Map<String, dynamic>?) ?? {};
+  }
 }
 

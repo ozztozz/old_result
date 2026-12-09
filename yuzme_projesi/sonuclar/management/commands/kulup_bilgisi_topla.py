@@ -113,11 +113,10 @@ def _fetch_club_info(kulup_adi: str, sehir: str | None, serper_keys: str | list[
     q_places = f"{core_name} {sehir_str} yüzme".strip()
 
     search_data = _serper_post("search", q_search, serper_keys, num=10)
-    places_data = _serper_post("places", q_places, serper_keys, num=5)
 
     organic = search_data.get("organic", [])
-    places = places_data.get("places", [])
     kg = search_data.get("knowledgeGraph", {})
+    places = search_data.get("places", []) or []
 
     page_context = ""
     skip_domains = (
@@ -131,6 +130,19 @@ def _fetch_club_info(kulup_adi: str, sehir: str | None, serper_keys: str | list[
             if txt:
                 page_context = f"\n--- Web Sayfası ({u}) ---\n{txt}\n"
                 break
+
+    # Serper kotasını korumak için /search içinde Knowledge Graph adresi,
+    # inline places veya web sayfasında harita linki yoksa /places çağrısı yap.
+    has_location_in_search = bool(
+        places
+        or kg.get("address")
+        or kg.get("cid")
+        or ("google.com/maps" in page_context.lower())
+        or ("maps.app.goo.gl" in page_context.lower())
+    )
+    if not has_location_in_search:
+        places_data = _serper_post("places", q_places, serper_keys, num=5)
+        places = places_data.get("places", []) or []
 
     context_payload = {
         "knowledgeGraph": kg,

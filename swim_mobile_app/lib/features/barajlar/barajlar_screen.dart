@@ -9,6 +9,7 @@ import '../../data/repositories/swim_repository.dart';
 import '../../shared/widgets/app_page_shell.dart';
 import '../../shared/widgets/baraj_event_selector.dart';
 import '../../shared/widgets/formatted_summary_view.dart';
+import 'federasyon_karmasi_screen.dart';
 
 /// Resmi TYF Katılım & Harcırah Barajları Ekranı
 class BarajlarScreen extends StatefulWidget {
@@ -202,6 +203,59 @@ class _BarajlarScreenState extends State<BarajlarScreen> {
       ],
       body: Column(
         children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+            child: SoftGlassPanel(
+              level: 2,
+              borderRadius: AppRadius.cardRadius,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              child: InkWell(
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => FederasyonKarmasiScreen(
+                        repository: widget.repository,
+                      ),
+                    ),
+                  );
+                },
+                borderRadius: AppRadius.cardRadius,
+                child: Row(
+                  children: [
+                    Icon(Icons.stars_rounded, size: 22, color: palette.accent),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '2027 Federasyon Karması (13–16 Yaş)',
+                            style: TextStyle(
+                              fontFamily: AppTextStyles.fontFamily,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w800,
+                              color: palette.textPrimary,
+                            ),
+                          ),
+                          Text(
+                            '1–9 Puan hesaplama, TR & Bölge sıralaması',
+                            style: TextStyle(
+                              fontFamily: AppTextStyles.fontFamily,
+                              fontSize: 11.5,
+                              color: palette.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(Icons.chevron_right_rounded, color: palette.accent),
+                  ],
+                ),
+              ),
+            ),
+          ),
           const SizedBox(height: 4),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),

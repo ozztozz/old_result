@@ -3,7 +3,14 @@ from itertools import permutations
 from django.db.models import Min, Q
 from django.utils import timezone
 from django.views.decorators.http import require_GET
-from sonuclar.models import Kulup, YarisSonucu
+from sonuclar.models import Kulup, Sporcu, YarisSonucu
+from .federasyon_karmasi import (
+    AGE_GROUP_CONFIG,
+    compute_karma_rankings,
+    get_official_meets_status,
+    get_thresholds_payload,
+    score_athlete_from_db,
+)
 from .utils import (
     api_response,
     api_error,
@@ -336,3 +343,67 @@ def get_highlights_feed(request):
         })
 
     return api_response({'data': feed}, request=request, cache_seconds=15)
+
+
+@require_GET
+@cache_api_response(60)
+def get_federasyon_karmasi_athlete(request, athlete_id: int):
+    """
+    2027 Federasyon Karması (13-16 Yaş) sporcu puanını hesaplar.
+    Parametre: mode=simulation (varsayılan, tüm 50m PB) | official (17-20 Ara 2026 & 14-17 Nis 2027).
+    """
+    mode = (request.GET.get('mode') or 'simulation').strip().lower()
+    if mode not in ('simulation', 'official'):
+        mode = 'simulation'
+
+    sporcu = (
+        Sporcu.objects.select_related('birincil_kulup')
+        .only(
+            'id', 'sporcu_adi', 'dogum_yili', 'cinsiyet',
+            'birincil_kulup_id', 'birincil_kulup__id', 'birincil_kulup__kulup_adi', 'birincil_kulup__il',
+        )
+        .filter(pk=athlete_id)
+        .first()
+    )
+    if not sporcu:
+        return api_error('not_found', 'Sporcu bulunamadı', status=404)
+
+    payload = score_athlete_from_db(sporcu, mode=mode)
+    payload['official_meets_status'] = get_official_meets_status()
+    return api_response({'data': payload}, request=request, cache_seconds=60)
+
+
+@require_GET
+@cache_api_response(120)
+def get_federasyon_karmasi_rankings(request):
+    """
+    2027 Federasyon Karması (13-16 Yaş) Türkiye ve Bölge sıralamalarını döner.
+    Parametreler: birth_year (2011..2014), gender (Kadın|Erkek),
+                  mode (simulation|official), bolge (0=Tümü, 1..6), limit (varsayılan 100).
+    """
+    raw_year = (request.GET.get('birth_year') or '2014').strip()
+    birth_year = int(raw_year) if raw_year.isdigit() else 2014
+    if birth_year not in AGE_GROUP_CONFIG:
+        return api_error('invalid_param', 'birth_year 2011 ile 2014 arasında olmalıdır.', status=400)
+
+    gender = (request.GET.get('gender') or 'Kadın').strip()
+    mode = (request.GET.get('mode') or 'simulation').strip().lower()
+    if mode not in ('simulation', 'official'):
+        mode = 'simulation'
+
+    raw_bolge = (request.GET.get('bolge') or '0').strip()
+    bolge = int(raw_bolge) if raw_bolge.isdigit() and int(raw_bolge) in (1, 2, 3, 4, 5, 6) else None
+
+    raw_limit = (request.GET.get('limit') or '100').strip()
+    limit = min(300, max(10, int(raw_limit))) if raw_limit.isdigit() else 100
+
+    payload = compute_karma_rankings(
+        birth_year=birth_year,
+        gender=gender,
+        mode=mode,
+        bolge=bolge,
+        limit=limit,
+    )
+    payload['thresholds'] = get_thresholds_payload(birth_year, gender)
+    payload['official_meets_status'] = get_official_meets_status()
+    return api_response({'data': payload}, request=request, cache_seconds=120)

@@ -41,5 +41,15 @@ urlpatterns = [
     path('news-feed/', views_meets.get_news_feed, name='news_feed'),
     path('calendar/', views_meets.get_event_calendar, name='event_calendar'),
     path('barajlar/', views_meets.get_barajlar_list, name='barajlar_list'),
+    path(
+        'federasyon-karmasi/athlete/<int:athlete_id>/',
+        views_tools.get_federasyon_karmasi_athlete,
+        name='federasyon_karmasi_athlete',
+    ),
+    path(
+        'federasyon-karmasi/rankings/',
+        views_tools.get_federasyon_karmasi_rankings,
+        name='federasyon_karmasi_rankings',
+    ),
 ]
 

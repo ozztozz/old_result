@@ -18,6 +18,7 @@ import '../../data/repositories/swim_repository.dart';
 import '../../shared/widgets/athlete_info_card.dart';
 import '../../shared/widgets/baraj_event_selector.dart';
 import '../../shared/widgets/baraj_status_table.dart';
+import '../barajlar/federasyon_karmasi_screen.dart';
 import '../../shared/widgets/brand_header_bar.dart';
 import '../../shared/widgets/formatted_summary_view.dart';
 import '../../shared/widgets/modern_filter_chips.dart';
@@ -537,10 +538,65 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
     const chip50 = '50m Uzun Kulvar';
     const chip25 = '25m Kısa Kulvar';
     final selectedChip = _selectedCourseIndex == 0 ? chip50 : chip25;
+    final dy = _athlete?.birthYear;
+    final isKarmaAge = dy != null && dy >= 2011 && dy <= 2014;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (isKarmaAge)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.s20,
+              AppSpacing.s12,
+              AppSpacing.s20,
+              0,
+            ),
+            child: SoftGlassPanel(
+              level: 2,
+              borderRadius: AppRadius.cardRadius,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              child: InkWell(
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  final rawG = (_athlete?.gender ?? '').toLowerCase();
+                  final g = (rawG.contains('erkek') || rawG == 'e' || rawG == 'm')
+                      ? 'Erkek'
+                      : 'Kadın';
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => FederasyonKarmasiScreen(
+                        repository: widget.repository,
+                        initialAthleteId: widget.athleteId,
+                        initialBirthYear: dy,
+                        initialGender: g,
+                      ),
+                    ),
+                  );
+                },
+                borderRadius: AppRadius.cardRadius,
+                child: Row(
+                  children: [
+                    Icon(Icons.stars_rounded, size: 20, color: palette.accent),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        '2027 Federasyon Karması Puanını Hesapla ($dy)',
+                        style: TextStyle(
+                          fontFamily: AppTextStyles.fontFamily,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: palette.textPrimary,
+                        ),
+                      ),
+                    ),
+                    Icon(Icons.chevron_right_rounded, color: palette.accent),
+                  ],
+                ),
+              ),
+            ),
+          ),
         Padding(
           padding: const EdgeInsets.fromLTRB(
             AppSpacing.s20,
