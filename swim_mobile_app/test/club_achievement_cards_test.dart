@@ -164,7 +164,7 @@ void main() {
     expect(find.text('Wilson Alt Sınır: %79.6'), findsOneWidget);
     expect(find.text('Sıralama Yok'), findsOneWidget);
     expect(find.text('Post / Story'), findsOneWidget);
-    expect(find.textContaining('kendi rekorunu kırdı'), findsOneWidget);
+    expect(find.textContaining('best time yaptı'), findsOneWidget);
 
     await tester.tap(find.text('Bu metrik nasıl hesaplanır?'));
     await tester.pumpAndSettle();
@@ -195,7 +195,7 @@ void main() {
     expect(find.text('KULÜP İÇİ TAKIM ÖZETİ'), findsOneWidget);
     expect(find.text('7'), findsOneWidget);
     expect(find.textContaining('Sıralama ve yüzdelik içermez'), findsOneWidget);
-    expect(find.text('TÜRKİYE'), findsNothing);
+    expect(find.text('YARIŞ'), findsNothing);
   });
 
   testWidgets('ClubUnifiedCardWidget groups all team metrics in one card and expands rows', (
@@ -290,13 +290,13 @@ void main() {
           'rankings': sampleAchievementJson['rankings'],
         },
         {
-          'category': 'category_f',
-          'code': 'F',
-          'title': 'Takım Katılımı',
+          'category': 'category_e',
+          'code': 'E',
+          'title': 'Baraj ve Final Başarısı',
           'plain_explanation':
-              'Kulübün son 6 ayda aktif sporcularının kaçı bu yarışa katıldı?',
+              'Yarışların yüzde kaçında baraj geçildi veya finale kalındı?',
           'value_display': '%68.2',
-          'detail_display': '30 / 44 aktif sporcu',
+          'detail_display': '30 / 44 baraj/final',
           'adjusted_display': '',
           'n': 44,
           'is_primary': false,
@@ -312,15 +312,15 @@ void main() {
           'rankings': sampleAchievementJson['rankings'],
         },
         {
-          'category': 'category_g',
-          'code': 'G',
-          'title': 'Branş Çeşitliliği',
+          'category': 'category_h',
+          'code': 'H',
+          'title': 'Genç ve Yeni Sporcu Başarısı',
           'plain_explanation':
-              'Kulüp tek bir stilde mi yarıştı, yoksa tüm branşlara dengeli mi yayıldı?',
-          'value_display': '%84.5',
-          'detail_display': '16 farklı branş',
+              'Küçük yaş grubu ve ilk kez yarışan sporcular takıma ne kadar katkı verdi?',
+          'value_display': '84.5',
+          'detail_display': 'Pay %45 · Ort. 52.0 puan',
           'adjusted_display': '',
-          'n': 128,
+          'n': 12,
           'is_primary': false,
           'is_featured': false,
           'active_rank': {
@@ -353,19 +353,19 @@ void main() {
     expect(find.text('TÜM TAKIM METRİKLERİ (5)'), findsOneWidget);
     expect(find.text('Puan Yükselişi'), findsOneWidget);
     expect(find.text('Diğer 1 metriği göster'), findsOneWidget);
-    expect(find.text('Branş Çeşitliliği'), findsNothing);
+    expect(find.text('Genç ve Yeni Sporcu Başarısı'), findsNothing);
 
     await tester.ensureVisible(find.text('Diğer 1 metriği göster'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Diğer 1 metriği göster'));
     await tester.pumpAndSettle();
-    expect(find.text('Branş Çeşitliliği'), findsOneWidget);
+    expect(find.text('Genç ve Yeni Sporcu Başarısı'), findsOneWidget);
 
     await tester.ensureVisible(find.text('Puan Yükselişi'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Puan Yükselişi'));
     await tester.pumpAndSettle();
-    expect(find.text('TÜRKİYE'), findsOneWidget);
+    expect(find.text('YARIŞ'), findsOneWidget);
     expect(find.text('Sıralama Yok'), findsOneWidget);
   });
 

@@ -25,6 +25,7 @@ SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "django-insecure-$vh4iepyft^#^0
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = os.environ.get("DJANGO_DEBUG", "False").lower() in ("true", "1", "yes")
+DISABLE_API_CACHE = os.environ.get("DISABLE_API_CACHE", "False").lower() in ("true", "1", "yes")
 
 ALLOWED_HOSTS = ["*"]
 CSRF_TRUSTED_ORIGINS = [
@@ -182,7 +183,13 @@ CLUB_CARDS_FONTS = {
 CLUB_CARDS_CONFIG = {
     "min_valid_starts": 8,
     "min_rank_group_size": 5,
-    "min_baseline_athletes": 5,
+    "min_pb_athletes": 4,
+    "min_baseline_athletes": 3,
+    "pb_eb_shrinkage_k": 3.0,
+    "pb_athlete_weight_cap": 3,
+    "b_eb_shrinkage_k": 3.0,
+    "b_athlete_weight_cap": 3,
+    "b_baseline_days": 365,
     "min_depth_athletes": 5,
     "min_z_prior_races": 3,
     "z_lookback_races": 5,

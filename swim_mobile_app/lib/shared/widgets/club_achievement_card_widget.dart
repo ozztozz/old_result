@@ -27,14 +27,8 @@ Color clubCardCategoryColor(AppColorPalette palette, String category) {
       return palette.accent;
     case 'category_e':
       return palette.primary;
-    case 'category_f':
-      return palette.secondary;
-    case 'category_g':
-      return palette.accent;
     case 'category_h':
       return palette.statusWarning;
-    case 'category_i':
-      return palette.statusSuccess;
     case 'club_summary':
     default:
       return palette.primary;
@@ -720,7 +714,7 @@ class _ScopeRankStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final items = <(String, ScopeRankInfo?)>[
-      ('TÜRKİYE', rankings['turkiye_genel']),
+      ('YARIŞ', rankings['turkiye_genel']),
       (StringUtils.toTurkishUpper(leagueName), rankings['lig_bazli']),
       (
         province.isUsable ? StringUtils.toTurkishUpper(province) : 'İL BAZLI',
@@ -2270,14 +2264,14 @@ class ClubCardsMetricGuideSheet extends StatelessWidget {
       (
         'category_a',
         'A · Kişisel Rekor Oranı (PB)',
-        'Sporcular kendi rekorunu ne kadar kırdı?',
-        'Daha önce derecesi olan yarışların kaçında sporcular kendi rekorunu geliştirdi. İlk kez yüzülen branşlar ayrı sayılır.',
+        'Her sporcunun kendi rekorunu kırma oranı',
+        'Tek bir sporcunun veya tek yarışlık sonuçların ortalamayı bozmaması için her sporcu en fazla 3 yarış ağırlığıyla hesaba katılır.',
       ),
       (
         'category_b',
         'B · Puan Yükselişi (TR-Rudolph)',
-        'Takım son 6 aya göre ne kadar hızlandı?',
-        'Sporcuların bu yarıştaki puanı son 6 aydaki kendi ortalamasına göre kaç puan yükseldi.',
+        'Takım son 1 yıla göre ne kadar hızlandı?',
+        'Sporcuların bu yarıştaki puanı aynı branşta son 1 yıldaki kendi ortalamasına göre kaç puan yükseldi (her sporcu en fazla 3 yarış ağırlığıyla katılır).',
       ),
       (
         'category_c',
@@ -2298,28 +2292,10 @@ class ClubCardsMetricGuideSheet extends StatelessWidget {
         'Müsabakada suya girilen yarışların yüzde kaçında baraj geçildi veya finale kalındı.',
       ),
       (
-        'category_f',
-        'F · Takım Katılım Oranı',
-        'Yaşı tutan aktif sporcuların kaçı katıldı?',
-        'Yarışın yaş sınırına uyan son 6 aydaki aktif sporcuların yüzde kaçının bu müsabakaya katıldığını gösterir (diğer yaşlar paydaya girmez).',
-      ),
-      (
-        'category_g',
-        'G · Branş Çeşitliliği',
-        'Farklı stil ve mesafelere dengeli katılım',
-        'Kulübün tek bir stilde kalmayıp tüm branşlara ne kadar dengeli dağıldığını %0–%100 arasında gösterir.',
-      ),
-      (
         'category_h',
         'H · Genç ve Yeni Sporcu Başarısı',
         'Küçük yaş ve yeni sporcuların katkısı',
         'Yarışın alt yaş grubu ile ilk kez yarışan sporcuların takımdaki payı ve yarış puanını gösterir (tek yaşlı yarışlarda yalnız yeni sporcular sayılır).',
-      ),
-      (
-        'category_i',
-        'I · Kadro Devamlılığı',
-        'Aynı yaş grubundaki sporcular devam ediyor mu?',
-        'Bu yaş grubundaki bir önceki yarıştaki sporcuların yüzde kaçının bu yarışta da takımda yer aldığını gösterir.',
       ),
     ];
 

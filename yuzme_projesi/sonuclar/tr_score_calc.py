@@ -34,6 +34,13 @@ _TR_POOLED_TABLES: Dict[str, dict] = {
     "SCM": _load_json("tr_points_0_100_scm_pooled_years.json"),
 }
 
+_TR_ROLLING3M_TABLES: Dict[str, dict] = {
+    "LCM": _load_json("tr_points_0_100_lcm_rolling3m.json"),
+    "SCM": _load_json("tr_points_0_100_scm_rolling3m.json"),
+}
+
+_TR_SELECTION_FLOORS: Dict[str, dict] = _load_json("tr_points_selection_floors.json")
+
 _AGE_8_10_LOW_TAIL_NOTE = (
     "8-10 yaşta yavaş uç filtresi uygulanmadığı için alt uç puanlar (1-10) geniş olabilir."
 )
@@ -97,6 +104,24 @@ def _score_from_thresholds(thresholds: Optional[dict], time_cs: int) -> Optional
     return 0
 
 
+def _score_from_threshold_list(thrs: Optional[list], time_cs: int) -> Optional[int]:
+    if not thrs or len(thrs) < 100:
+        return None
+    for idx in range(99, -1, -1):
+        limit_cs = thrs[idx]
+        if limit_cs is not None and time_cs <= limit_cs:
+            return idx + 1
+    return 0
+
+
+def _apply_selection_floor(raw_pts: Optional[int], floor_pts: int) -> Optional[int]:
+    """Seçici/elit branşlarda (200m Kelebek, 800m/1500m Serbest vb.) alt tabanı havuz kalitesine göre ölçekler."""
+    if raw_pts is None or floor_pts <= 0 or raw_pts <= 0:
+        return raw_pts
+    scaled = floor_pts + (100.0 - float(floor_pts)) * (float(raw_pts) / 100.0)
+    return max(0, min(100, int(round(scaled))))
+
+
 def compute_tr_points_detail(
     *,
     gender: Optional[str],
@@ -156,10 +181,13 @@ def compute_tr_points_detail(
     ev_key = f"{s_key}_{int(distance)}"
     hy_key = "H1" if (month is None or not (1 <= month <= 12) or month <= 6) else "H2"
     age_str = str(int(age))
+    sel_floor = int(
+        _TR_SELECTION_FLOORS.get(c_key, {}).get(g_key, {}).get(age_str, {}).get(ev_key, 0) or 0
+    )
 
     # Birleşik-yıl referansı (ayrı alan, otomatik olarak tr_points yerine geçmez)
     pooled_thr = pooled_table.get(g_key, {}).get(age_str, {}).get(hy_key, {}).get(ev_key)
-    pooled_pts = _score_from_thresholds(pooled_thr, time_cs)
+    pooled_pts = _apply_selection_floor(_score_from_thresholds(pooled_thr, time_cs), sel_floor)
 
     if year is None or int(year) < 2018:
         empty_resp["pooled_years_points"] = pooled_pts
@@ -167,6 +195,42 @@ def compute_tr_points_detail(
         return empty_resp
 
     yr_str = str(int(year))
+    note = _AGE_8_10_LOW_TAIL_NOTE if 8 <= age <= 10 else None
+
+    # 1. Tercih: Hareketli 3 aylık (yıl-içi [m-2, m-1, m], n >= 30) dağılım
+    if month is not None and 1 <= int(month) <= 12:
+        r3_table = _TR_ROLLING3M_TABLES.get(c_key, {})
+        r3_cell = (
+            r3_table.get(g_key, {})
+            .get(yr_str, {})
+            .get(age_str, {})
+            .get(str(int(month)), {})
+            .get(ev_key)
+        )
+        if isinstance(r3_cell, list) and len(r3_cell) == 2:
+            r3_n, r3_thrs = r3_cell
+            r3_pts = _apply_selection_floor(_score_from_threshold_list(r3_thrs, time_cs), sel_floor)
+            if r3_pts is not None:
+                r3_conf = "high" if int(r3_n) >= 100 else "medium"
+                return {
+                    "points": r3_pts,
+                    "status": "ok",
+                    "label": f"{r3_pts}/100",
+                    "course": c_key,
+                    "confidence": "normal",
+                    "confidence_flag": r3_conf,
+                    "low_confidence": False,
+                    "method_used": "rolling_3m",
+                    "n_own": int(r3_n),
+                    "n_effective": float(r3_n),
+                    "partial_year": False,
+                    "selection_floor": sel_floor,
+                    "note": note,
+                    "pooled_years_points": pooled_pts,
+                    "pooled_years_label": "yıllar birleşik referans" if pooled_pts is not None else None,
+                }
+
+    # 2. Tercih (Fallback): H1 / H2 6 aylık dağılım
     thresholds = table.get(g_key, {}).get(yr_str, {}).get(age_str, {}).get(hy_key, {}).get(ev_key)
     cell_meta = meta_root.get(g_key, {}).get(yr_str, {}).get(age_str, {}).get(hy_key, {}).get(ev_key, {})
 
@@ -195,13 +259,11 @@ def compute_tr_points_detail(
                 if prev_thr and prev_meta.get("confidence_flag") != "low":
                     effective_thresholds = _blend_thresholds(prev_thr, thresholds, m_in_half / 6.0)
 
-    pts = _score_from_thresholds(effective_thresholds, time_cs)
+    pts = _apply_selection_floor(_score_from_thresholds(effective_thresholds, time_cs), sel_floor)
     if pts is None:
         empty_resp["pooled_years_points"] = pooled_pts
         empty_resp["pooled_years_label"] = "yıllar birleşik referans" if pooled_pts is not None else None
         return empty_resp
-
-    note = _AGE_8_10_LOW_TAIL_NOTE if 8 <= age <= 10 else None
 
     return {
         "points": pts,
@@ -215,6 +277,7 @@ def compute_tr_points_detail(
         "n_own": cell_meta.get("n_own"),
         "n_effective": cell_meta.get("n_effective"),
         "partial_year": partial_yr,
+        "selection_floor": sel_floor,
         "note": note,
         "pooled_years_points": pooled_pts,
         "pooled_years_label": "yıllar birleşik referans" if pooled_pts is not None else None,

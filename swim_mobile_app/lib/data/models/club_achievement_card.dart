@@ -250,23 +250,17 @@ class ClubAchievementCardModel {
     if (plainExplanation.trim().isNotEmpty) return plainExplanation.trim();
     switch (category) {
       case 'category_a':
-        return 'Sporcular daha önce yüzdükleri yarışların kaçında kendi rekorunu kırdı?';
+        return 'Yarışa katılan sporcular ortalama hangi oranda best time yaptı?';
       case 'category_b':
-        return 'Sporcuların puanı son 6 aydaki kendi ortalamasına göre kaç puan arttı?';
+        return 'Sporcuların puanı son 1 yıldaki kendi ortalamasına göre kaç puan arttı?';
       case 'category_c':
         return 'Sporcular beklenen sürelerinden çok daha hızlı ne kadar yarıştı?';
       case 'category_d':
         return 'Başarı tek bir sporcuda mı, yoksa tüm takıma dengeli mi dağılmış?';
       case 'category_e':
         return 'Yarışların yüzde kaçında baraj geçildi veya finale kalındı?';
-      case 'category_f':
-        return 'Kulübün son 6 ayda aktif sporcularının kaçı bu yarışa katıldı?';
-      case 'category_g':
-        return 'Kulüp tek bir stilde mi yarıştı, yoksa tüm branşlara dengeli mi yayıldı?';
       case 'category_h':
         return 'Küçük yaş grubu ve ilk kez yarışan sporcular takıma ne kadar katkı verdi?';
-      case 'category_i':
-        return 'Bir önceki yarıştaki sporcuların kaçı bu yarışta da takımda yer aldı?';
       case 'club_summary':
       default:
         return 'Bu kulüp 8 geçerli yarışın altında kaldığı için sıralamaya girmez; sadece yarış özeti gösterilir.';
@@ -275,11 +269,8 @@ class ClubAchievementCardModel {
 
   /// Küçük örneklem düzeltmesinin herkesin anlayacağı 1 cümlelik açıklaması.
   String get adjustmentPlainExplanation {
-    if (category == 'category_b' || category == 'category_h') {
+    if (category == 'category_a' || category == 'category_b' || category == 'category_h') {
       return 'Az sporcusu olan takımlarda tek bir yarışın sonucu bozmaması için puan lig ortalamasıyla dengelenir.';
-    }
-    if (category == 'category_g') {
-      return 'Kulübün farklı stil ve mesafelere ne kadar dengeli dağıldığını %0 ile %100 arasında gösterir.';
     }
     return 'Az yarışla çıkan yüksek oranların büyük takımları haksız yere geçmemesi için sıralama adil taban puanla yapılır.';
   }

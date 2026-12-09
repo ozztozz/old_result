@@ -4,6 +4,7 @@ import json
 import re
 from functools import wraps
 from typing import Any, Dict, Optional, Tuple
+from django.conf import settings
 from django.core.cache import cache
 from django.http import HttpResponse, JsonResponse
 
@@ -137,10 +138,10 @@ def api_response(data: Any, status: int = 200, request=None, cache_seconds: int 
     resp['Access-Control-Allow-Methods'] = 'GET, POST, OPTIONS'
     resp['Access-Control-Allow-Headers'] = 'X-App-Key, Content-Type, If-None-Match, Authorization'
 
-    if cache_seconds > 0:
+    if cache_seconds > 0 and not (settings.DEBUG or getattr(settings, 'DISABLE_API_CACHE', False)):
         resp['Cache-Control'] = f'public, max-age={cache_seconds}'
     else:
-        resp['Cache-Control'] = 'no-cache, must-revalidate'
+        resp['Cache-Control'] = 'no-store, no-cache, must-revalidate'
 
     return resp
 
@@ -158,7 +159,7 @@ def cache_api_response(ttl: int):
     def decorator(view_func):
         @wraps(view_func)
         def _wrapped(request, *args, **kwargs):
-            if request.method != 'GET' or ttl <= 0:
+            if request.method != 'GET' or ttl <= 0 or settings.DEBUG or getattr(settings, 'DISABLE_API_CACHE', False):
                 return view_func(request, *args, **kwargs)
 
             raw_key = f"{request.scheme}://{request.get_host()}{request.get_full_path()}"

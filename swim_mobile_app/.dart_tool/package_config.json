@@ -393,9 +393,9 @@
     },
     {
       "name": "package_config",
-      "rootUri": "file:///C:/Users/OZDEN/AppData/Local/Pub/Cache/hosted/pub.dev/package_config-3.0.0",
+      "rootUri": "file:///C:/Users/OZDEN/AppData/Local/Pub/Cache/hosted/pub.dev/package_config-2.2.0",
       "packageUri": "lib/",
-      "languageVersion": "3.11"
+      "languageVersion": "3.4"
     },
     {
       "name": "package_info_plus",
@@ -495,9 +495,9 @@
     },
     {
       "name": "shared_preferences",
-      "rootUri": "file:///C:/Users/OZDEN/AppData/Local/Pub/Cache/hosted/pub.dev/shared_preferences-2.5.6",
+      "rootUri": "file:///C:/Users/OZDEN/AppData/Local/Pub/Cache/hosted/pub.dev/shared_preferences-2.5.5",
       "packageUri": "lib/",
-      "languageVersion": "3.11"
+      "languageVersion": "3.9"
     },
     {
       "name": "shared_preferences_android",
@@ -609,9 +609,9 @@
     },
     {
       "name": "url_launcher",
-      "rootUri": "file:///C:/Users/OZDEN/AppData/Local/Pub/Cache/hosted/pub.dev/url_launcher-6.3.3",
+      "rootUri": "file:///C:/Users/OZDEN/AppData/Local/Pub/Cache/hosted/pub.dev/url_launcher-6.3.2",
       "packageUri": "lib/",
-      "languageVersion": "3.11"
+      "languageVersion": "3.6"
     },
     {
       "name": "url_launcher_android",
@@ -723,9 +723,9 @@
     },
     {
       "name": "xml",
-      "rootUri": "file:///C:/Users/OZDEN/AppData/Local/Pub/Cache/hosted/pub.dev/xml-7.0.1",
+      "rootUri": "file:///C:/Users/OZDEN/AppData/Local/Pub/Cache/hosted/pub.dev/xml-6.6.1",
       "packageUri": "lib/",
-      "languageVersion": "3.11"
+      "languageVersion": "3.8"
     },
     {
       "name": "yaml",

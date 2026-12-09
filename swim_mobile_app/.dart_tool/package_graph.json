@@ -137,7 +137,7 @@
     },
     {
       "name": "url_launcher",
-      "version": "6.3.3",
+      "version": "6.3.2",
       "dependencies": [
         "flutter",
         "url_launcher_android",
@@ -172,7 +172,7 @@
     },
     {
       "name": "shared_preferences",
-      "version": "2.5.6",
+      "version": "2.5.5",
       "dependencies": [
         "flutter",
         "shared_preferences_android",
@@ -539,6 +539,14 @@
       ]
     },
     {
+      "name": "url_launcher_platform_interface",
+      "version": "2.3.2",
+      "dependencies": [
+        "flutter",
+        "plugin_platform_interface"
+      ]
+    },
+    {
       "name": "url_launcher_windows",
       "version": "3.1.6",
       "dependencies": [
@@ -548,21 +556,12 @@
       ]
     },
     {
-      "name": "url_launcher_web",
-      "version": "2.4.3",
+      "name": "url_launcher_android",
+      "version": "6.3.30",
       "dependencies": [
         "flutter",
-        "flutter_web_plugins",
-        "url_launcher_platform_interface",
-        "web"
-      ]
-    },
-    {
-      "name": "url_launcher_platform_interface",
-      "version": "2.3.2",
-      "dependencies": [
-        "flutter",
-        "plugin_platform_interface"
+        "meta",
+        "url_launcher_platform_interface"
       ]
     },
     {
@@ -584,6 +583,16 @@
       ]
     },
     {
+      "name": "url_launcher_web",
+      "version": "2.4.3",
+      "dependencies": [
+        "flutter",
+        "flutter_web_plugins",
+        "url_launcher_platform_interface",
+        "web"
+      ]
+    },
+    {
       "name": "url_launcher_ios",
       "version": "6.4.2",
       "dependencies": [
@@ -593,12 +602,20 @@
       ]
     },
     {
-      "name": "url_launcher_android",
-      "version": "6.3.30",
+      "name": "shared_preferences_platform_interface",
+      "version": "2.4.2",
+      "dependencies": [
+        "flutter",
+        "plugin_platform_interface"
+      ]
+    },
+    {
+      "name": "shared_preferences_foundation",
+      "version": "2.5.7",
       "dependencies": [
         "flutter",
         "meta",
-        "url_launcher_platform_interface"
+        "shared_preferences_platform_interface"
       ]
     },
     {
@@ -614,21 +631,11 @@
       ]
     },
     {
-      "name": "shared_preferences_web",
-      "version": "2.4.3",
+      "name": "shared_preferences_android",
+      "version": "2.4.23",
       "dependencies": [
         "flutter",
-        "flutter_web_plugins",
-        "shared_preferences_platform_interface",
-        "web"
-      ]
-    },
-    {
-      "name": "shared_preferences_platform_interface",
-      "version": "2.4.2",
-      "dependencies": [
-        "flutter",
-        "plugin_platform_interface"
+        "shared_preferences_platform_interface"
       ]
     },
     {
@@ -644,20 +651,13 @@
       ]
     },
     {
-      "name": "shared_preferences_foundation",
-      "version": "2.5.7",
+      "name": "shared_preferences_web",
+      "version": "2.4.3",
       "dependencies": [
         "flutter",
-        "meta",
-        "shared_preferences_platform_interface"
-      ]
-    },
-    {
-      "name": "shared_preferences_android",
-      "version": "2.4.23",
-      "dependencies": [
-        "flutter",
-        "shared_preferences_platform_interface"
+        "flutter_web_plugins",
+        "shared_preferences_platform_interface",
+        "web"
       ]
     },
     {
@@ -765,7 +765,7 @@
     },
     {
       "name": "xml",
-      "version": "7.0.1",
+      "version": "6.6.1",
       "dependencies": [
         "collection",
         "meta",
@@ -1064,9 +1064,9 @@
     },
     {
       "name": "package_config",
-      "version": "3.0.0",
+      "version": "2.2.0",
       "dependencies": [
-        "meta"
+        "path"
       ]
     },
     {

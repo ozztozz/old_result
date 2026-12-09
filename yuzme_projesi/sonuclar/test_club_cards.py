@@ -431,7 +431,7 @@ class ClubAchievementEngineEndToEndTests(TestCase):
             self.assertEqual(c1_a["debutant_starts"], 2)
             self.assertEqual(c1_a["pb_improved_starts"], 12)
             self.assertAlmostEqual(c1_a["raw_value"], 1.0, places=9)
-            self.assertLess(c1_a["ci_lower_bound"], 1.0)  # Wilson alt sınırı
+            self.assertLess(c1_a["ci_lower_bound"], 1.0)  # Empirical-Bayes shrinkage
 
             # 4) Kategori B: bazalı olmayan sporcular dışlanır; Kulüp 3 (sadece 2 bazalı sporcu < 5) eligible=False
             c3_b = clubs[3]["metrics"]["category_b"]
@@ -471,14 +471,11 @@ class ClubAchievementEngineEndToEndTests(TestCase):
             self.assertFalse(c7_a_rk["lig_bazli"]["rank_available"])
             self.assertTrue(c7_a_rk["turkiye_genel"]["rank_available"])
 
-            # 8) Ek kategoriler (E, F, G, H, I) ve kart sayısı sınırı (1 <= kart <= 2)
+            # 8) Ek kategoriler (E, H) ve kart sayısı sınırı (1 <= kart <= 2)
             self.assertTrue(clubs[1]["metrics"]["category_e"]["available"])
-            self.assertGreater(
-                clubs[4]["metrics"]["category_g"]["raw_value"],
-                clubs[2]["metrics"]["category_g"]["raw_value"],
-            )
-            self.assertTrue(clubs[1]["metrics"]["category_f"]["eligible"])
-            self.assertTrue(clubs[1]["metrics"]["category_i"]["available"])
+            self.assertNotIn("category_f", clubs[1]["metrics"])
+            self.assertNotIn("category_g", clubs[1]["metrics"])
+            self.assertNotIn("category_i", clubs[1]["metrics"])
 
             for cid in (1, 2, 3, 4, 5, 6, 7):
                 cards = clubs[cid]["achievement_cards"]
@@ -613,20 +610,10 @@ class ClubAchievementEngineEndToEndTests(TestCase):
             self.assertEqual(rep3["meet"]["age_scope"]["label"], "11–12 Yaş")
             self.assertTrue(rep3["meet"]["age_scope"]["is_age_restricted"])
             c10 = rep3["clubs"][0]
-            # Tek kulüplü yarışta dinamik mod -> tek grup ('genel'), ama Katılım Oranı (F) paydası 10!
+            # Tek kulüplü yarışta dinamik mod -> tek grup ('genel'), yaşa uygun 180g aktif sporcu 10!
             self.assertEqual(c10["active_athletes_180d"], 35)
             self.assertEqual(c10["eligible_active_athletes_180d"], 10)
             self.assertEqual(c10["league"]["code"], "genel")
-            cf = c10["metrics"]["category_f"]
-            self.assertEqual(cf["n"], 10)
-            self.assertAlmostEqual(cf["raw_value"], 0.9, places=9)
-            # Kategori I: daha yeni olan Event 2 (15+ Yaş) yerine Event 1 (11–12 Yaş) seçilmeli!
-            ci = c10["metrics"]["category_i"]
-            self.assertTrue(ci["available"])
-            self.assertEqual(ci["previous_meet_id"], 1)
-            self.assertEqual(ci["previous_meet_athletes"], 10)
-            self.assertEqual(ci["retained_athletes"], 9)
-            self.assertAlmostEqual(ci["raw_value"], 0.9, places=9)
             # Alt yaş sınırı 11–12 yaş bandında 11 olmalı (< 12)
             self.assertEqual(c10["metrics"]["category_h"]["lower_age_cutoff"], 11)
 

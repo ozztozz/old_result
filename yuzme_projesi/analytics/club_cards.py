@@ -16,7 +16,7 @@ Mimari & İstatistiksel Kurallar:
 - Küçük Örneklem Düzeltmeleri (hesap içi yuvarlama YOK; yuvarlama yalnızca gösterimde):
     * Oran metrikleri: Wilson alt güven sınırı (z=1.96).
     * Ortalama metrikleri: Empirical-Bayes shrinkage (n/(n+k), k=8 varsayılan).
-- 8+1 Objektif Kategori (A–H + opsiyonel I); ham madalya sayısı asla ana metrik değildir.
+- 6 Objektif Kategori (A–E + H); ham madalya sayısı asla ana metrik değildir.
 """
 
 from __future__ import annotations
@@ -61,7 +61,8 @@ class EngineConfig:
 
     min_valid_starts: int = MIN_VALID_STARTS
     min_rank_group_size: int = MIN_RANK_GROUP_SIZE
-    min_baseline_athletes: int = 5
+    min_pb_athletes: int = 4
+    min_baseline_athletes: int = 3
     min_depth_athletes: int = 5
     min_z_prior_races: int = 3
     z_lookback_races: int = 5
@@ -69,6 +70,11 @@ class EngineConfig:
     mad_outlier_multiplier: float = 4.0
     wilson_z: float = WILSON_Z_DEFAULT
     eb_shrinkage_k: float = EB_SHRINKAGE_K_DEFAULT
+    pb_eb_shrinkage_k: float = 3.0
+    pb_athlete_weight_cap: int = 3
+    b_eb_shrinkage_k: float = 3.0
+    b_athlete_weight_cap: int = 3
+    b_baseline_days: int = 365
     baseline_days: int = 180
     depth_weight: float = 0.6
     stability_weight: float = 0.4
@@ -146,18 +152,18 @@ CATEGORY_META: Dict[str, Dict[str, str]] = {
         "key": "category_a",
         "badge": "KATEGORİ A · KİŞİSEL REKOR (PB)",
         "title": "Kişisel Rekor Oranı (PB)",
-        "subtitle": "Sporcuların kendi rekorunu kırma oranı",
-        "plain_explanation": "Sporcular daha önce yüzdükleri yarışların kaçında kendi rekorunu kırdı?",
-        "primary_metric_label": "Rekor Kırma Oranı",
-        "n_label": "yarış",
+        "subtitle": "Her sporcuya eşit ağırlıkla kişisel rekor oranı",
+        "plain_explanation": "Yarışa katılan sporcular ortalama hangi oranda best time yaptı?",
+        "primary_metric_label": "Sporcu Ort. Rekor Oranı",
+        "n_label": "sporcu",
     },
     "category_b": {
         "code": "B",
         "key": "category_b",
         "badge": "KATEGORİ B · PUAN YÜKSELİŞİ",
         "title": "Puan Yükselişi (TR-Rudolph)",
-        "subtitle": "Son 6 aya göre ortalama puan artışı",
-        "plain_explanation": "Sporcuların puanı son 6 aydaki kendi ortalamasına göre kaç puan arttı?",
+        "subtitle": "Son 1 yıla göre ortalama puan artışı",
+        "plain_explanation": "Sporcuların puanı son 1 yıldaki kendi ortalamasına göre kaç puan arttı?",
         "primary_metric_label": "Ortalama Puan Artışı",
         "n_label": "sporcu",
     },
@@ -191,26 +197,6 @@ CATEGORY_META: Dict[str, Dict[str, str]] = {
         "primary_metric_label": "Baraj / Final Oranı",
         "n_label": "yarış",
     },
-    "category_f": {
-        "code": "F",
-        "key": "category_f",
-        "badge": "KATEGORİ F · TAKIM KATILIMI",
-        "title": "Takım Katılım Oranı",
-        "subtitle": "Aktif sporcuların yarışa katılma oranı",
-        "plain_explanation": "Kulübün son 6 ayda aktif sporcularının kaçı bu yarışa katıldı?",
-        "primary_metric_label": "Katılım Oranı",
-        "n_label": "aktif sporcu",
-    },
-    "category_g": {
-        "code": "G",
-        "key": "category_g",
-        "badge": "KATEGORİ G · BRANŞ ÇEŞİTLİLİĞİ",
-        "title": "Branş Çeşitliliği",
-        "subtitle": "Farklı stil ve mesafelere dengeli katılım",
-        "plain_explanation": "Kulüp tek bir stilde mi yarıştı, yoksa tüm branşlara dengeli mi yayıldı?",
-        "primary_metric_label": "Çeşitlilik Puanı",
-        "n_label": "geçerli yarış",
-    },
     "category_h": {
         "code": "H",
         "key": "category_h",
@@ -220,16 +206,6 @@ CATEGORY_META: Dict[str, Dict[str, str]] = {
         "plain_explanation": "Küçük yaş grubu ve ilk kez yarışan sporcular takıma ne kadar katkı verdi?",
         "primary_metric_label": "Genç Yetenek Puanı",
         "n_label": "genç sporcu",
-    },
-    "category_i": {
-        "code": "I",
-        "key": "category_i",
-        "badge": "KATEGORİ I · KADRO DEVAMLILIĞI",
-        "title": "Kadro Devamlılığı",
-        "subtitle": "Önceki yarıştan bu yarışa devam oranı",
-        "plain_explanation": "Bir önceki yarıştaki sporcuların kaçı bu yarışta da takımda yer aldı?",
-        "primary_metric_label": "Devam Oranı",
-        "n_label": "sporcu",
     },
     "club_summary": {
         "code": "S",
@@ -249,10 +225,7 @@ ALL_RANKED_CATEGORIES: Tuple[str, ...] = (
     "category_c",
     "category_d",
     "category_e",
-    "category_f",
-    "category_g",
     "category_h",
-    "category_i",
 )
 
 
@@ -477,7 +450,7 @@ def detect_meet_age_scope(
 
     if is_restricted:
         note = (
-            f"Bu müsabakada yaş sınırı ({label}) vardır. Katılım oranı (F) ve kadro devamlılığı (I) "
+            f"Bu müsabakada yaş sınırı ({label}) vardır. Alt yaş grubu ve katılım özetleri "
             f"yalnızca bu yaş grubundaki aktif sporcular üzerinden hesaplanır."
         )
     else:
@@ -868,6 +841,63 @@ class ClubAchievementEngine:
         )
         return (tr_pts, dsv_pts)
 
+    @classmethod
+    def _compute_age_interpolated_scores(
+        cls,
+        *,
+        gender: Optional[str],
+        age: Optional[int],
+        stroke: str,
+        distance: Optional[int],
+        time_sec: Optional[float],
+        course: str,
+        ref_year: Optional[int],
+        ref_month: Optional[int],
+        ev_month: Optional[int],
+    ) -> Tuple[Optional[float], Optional[float]]:
+        """
+        Eski yarışın yapıldığı aya göre (age-1 ile age arası ev_month/12 oranında)
+        aylık yaş enterpolasyonu yaparak yıl içi yaş kaymasını önler.
+        """
+        tr_curr, dsv_curr = cls._compute_race_scores(
+            gender=gender,
+            age=age,
+            stroke=stroke,
+            distance=distance,
+            time_sec=time_sec,
+            course=course,
+            ref_year=ref_year,
+            ref_month=ref_month,
+        )
+        if ev_month is None or not (1 <= int(ev_month) < 12) or age is None or int(age) <= 8:
+            return (
+                float(tr_curr) if tr_curr is not None else None,
+                float(dsv_curr) if dsv_curr is not None else None,
+            )
+
+        tr_prev, dsv_prev = cls._compute_race_scores(
+            gender=gender,
+            age=int(age) - 1,
+            stroke=stroke,
+            distance=distance,
+            time_sec=time_sec,
+            course=course,
+            ref_year=ref_year,
+            ref_month=ref_month,
+        )
+        w = float(ev_month) / 12.0
+
+        def _interp(prev_v: Optional[int], curr_v: Optional[int]) -> Optional[float]:
+            if prev_v is not None and curr_v is not None:
+                return (1.0 - w) * float(prev_v) + w * float(curr_v)
+            if curr_v is not None:
+                return float(curr_v)
+            if prev_v is not None:
+                return float(prev_v)
+            return None
+
+        return (_interp(tr_prev, tr_curr), _interp(dsv_prev, dsv_curr))
+
     @staticmethod
     def _age_bucket(age: Optional[int]) -> int:
         if age is None:
@@ -1195,16 +1225,6 @@ class ClubAchievementEngine:
             club_province_map = self.adapter.load_club_provinces(
                 cur, work_df, fallback_city=meet_info.city
             )
-            prev_meet_athletes_map = self.adapter.load_club_previous_meet_athletes(
-                cur,
-                unique_club_ids,
-                meet_id,
-                meet_date,
-                window_days=self.cfg.baseline_days,
-                min_prev_athletes=5,
-                min_age=age_scope["min_age"],
-                max_age=age_scope["max_age"],
-            )
 
             # 4. Sporcuların geçmiş sonuçları (tek toplu sorgu)
             unique_athlete_ids = sorted({int(a) for a in work_df["athlete_id"].dropna().unique()})
@@ -1233,11 +1253,11 @@ class ClubAchievementEngine:
         prior_history_series: Dict[Tuple[int, str, str, int], List[Tuple[date, float]]] = defaultdict(
             list
         )
-        baseline_scores_by_athlete: Dict[int, List[float]] = defaultdict(list)
+        baseline_scores_by_event: Dict[Tuple[int, str, str, int], List[float]] = defaultdict(list)
         athletes_with_any_prior_race: Set[int] = set()
 
         baseline_start = (
-            (meet_date - timedelta(days=self.cfg.baseline_days)) if meet_date is not None else None
+            (meet_date - timedelta(days=self.cfg.b_baseline_days)) if meet_date is not None else None
         )
 
         hist_valid = pd.DataFrame()
@@ -1291,14 +1311,14 @@ class ClubAchievementEngine:
                     ):
                         by_val, g_norm = athlete_meta.get(aid, (None, None))
                         g_use = g_norm or _normalize_gender(row.gender)
-                        # ASSUMPTION: Yarıyıl (H1/H2) tablo kırılmasından doğan yapay negatif deltayı
-                        # önlemek için 180g bazal dereceler müsabakanın yaş/yıl/ay cetveli (kendi havuz tipi) ile puanlanır.
+                        # Eski yarışlar kendi yapıldığı yıldaki yaş grubuyla ama bugünkü müsabakanın
+                        # tam-kapsamlı yıl/ay havuzuyla puanlanır (kapsam farkını sıfırlar).
                         ref_age = (
-                            (meet_year - by_val)
-                            if (meet_year is not None and by_val is not None and by_val > 1900)
+                            (ev_date_obj.year - by_val)
+                            if (by_val is not None and by_val > 1900)
                             else (int(row.computed_age) if pd.notna(row.computed_age) else None)
                         )
-                        tr_p, dsv_p = self._compute_race_scores(
+                        tr_p, dsv_p = self._compute_age_interpolated_scores(
                             gender=g_use,
                             age=ref_age,
                             stroke=row.stroke,
@@ -1307,13 +1327,16 @@ class ClubAchievementEngine:
                             course=row.course,
                             ref_year=meet_year or ev_date_obj.year,
                             ref_month=meet_month or ev_date_obj.month,
+                            ev_month=ev_date_obj.month,
                         )
                         chosen_p = dsv_p if use_dsv_fallback else tr_p
                         if chosen_p is not None:
-                            baseline_scores_by_athlete[aid].append(float(chosen_p))
+                            baseline_scores_by_event[
+                                (aid, str(row.course), str(row.stroke), int(row.distance))
+                            ].append(float(chosen_p))
 
-        athlete_baseline_mean: Dict[int, float] = {
-            aid: float(np.mean(vals)) for aid, vals in baseline_scores_by_athlete.items() if vals
+        athlete_event_baseline_mean: Dict[Tuple[int, str, str, int], float] = {
+            ev_k: float(np.mean(vals)) for ev_k, vals in baseline_scores_by_event.items() if vals
         }
 
         # Yaş-branş sezonluk trend ve grup sigma'sı (Kategori C)
@@ -1326,7 +1349,6 @@ class ClubAchievementEngine:
         is_comparable_pb: List[bool] = []
         is_debutant_start: List[bool] = []
         is_pb_improved: List[bool] = []
-        pb_improvement_pct: List[Optional[float]] = []
 
         is_z_eligible: List[bool] = []
         z_scores_col: List[Optional[float]] = []
@@ -1340,7 +1362,6 @@ class ClubAchievementEngine:
                 is_comparable_pb.append(False)
                 is_debutant_start.append(False)
                 is_pb_improved.append(False)
-                pb_improvement_pct.append(None)
                 is_z_eligible.append(False)
                 z_scores_col.append(None)
                 expected_sec_col.append(None)
@@ -1361,18 +1382,14 @@ class ClubAchievementEngine:
                 is_comparable_pb.append(True)
                 is_debutant_start.append(False)
                 if sec < prev_pb:
-                    imp_pct = ((prev_pb - sec) / prev_pb) * 100.0
                     is_pb_improved.append(True)
-                    pb_improvement_pct.append(imp_pct)
                     running_pb[ev_key] = sec
                 else:
                     is_pb_improved.append(False)
-                    pb_improvement_pct.append(None)
             else:
                 is_comparable_pb.append(False)
                 is_debutant_start.append(True)
                 is_pb_improved.append(False)
-                pb_improvement_pct.append(None)
 
             # Kategori C: Son 5 temiz yarış (min 3) + yaş-branş trendi + MAD filtresi
             prior_pts = prior_history_series.get(ev_key)
@@ -1413,7 +1430,6 @@ class ClubAchievementEngine:
         work_df["is_comparable_pb"] = is_comparable_pb
         work_df["is_debutant_start"] = is_debutant_start
         work_df["is_pb_improved"] = is_pb_improved
-        work_df["pb_improvement_pct"] = pb_improvement_pct
         work_df["is_z_eligible"] = is_z_eligible
         work_df["z_score"] = z_scores_col
         work_df["expected_sec"] = expected_sec_col
@@ -1497,31 +1513,42 @@ class ClubAchievementEngine:
             }
             medals["total"] = medals["gold"] + medals["silver"] + medals["bronze"]
 
-            # --- Kategori A: Gelişim İvmesi ---
-            pb_comp = int(valid_df["is_comparable_pb"].sum())
+            # --- Kategori A: Sporcu Bazlı Eşit Ağırlıklı PB Oranı + Empirical-Bayes ---
+            comp_df_a = valid_df[valid_df["is_comparable_pb"]]
+            pb_comp = int(len(comp_df_a))
             debutant_starts = int(valid_df["is_debutant_start"].sum())
-            pb_imp = int(valid_df["is_pb_improved"].sum())
-            pb_rate = (pb_imp / pb_comp) if pb_comp > 0 else None
-            pb_wilson = (
-                wilson_lower_bound(pb_imp, pb_comp, z=self.cfg.wilson_z) if pb_comp > 0 else None
-            )
-            imp_vals = valid_df.loc[valid_df["is_pb_improved"], "pb_improvement_pct"].dropna()
-            avg_imp_pct = float(imp_vals.mean()) if not imp_vals.empty else 0.0
-            cat_a_eligible = meets_min_valid and pb_comp >= self.cfg.min_valid_starts
+            pb_imp = int(comp_df_a["is_pb_improved"].sum())
+            cap = max(1, int(self.cfg.pb_athlete_weight_cap))
+            weighted_pb_sum = 0.0
+            pb_weight_total = 0.0
+            pb_athletes = 0
+            for _aid_val, ath_grp in comp_df_a.groupby("athlete_id"):
+                n_i = len(ath_grp)
+                if n_i <= 0:
+                    continue
+                pb_athletes += 1
+                r_i = float(ath_grp["is_pb_improved"].sum()) / float(n_i)
+                w_i = float(min(n_i, cap))
+                weighted_pb_sum += w_i * r_i
+                pb_weight_total += w_i
+            pb_rate = (weighted_pb_sum / pb_weight_total) if pb_weight_total > 0.0 else None
+            cat_a_eligible = meets_min_valid and pb_athletes >= self.cfg.min_pb_athletes
 
             cat_a = {
                 "eligible": cat_a_eligible,
                 "has_positive_signal": pb_imp > 0,
-                "n": pb_comp,
+                "n": pb_athletes,
                 "raw_value": pb_rate,
-                "ci_lower_bound": pb_wilson,
-                "ranking_score": pb_wilson if cat_a_eligible else None,
-                "tie_breaker": avg_imp_pct,
-                "adjustment_method": f"Wilson alt güven sınırı (z={self.cfg.wilson_z})",
+                "ci_lower_bound": None,  # 2. geçişte Empirical-Bayes shrinkage ile doldurulur
+                "ranking_score": None,
+                "tie_breaker": 0.0,
+                "adjustment_method": f"Tavanlı sporcu ağırlığı (max {cap}) + Empirical-Bayes (k={self.cfg.pb_eb_shrinkage_k})",
+                "league_prior_mean": None,
+                "pb_eb_shrinkage_k": self.cfg.pb_eb_shrinkage_k,
+                "pb_athletes": pb_athletes,
                 "pb_improved_starts": pb_imp,
                 "pb_comparable_starts": pb_comp,
                 "debutant_starts": debutant_starts,
-                "avg_improvement_pct": avg_imp_pct if pb_imp > 0 else None,
                 "rankings": {},
             }
 
@@ -1530,25 +1557,40 @@ class ClubAchievementEngine:
             all_meet_avg_rudolph = (
                 float(scored_df["rudolph_score"].mean()) if not scored_df.empty else None
             )
-            per_athlete_deltas: List[float] = []
-            per_athlete_meet_means: List[float] = []
-            per_athlete_base_means: List[float] = []
+            b_cap = max(1, int(self.cfg.b_athlete_weight_cap))
+            b_weighted_delta_sum = 0.0
+            b_weighted_meet_sum = 0.0
+            b_weighted_base_sum = 0.0
+            b_weight_total = 0.0
+            matched_athletes_b = 0
             excluded_no_baseline_athletes = 0
 
             for aid_val, ath_grp in scored_df.groupby("athlete_id"):
-                base_val = athlete_baseline_mean.get(int(aid_val))
-                if base_val is None:
+                aid_int = int(aid_val)
+                matched_meet_pts: List[float] = []
+                matched_base_pts: List[float] = []
+                for r_row in ath_grp.itertuples(index=False):
+                    ev_k = (aid_int, meet_course, str(r_row.stroke), int(r_row.distance))
+                    base_val = athlete_event_baseline_mean.get(ev_k)
+                    if base_val is None:
+                        continue
+                    matched_meet_pts.append(float(r_row.rudolph_score))
+                    matched_base_pts.append(base_val)
+
+                n_i = len(matched_meet_pts)
+                if n_i <= 0:
                     excluded_no_baseline_athletes += 1
                     continue
-                m_mean = float(ath_grp["rudolph_score"].mean())
-                per_athlete_meet_means.append(m_mean)
-                per_athlete_base_means.append(base_val)
-                per_athlete_deltas.append(m_mean - base_val)
+                matched_athletes_b += 1
+                m_mean = float(np.mean(matched_meet_pts))
+                b_mean = float(np.mean(matched_base_pts))
+                w_i = float(min(n_i, b_cap))
+                b_weighted_delta_sum += w_i * (m_mean - b_mean)
+                b_weighted_meet_sum += w_i * m_mean
+                b_weighted_base_sum += w_i * b_mean
+                b_weight_total += w_i
 
-            matched_athletes_b = len(per_athlete_deltas)
-            raw_delta_b = (
-                float(np.mean(per_athlete_deltas)) if matched_athletes_b > 0 else None
-            )
+            raw_delta_b = (b_weighted_delta_sum / b_weight_total) if b_weight_total > 0.0 else None
             cat_b_eligible = (
                 meets_min_valid and matched_athletes_b >= self.cfg.min_baseline_athletes
             )
@@ -1559,15 +1601,15 @@ class ClubAchievementEngine:
                 "raw_value": raw_delta_b,
                 "ci_lower_bound": None,  # 2. geçişte Empirical-Bayes shrinkage ile doldurulur
                 "ranking_score": None,
-                "tie_breaker": float(np.mean(per_athlete_meet_means)) if per_athlete_meet_means else 0.0,
-                "adjustment_method": f"Empirical-Bayes shrinkage (k={self.cfg.eb_shrinkage_k})",
+                "tie_breaker": 0.0,
+                "adjustment_method": f"Tavanlı sporcu ağırlığı (max {b_cap}) + Empirical-Bayes (k={self.cfg.b_eb_shrinkage_k})",
                 "league_prior_mean": None,
-                "eb_shrinkage_k": self.cfg.eb_shrinkage_k,
+                "eb_shrinkage_k": self.cfg.b_eb_shrinkage_k,
                 "matched_meet_avg_rudolph": (
-                    float(np.mean(per_athlete_meet_means)) if per_athlete_meet_means else None
+                    (b_weighted_meet_sum / b_weight_total) if b_weight_total > 0.0 else None
                 ),
                 "baseline_180d_avg_rudolph": (
-                    float(np.mean(per_athlete_base_means)) if per_athlete_base_means else None
+                    (b_weighted_base_sum / b_weight_total) if b_weight_total > 0.0 else None
                 ),
                 "excluded_no_baseline_athletes": excluded_no_baseline_athletes,
                 "score_system": score_system_label,
@@ -1728,50 +1770,7 @@ class ClubAchievementEngine:
                 "rankings": {},
             }
 
-            # --- Kategori F: Katılım Genişliği (meet_athletes / yaşa uygun eligible_active_180d) ---
-            part_rate = (meet_athletes / eligible_active_180d) if eligible_active_180d > 0 else None
-            part_wilson = (
-                wilson_lower_bound(meet_athletes, eligible_active_180d, z=self.cfg.wilson_z)
-                if eligible_active_180d > 0
-                else None
-            )
-            cat_f_eligible = meets_min_valid and eligible_active_180d > 0
-            cat_f = {
-                "eligible": cat_f_eligible,
-                "has_positive_signal": meet_athletes > 0,
-                "n": eligible_active_180d,
-                "raw_value": part_rate,
-                "ci_lower_bound": part_wilson,
-                "ranking_score": part_wilson if cat_f_eligible else None,
-                "tie_breaker": float(meet_athletes),
-                "adjustment_method": f"Wilson alt güven sınırı (z={self.cfg.wilson_z})",
-                "meet_athletes": meet_athletes,
-                "eligible_active_athletes_180d": eligible_active_180d,
-                "active_athletes_180d": active_180d,
-                "age_scope_label": age_scope["label"],
-                "is_age_restricted": age_scope["is_age_restricted"],
-                "rankings": {},
-            }
-
-            # --- Kategori G: Branş Çeşitliliği (Normalize Shannon Entropisi, 0–1) ---
-            ev_counts = valid_df.groupby(["stroke", "distance"]).size().tolist()
-            distinct_club_events = len(ev_counts)
-            # ASSUMPTION: Entropi, müsabakada yüzülen toplam farklı (stil, mesafe) sayısına (K_meet) normalize edilir.
-            norm_entropy = compute_normalized_shannon_entropy(ev_counts, meet_distinct_events)
-            cat_g_eligible = meets_min_valid and norm_entropy is not None
-            cat_g = {
-                "eligible": cat_g_eligible,
-                "has_positive_signal": norm_entropy is not None and norm_entropy > 0.0,
-                "n": valid_starts,
-                "raw_value": norm_entropy,
-                "ci_lower_bound": norm_entropy,  # Deterministik dağılım ölçüsü (güven aralığı yok)
-                "ranking_score": norm_entropy if cat_g_eligible else None,
-                "tie_breaker": float(distinct_club_events),
-                "adjustment_method": "Normalize Shannon Entropisi (H / ln(K_müsabaka))",
-                "distinct_club_events": distinct_club_events,
-                "meet_distinct_events": meet_distinct_events,
-                "rankings": {},
-            }
+            distinct_club_events = int(valid_df.groupby(["stroke", "distance"]).ngroups)
 
             # --- Kategori H: Genç Yetenek Akışı (Debutant + Alt Yaş Grubu Payı & Rudolph) ---
             debutant_ath_ids = {
@@ -1835,41 +1834,6 @@ class ClubAchievementEngine:
                 "rankings": {},
             }
 
-            # --- Kategori I (Opsiyonel): Sezonluk Sürdürülebilirlik (Retention — yaş-uygun sporcular) ---
-            prev_info = prev_meet_athletes_map.get(cid_int)
-            if prev_info is not None:
-                prev_ev_id, prev_ath_set = prev_info
-                retained_cnt = len(prev_ath_set & meet_athletes_set)
-                prev_cnt = len(prev_ath_set)
-                ret_rate = retained_cnt / prev_cnt if prev_cnt > 0 else None
-                ret_wilson = wilson_lower_bound(retained_cnt, prev_cnt, z=self.cfg.wilson_z)
-                cat_i_eligible = meets_min_valid and prev_cnt >= 5
-            else:
-                prev_ev_id = None
-                retained_cnt = 0
-                prev_cnt = 0
-                ret_rate = None
-                ret_wilson = None
-                cat_i_eligible = False
-
-            cat_i = {
-                "available": prev_info is not None,
-                "eligible": cat_i_eligible,
-                "has_positive_signal": retained_cnt > 0,
-                "n": prev_cnt,
-                "raw_value": ret_rate,
-                "ci_lower_bound": ret_wilson,
-                "ranking_score": ret_wilson if cat_i_eligible else None,
-                "tie_breaker": float(retained_cnt),
-                "adjustment_method": f"Wilson alt güven sınırı (z={self.cfg.wilson_z})",
-                "previous_meet_id": prev_ev_id,
-                "previous_meet_athletes": prev_cnt,
-                "retained_athletes": retained_cnt,
-                "age_scope_label": age_scope["label"],
-                "is_age_restricted": age_scope["is_age_restricted"],
-                "rankings": {},
-            }
-
             # Kulüp içi takım özeti (yalnızca ham tanımlayıcı veriler — sıralama/yüzdelik YOK)
             max_rudolph_val = (
                 int(scored_df["rudolph_score"].max()) if not scored_df.empty else None
@@ -1925,10 +1889,7 @@ class ClubAchievementEngine:
                     "category_c": cat_c,
                     "category_d": cat_d,
                     "category_e": cat_e,
-                    "category_f": cat_f,
-                    "category_g": cat_g,
                     "category_h": cat_h,
-                    "category_i": cat_i,
                 },
                 "team_summary": team_summary,
                 "primary_card": None,
@@ -2077,7 +2038,7 @@ class ClubAchievementEngine:
         }
 
     # ------------------------------------------------------------------
-    # Empirical-Bayes Shrinkage (Ortalama Tipi Metrikler: Kategori B & H)
+    # Empirical-Bayes Shrinkage (Ortalama Tipi Metrikler: Kategori A, B & H)
     # ------------------------------------------------------------------
     def _apply_empirical_bayes_shrinkage(
         self,
@@ -2085,6 +2046,33 @@ class ClubAchievementEngine:
         *,
         rudolph_scale_max: float,
     ) -> None:
+        # Kategori A: Lig bazlı öncül (prior) sporcu ortalama PB oranı
+        a_by_league: Dict[str, List[float]] = defaultdict(list)
+        a_all: List[float] = []
+        for rec in club_records.values():
+            ma = rec["metrics"]["category_a"]
+            if ma["eligible"] and ma["raw_value"] is not None:
+                val = float(ma["raw_value"])
+                a_by_league[rec["league"]["code"]].append(val)
+                a_all.append(val)
+        a_global_prior = float(np.mean(a_all)) if a_all else 0.0
+
+        for rec in club_records.values():
+            ma = rec["metrics"]["category_a"]
+            if not ma["eligible"] or ma["raw_value"] is None:
+                continue
+            lg_vals = a_by_league.get(rec["league"]["code"])
+            prior_mean = float(np.mean(lg_vals)) if lg_vals else a_global_prior
+            eb_val = empirical_bayes_shrinkage(
+                float(ma["raw_value"]),
+                int(ma["n"]),
+                prior_mean,
+                k=self.cfg.pb_eb_shrinkage_k,
+            )
+            ma["league_prior_mean"] = prior_mean
+            ma["ci_lower_bound"] = eb_val
+            ma["ranking_score"] = eb_val
+
         # Kategori B: Lig bazlı öncül (prior) ortalama ΔRudolph
         b_by_league: Dict[str, List[float]] = defaultdict(list)
         b_all: List[float] = []
@@ -2106,7 +2094,7 @@ class ClubAchievementEngine:
                 float(mb["raw_value"]),
                 int(mb["n"]),
                 prior_mean,
-                k=self.cfg.eb_shrinkage_k,
+                k=self.cfg.b_eb_shrinkage_k,
             )
             mb["league_prior_mean"] = prior_mean
             mb["ci_lower_bound"] = eb_val
@@ -2187,7 +2175,7 @@ class ClubAchievementEngine:
                         float(nat_rk["percentile"]),
                         sample_n,
                         cat_key,
-                        {"scope": "turkiye_genel", "scope_label": "Türkiye Genel", **nat_rk},
+                        {"scope": "turkiye_genel", "scope_label": "Yarış Geneli", **nat_rk},
                     )
                 )
 
@@ -2236,27 +2224,24 @@ class ClubAchievementEngine:
             hero_val_str = f"%{raw_val * 100.0:.1f}" if raw_val is not None else "—"
             ci_str = f"Adil Sıra Puanı: %{ci_val * 100.0:.1f}" if ci_val is not None else "—"
             hero_sub = (
-                f"{m['pb_comparable_starts']} yarışın {m['pb_improved_starts']} tanesinde yeni rekor kırıldı "
-                f"({m['debutant_starts']} ilk yarış)"
-            )
-            imp_str = (
-                f"-%{m['avg_improvement_pct']:.2f}" if m["avg_improvement_pct"] is not None else "—"
+                f"{sample_n} sporcunun {m['pb_improved_starts']}/{m['pb_comparable_starts']} yarışında yeni rekor kırıldı "
+                f"(her sporcu eşit ağırlık)"
             )
             secondary = [
                 {"label": "Adil Sıra Puanı", "value": f"%{ci_val * 100.0:.1f}" if ci_val is not None else "—"},
-                {"label": "Ort. Hızlanma", "value": imp_str},
-                {"label": "Yarış Sayısı", "value": str(sample_n)},
+                {"label": "Rekor Kırılan", "value": f"{m['pb_improved_starts']}/{m['pb_comparable_starts']}"},
+                {"label": "Sporcu Sayısı", "value": str(sample_n)},
             ]
         elif cat_key == "category_b":
             sign = "+" if (raw_val is not None and raw_val > 0) else ""
             hero_val_str = f"{sign}{raw_val:.2f}" if raw_val is not None else "—"
             eb_sign = "+" if (ci_val is not None and ci_val > 0) else ""
             ci_str = f"Adil Artış: {eb_sign}{ci_val:.2f} puan" if ci_val is not None else "—"
-            hero_sub = f"Son 6 aya göre ortalama puan artışı ({sample_n} sporcu)"
+            hero_sub = f"Son 1 yıla göre ortalama puan artışı ({sample_n} sporcu)"
             secondary = [
                 {"label": "Adil Artış", "value": f"{eb_sign}{ci_val:.2f}" if ci_val is not None else "—"},
                 {
-                    "label": "Şimdi / 6 Ay",
+                    "label": "Şimdi / 1 Yıl",
                     "value": (
                         f"{m['matched_meet_avg_rudolph']:.1f} / {m['baseline_180d_avg_rudolph']:.1f}"
                         if m["matched_meet_avg_rudolph"] is not None
@@ -2297,33 +2282,7 @@ class ClubAchievementEngine:
                 {"label": "Geçen Yarış", "value": str(m["converted_starts"])},
                 {"label": "Toplam Yarış", "value": str(sample_n)},
             ]
-        elif cat_key == "category_f":
-            hero_val_str = f"%{raw_val * 100.0:.1f}" if raw_val is not None else "—"
-            ci_str = f"Adil Sıra Puanı: %{ci_val * 100.0:.1f}" if ci_val is not None else "—"
-            elig_cnt = int(m.get("eligible_active_athletes_180d") or m["active_athletes_180d"])
-            age_lbl = str(m.get("age_scope_label") or "").strip()
-            if m.get("is_age_restricted") and age_lbl:
-                hero_sub = (
-                    f"{age_lbl} grubundaki {elig_cnt} aktif sporcudan "
-                    f"{m['meet_athletes']} tanesi bu yarışta suya girdi"
-                )
-            else:
-                hero_sub = f"{elig_cnt} aktif sporcudan {m['meet_athletes']} tanesi bu yarışta suya girdi"
-            secondary = [
-                {"label": "Adil Sıra Puanı", "value": f"%{ci_val * 100.0:.1f}" if ci_val is not None else "—"},
-                {"label": "Katılan", "value": str(m["meet_athletes"])},
-                {"label": "Yaşa Uygun", "value": str(elig_cnt)},
-            ]
-        elif cat_key == "category_g":
-            hero_val_str = f"%{raw_val * 100.0:.1f}" if raw_val is not None else "—"
-            ci_str = f"{m['meet_distinct_events']} branşın {m['distinct_club_events']} tanesinde yarışıldı"
-            hero_sub = "Farklı stil ve mesafelere dengeli dağılım puanı"
-            secondary = [
-                {"label": "Kulüp Branşı", "value": str(m["distinct_club_events"])},
-                {"label": "Toplam Branş", "value": str(m["meet_distinct_events"])},
-                {"label": "Geçerli Yarış", "value": str(sample_n)},
-            ]
-        elif cat_key == "category_h":
+        else:  # category_h
             hero_val_str = f"{raw_val * 100.0:.1f}" if raw_val is not None else "—"
             ci_str = f"Adil Sıra Puanı: {ci_val * 100.0:.1f} / 100" if ci_val is not None else "—"
             if m.get("is_single_age_meet"):
@@ -2340,22 +2299,6 @@ class ClubAchievementEngine:
                 {"label": "Genç Payı", "value": f"%{m['pipeline_share_raw'] * 100.0:.1f}"},
                 {"label": "Ort. Puan", "value": f"{m['pipeline_avg_rudolph_eb']:.1f}" if m["pipeline_avg_rudolph_eb"] is not None else "—"},
                 {"label": "Genç Sporcu", "value": str(sample_n)},
-            ]
-        else:  # category_i
-            hero_val_str = f"%{raw_val * 100.0:.1f}" if raw_val is not None else "—"
-            ci_str = f"Adil Sıra Puanı: %{ci_val * 100.0:.1f}" if ci_val is not None else "—"
-            age_lbl = str(m.get("age_scope_label") or "").strip()
-            if m.get("is_age_restricted") and age_lbl:
-                hero_sub = (
-                    f"{age_lbl} grubunda önceki yarıştaki {m['previous_meet_athletes']} sporcudan "
-                    f"{m['retained_athletes']} tanesi devam etti"
-                )
-            else:
-                hero_sub = f"Önceki yarıştaki {m['previous_meet_athletes']} sporcudan {m['retained_athletes']} tanesi devam etti"
-            secondary = [
-                {"label": "Adil Sıra Puanı", "value": f"%{ci_val * 100.0:.1f}" if ci_val is not None else "—"},
-                {"label": "Devam Eden", "value": str(m["retained_athletes"])},
-                {"label": "Önceki Kadro", "value": str(sample_n)},
             ]
 
         plain_exp = self._resolve_plain_explanation(cat_key, m)
@@ -2628,36 +2571,29 @@ class ClubAchievementEngine:
         m: Optional[Dict[str, Any]] = None,
         age_scope: Optional[Dict[str, Any]] = None,
     ) -> str:
-        """Müsabakanın yaş sınırı varsa F, H, I açıklamalarını yaş grubuna göre netleştirir."""
+        """Müsabakanın yaş sınırı varsa Kategori H açıklamasını yaş grubuna göre netleştirir."""
         meta = CATEGORY_META[cat_key]
-        is_restricted = bool(
-            (age_scope or {}).get("is_age_restricted")
-            or (m or {}).get("is_age_restricted")
-        )
         is_single = bool(
             (age_scope or {}).get("is_single_age")
             or (m or {}).get("is_single_age_meet")
         )
-        age_lbl = str(
-            (age_scope or {}).get("label")
-            or (m or {}).get("age_scope_label")
-            or ""
-        ).strip()
 
-        if cat_key == "category_f" and is_restricted and age_lbl:
+        if cat_key == "category_a" and m is not None and m.get("raw_value") is not None:
             return (
-                f"Kulübün bu yarışın yaş sınırına ({age_lbl}) uyan aktif "
-                f"sporcularının kaçı bu yarışa katıldı?"
+                f"Yarışa katılan {int(m['n'])} sporcu ortalama "
+                f"%{float(m['raw_value']) * 100.0:.1f} oranında best time yaptı."
+            )
+        if cat_key == "category_b" and m is not None and m.get("raw_value") is not None:
+            raw_b = float(m["raw_value"])
+            sign_b = "+" if raw_b > 0 else ""
+            return (
+                f"Yarışa katılan {int(m['n'])} sporcunun puanı son 1 yıldaki ortalamasına göre "
+                f"ortalama {sign_b}{raw_b:.2f} puan değişti."
             )
         if cat_key == "category_h" and is_single:
             return (
                 "Tek yaş grubundaki bu yarışta ilk kez yarışan sporcular "
                 "takıma ne kadar katkı verdi?"
-            )
-        if cat_key == "category_i" and is_restricted and age_lbl:
-            return (
-                f"Bu yaş grubundaki ({age_lbl}) bir önceki yarıştaki sporcuların "
-                f"kaçı bu yarışta da takımda yer aldı?"
             )
         return meta["plain_explanation"]
 
@@ -2671,13 +2607,13 @@ class ClubAchievementEngine:
 
         if cat_key == "category_a":
             val = f"%{raw * 100.0:.1f}"
-            detail = f"{m['pb_improved_starts']}/{m['pb_comparable_starts']} yarışta rekor"
+            detail = f"{m['n']} sporcu · {m['pb_improved_starts']}/{m['pb_comparable_starts']} rekor"
             adj = f"Adil: %{ci * 100.0:.1f}" if ci is not None else ""
             return (val, detail, adj)
         if cat_key == "category_b":
             sign = "+" if raw > 0 else ""
             val = f"{sign}{raw:.2f}"
-            detail = f"{m['n']} sporcu · 6 ay kıyası"
+            detail = f"{m['n']} sporcu · 1 yıl kıyası"
             eb_sign = "+" if (ci is not None and ci > 0) else ""
             adj = f"Adil: {eb_sign}{ci:.2f}" if ci is not None else ""
             return (val, detail, adj)
@@ -2698,35 +2634,12 @@ class ClubAchievementEngine:
             detail = f"{m['converted_starts']}/{m['started_starts']} baraj/final"
             adj = f"Adil: %{ci * 100.0:.1f}" if ci is not None else ""
             return (val, detail, adj)
-        if cat_key == "category_f":
-            val = f"%{raw * 100.0:.1f}"
-            elig_cnt = int(m.get("eligible_active_athletes_180d") or m["active_athletes_180d"])
-            age_lbl = str(m.get("age_scope_label") or "").strip()
-            if m.get("is_age_restricted") and age_lbl:
-                detail = f"{m['meet_athletes']}/{elig_cnt} uygun sporcu ({age_lbl})"
-            else:
-                detail = f"{m['meet_athletes']}/{elig_cnt} aktif sporcu"
-            adj = f"Adil: %{ci * 100.0:.1f}" if ci is not None else ""
-            return (val, detail, adj)
-        if cat_key == "category_g":
-            val = f"%{raw * 100.0:.1f}"
-            detail = f"{m['distinct_club_events']}/{m['meet_distinct_events']} branş"
-            return (val, detail, "")
-        if cat_key == "category_h":
-            val = f"{raw * 100.0:.1f}"
-            share = float(m.get("pipeline_share_raw") or 0.0) * 100.0
-            rud = float(m.get("pipeline_avg_rudolph_raw") or 0.0)
-            detail = f"Pay %{share:.0f} · Ort. {rud:.1f} puan"
-            adj = f"Adil: {ci * 100.0:.1f}" if ci is not None else ""
-            return (val, detail, adj)
-        # category_i
-        val = f"%{raw * 100.0:.1f}"
-        age_lbl = str(m.get("age_scope_label") or "").strip()
-        if m.get("is_age_restricted") and age_lbl:
-            detail = f"{m['retained_athletes']}/{m['previous_meet_athletes']} sporcu ({age_lbl})"
-        else:
-            detail = f"{m['retained_athletes']}/{m['previous_meet_athletes']} sporcu devam"
-        adj = f"Adil: %{ci * 100.0:.1f}" if ci is not None else ""
+        # category_h
+        val = f"{raw * 100.0:.1f}"
+        share = float(m.get("pipeline_share_raw") or 0.0) * 100.0
+        rud = float(m.get("pipeline_avg_rudolph_raw") or 0.0)
+        detail = f"Pay %{share:.0f} · Ort. {rud:.1f} puan"
+        adj = f"Adil: {ci * 100.0:.1f}" if ci is not None else ""
         return (val, detail, adj)
 
     def _build_club_unified_metrics(
@@ -2763,7 +2676,7 @@ class ClubAchievementEngine:
             if lg_rk.get("rank_available"):
                 active_rk = {"scope": "lig_bazli", "scope_label": rec["league"]["short_name"], **lg_rk}
             elif nat_rk.get("rank_available"):
-                active_rk = {"scope": "turkiye_genel", "scope_label": "Türkiye", **nat_rk}
+                active_rk = {"scope": "turkiye_genel", "scope_label": "Yarış", **nat_rk}
             else:
                 active_rk = {
                     "scope": "lig_bazli",
@@ -2872,11 +2785,15 @@ class ClubAchievementEngine:
 
             # Yarış geneli sade özet hesapları (yalnızca gerçek veriler, sahte yuvarlama yok)
             if cat_key == "category_a":
+                vals = [float(c["metrics"]["category_a"]["raw_value"]) * 100.0 for c in elig]
+                avg_pb = float(np.mean(vals))
                 tot_imp = sum(int(c["metrics"]["category_a"]["pb_improved_starts"]) for c in elig)
                 tot_comp = sum(int(c["metrics"]["category_a"]["pb_comparable_starts"]) for c in elig)
-                overall = (tot_imp / tot_comp) * 100.0 if tot_comp > 0 else 0.0
-                headline = f"%{overall:.1f}"
-                summary_txt = f"{tot_comp} yarışın {tot_imp} tanesinde yeni kişisel rekor kırıldı."
+                headline = f"%{avg_pb:.1f}"
+                summary_txt = (
+                    f"Kulüplerde sporcu başına ortalama %{avg_pb:.1f} oranında rekor kırıldı "
+                    f"({tot_imp}/{tot_comp} yarış)."
+                )
             elif cat_key == "category_b":
                 vals = [float(c["metrics"]["category_b"]["raw_value"]) for c in elig]
                 avg_d = float(np.mean(vals))
@@ -2884,7 +2801,7 @@ class ClubAchievementEngine:
                 sign = "+" if avg_d > 0 else ""
                 headline = f"{sign}{avg_d:.2f} puan"
                 summary_txt = (
-                    f"{len(elig)} kulüpten {pos_cnt} tanesi son 6 ay ortalamasının üstüne çıktı."
+                    f"{len(elig)} kulüpten {pos_cnt} tanesi son 1 yıl ortalamasının üstüne çıktı."
                 )
             elif cat_key == "category_c":
                 tot_surp = sum(int(c["metrics"]["category_c"]["surprise_starts"]) for c in elig)
@@ -2910,31 +2827,7 @@ class ClubAchievementEngine:
                 overall = (tot_conv / tot_st) * 100.0 if tot_st > 0 else 0.0
                 headline = f"%{overall:.1f}"
                 summary_txt = f"{tot_st} yarışın {tot_conv} tanesinde baraj geçildi veya finale kalındı."
-            elif cat_key == "category_f":
-                tot_m = sum(int(c["metrics"]["category_f"]["meet_athletes"]) for c in elig)
-                tot_a = sum(
-                    int(
-                        c["metrics"]["category_f"].get("eligible_active_athletes_180d")
-                        or c["metrics"]["category_f"]["active_athletes_180d"]
-                    )
-                    for c in elig
-                )
-                overall = (tot_m / tot_a) * 100.0 if tot_a > 0 else 0.0
-                headline = f"%{overall:.1f}"
-                if is_age_restricted and age_lbl:
-                    summary_txt = (
-                        f"{age_lbl} grubundaki {tot_a} aktif sporcudan {tot_m} tanesi bu yarışa katıldı."
-                    )
-                else:
-                    summary_txt = f"Aktif {tot_a} sporcudan {tot_m} tanesi bu müsabakaya katıldı."
-            elif cat_key == "category_g":
-                vals = [float(c["metrics"]["category_g"]["raw_value"]) * 100.0 for c in elig]
-                avg_div = float(np.mean(vals))
-                headline = f"%{avg_div:.1f}"
-                summary_txt = (
-                    f"Müsabakada {meet_distinct_events} farklı branş yüzüldü; kulüp ortalaması %{avg_div:.1f}."
-                )
-            elif cat_key == "category_h":
+            else:  # category_h
                 shares = [
                     float(c["metrics"]["category_h"]["pipeline_share_raw"] or 0.0) * 100.0
                     for c in elig
@@ -2950,18 +2843,6 @@ class ClubAchievementEngine:
                     summary_txt = f"İlk kez yarışan sporcuların ortalama puanı {avg_r:.1f}."
                 else:
                     summary_txt = f"Genç ve yeni sporcuların ortalama puanı {avg_r:.1f}."
-            else:  # category_i
-                tot_ret = sum(int(c["metrics"]["category_i"]["retained_athletes"]) for c in elig)
-                tot_prev = sum(int(c["metrics"]["category_i"]["previous_meet_athletes"]) for c in elig)
-                overall = (tot_ret / tot_prev) * 100.0 if tot_prev > 0 else 0.0
-                headline = f"%{overall:.1f}"
-                if is_age_restricted and age_lbl:
-                    summary_txt = (
-                        f"{age_lbl} grubunda önceki yarıştaki {tot_prev} sporcudan "
-                        f"{tot_ret} tanesi devam etti."
-                    )
-                else:
-                    summary_txt = f"Önceki yarıştaki {tot_prev} sporcudan {tot_ret} tanesi devam etti."
 
             summaries.append(
                 {
