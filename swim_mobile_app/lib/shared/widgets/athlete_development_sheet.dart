@@ -274,13 +274,20 @@ class AthleteDevelopmentSheet extends StatelessWidget {
 
           // 2b. Antrenör Özeti: Dilim, Dilim Atlama, Rakiplere Göre İlerleme
           if (a.levelTier != null && a.levelTier!.isNotEmpty) ...[
-            _CoachTierSummaryPanel(athlete: a, palette: palette),
+            CoachTierSummaryPanel(
+              levelTier: a.levelTier,
+              levelPercentile: a.levelPercentile,
+              peerDevPercentile: a.peerDevPercentile,
+              tierJumped: a.tierJumped,
+              tierChangeLabel: a.tierChangeLabel,
+              palette: palette,
+            ),
             AppSpacing.vMd,
           ],
 
           // 2c. 3 Aylık Dönemsel Gelişim Grafiği
           if (a.quarterlyTrend.isNotEmpty) ...[
-            _QuarterlyTrendPanel(points: a.quarterlyTrend, palette: palette),
+            QuarterlyTrendPanel(points: a.quarterlyTrend, palette: palette),
             AppSpacing.vMd,
           ],
 
@@ -304,22 +311,31 @@ class AthleteDevelopmentSheet extends StatelessWidget {
   }
 }
 
-class _CoachTierSummaryPanel extends StatelessWidget {
-  final MeetClubAthleteDetail athlete;
+class CoachTierSummaryPanel extends StatelessWidget {
+  final String? levelTier;
+  final double? levelPercentile;
+  final double? peerDevPercentile;
+  final bool tierJumped;
+  final String tierChangeLabel;
   final AppColorPalette palette;
 
-  const _CoachTierSummaryPanel({
-    required this.athlete,
+  const CoachTierSummaryPanel({
+    super.key,
+    required this.levelTier,
+    required this.levelPercentile,
+    required this.peerDevPercentile,
+    required this.tierJumped,
+    required this.tierChangeLabel,
     required this.palette,
   });
 
   @override
   Widget build(BuildContext context) {
-    final tier = athlete.levelTier ?? '—';
-    final lvlPct = athlete.levelPercentile;
-    final peerPct = athlete.peerDevPercentile;
-    final jumped = athlete.tierJumped;
-    final changeLbl = athlete.tierChangeLabel;
+    final tier = levelTier ?? '—';
+    final lvlPct = levelPercentile;
+    final peerPct = peerDevPercentile;
+    final jumped = tierJumped;
+    final changeLbl = tierChangeLabel;
 
     return SoftGlassPanel(
       level: 1,
@@ -414,11 +430,12 @@ class _CoachTierSummaryPanel extends StatelessWidget {
   }
 }
 
-class _QuarterlyTrendPanel extends StatelessWidget {
+class QuarterlyTrendPanel extends StatelessWidget {
   final List<QuarterlyDevelopmentPoint> points;
   final AppColorPalette palette;
 
-  const _QuarterlyTrendPanel({
+  const QuarterlyTrendPanel({
+    super.key,
     required this.points,
     required this.palette,
   });

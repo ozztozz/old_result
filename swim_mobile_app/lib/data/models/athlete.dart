@@ -1,5 +1,6 @@
 // Sporcu ve PB (Kişisel En İyi) Modelleri
 
+import 'club_achievement_card.dart';
 import 'race_result.dart';
 
 class PersonalBest {
@@ -79,6 +80,41 @@ class AthleteStats {
   }
 }
 
+class AthleteCoachSummary {
+  final double? devIndex50;
+  final double? devPercentile;
+  final double? levelPercentile;
+  final String? levelTier;
+  final double? peerDevPercentile;
+  final bool tierJumped;
+  final String tierChangeLabel;
+  final double? latestAdjDeltaZ;
+
+  const AthleteCoachSummary({
+    this.devIndex50,
+    this.devPercentile,
+    this.levelPercentile,
+    this.levelTier,
+    this.peerDevPercentile,
+    this.tierJumped = false,
+    this.tierChangeLabel = '',
+    this.latestAdjDeltaZ,
+  });
+
+  factory AthleteCoachSummary.fromJson(Map<String, dynamic> json) {
+    return AthleteCoachSummary(
+      devIndex50: (json['dev_index_50'] as num?)?.toDouble(),
+      devPercentile: (json['dev_percentile'] as num?)?.toDouble(),
+      levelPercentile: (json['level_percentile'] as num?)?.toDouble(),
+      levelTier: (json['level_tier'] as String?)?.trim(),
+      peerDevPercentile: (json['peer_dev_percentile'] as num?)?.toDouble(),
+      tierJumped: json['tier_jumped'] == true,
+      tierChangeLabel: (json['tier_change_label'] as String? ?? '').trim(),
+      latestAdjDeltaZ: (json['latest_adj_delta_z'] as num?)?.toDouble(),
+    );
+  }
+}
+
 class AthleteDetail {
   final int id;
   final String name;
@@ -90,6 +126,8 @@ class AthleteDetail {
   final String? school;
   final AthleteStats stats;
   final String scoutNote;
+  final AthleteCoachSummary? coachSummary;
+  final List<QuarterlyDevelopmentPoint> quarterlyTrend;
   final List<PersonalBest> pbs50m;
   final List<PersonalBest> pbs25m;
 
@@ -104,6 +142,8 @@ class AthleteDetail {
     this.school,
     required this.stats,
     required this.scoutNote,
+    this.coachSummary,
+    this.quarterlyTrend = const [],
     required this.pbs50m,
     required this.pbs25m,
   });
@@ -112,6 +152,8 @@ class AthleteDetail {
     final clubObj = json['current_club'] as Map<String, dynamic>?;
     final statsObj = json['stats'] as Map<String, dynamic>? ?? {};
     final pbsObj = json['personal_bests'] as Map<String, dynamic>? ?? {};
+    final coachObj = json['coach_summary'] as Map<String, dynamic>?;
+    final qRaw = json['quarterly_trend'] as List<dynamic>? ?? const [];
 
     final raw50m = pbsObj['course_50m'] as List<dynamic>? ?? [];
     final raw25m = pbsObj['course_25m'] as List<dynamic>? ?? [];
@@ -127,6 +169,12 @@ class AthleteDetail {
       school: json['school'] as String?,
       stats: AthleteStats.fromJson(statsObj),
       scoutNote: json['scout_note'] as String? ?? '',
+      coachSummary:
+          coachObj != null ? AthleteCoachSummary.fromJson(coachObj) : null,
+      quarterlyTrend: qRaw
+          .whereType<Map<String, dynamic>>()
+          .map(QuarterlyDevelopmentPoint.fromJson)
+          .toList(),
       pbs50m: raw50m.map((e) => PersonalBest.fromJson(e as Map<String, dynamic>)).toList(),
       pbs25m: raw25m.map((e) => PersonalBest.fromJson(e as Map<String, dynamic>)).toList(),
     );

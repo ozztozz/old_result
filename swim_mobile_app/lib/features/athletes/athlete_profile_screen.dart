@@ -15,6 +15,7 @@ import '../../core/utils/swim_time_formatter.dart';
 import '../../data/models/athlete.dart';
 import '../../data/models/baraj_rule.dart';
 import '../../data/repositories/swim_repository.dart';
+import '../../shared/widgets/athlete_development_sheet.dart';
 import '../../shared/widgets/athlete_info_card.dart';
 import '../../shared/widgets/baraj_event_selector.dart';
 import '../../shared/widgets/baraj_status_table.dart';
@@ -1326,6 +1327,36 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
         _bottomListPadding(context),
       ),
       children: [
+        // 0. Seviye Dilimi, İlerleme & 3 Aylık Dönem Grafiği
+        if (a.coachSummary != null &&
+            (a.coachSummary!.levelTier?.isNotEmpty ?? false)) ...[
+          const SectionHeader(
+            title: 'Gelişim ve Seviye Analizi',
+            trailingText: '3 Aylık Dönem',
+          ),
+          AppSpacing.v12,
+          CoachTierSummaryPanel(
+            levelTier: a.coachSummary!.levelTier,
+            levelPercentile: a.coachSummary!.levelPercentile,
+            peerDevPercentile: a.coachSummary!.peerDevPercentile,
+            tierJumped: a.coachSummary!.tierJumped,
+            tierChangeLabel: a.coachSummary!.tierChangeLabel,
+            palette: palette,
+          ),
+          if (a.quarterlyTrend.isNotEmpty) ...[
+            AppSpacing.v12,
+            QuarterlyTrendPanel(points: a.quarterlyTrend, palette: palette),
+          ],
+          AppSpacing.vLg,
+        ] else if (a.quarterlyTrend.isNotEmpty) ...[
+          const SectionHeader(
+            title: '3 Aylık Seviye ve İlerleme',
+          ),
+          AppSpacing.v12,
+          QuarterlyTrendPanel(points: a.quarterlyTrend, palette: palette),
+          AppSpacing.vLg,
+        ],
+
         // 1. Scout Teknik Değerlendirme Raporu
         const SectionHeader(
           title: 'Scout Analiz Raporu',
