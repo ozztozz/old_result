@@ -201,6 +201,26 @@ def get_athlete_detail(request, athlete_id: int):
     current_year = timezone.now().year
     current_age = (current_year - athlete.dogum_yili) if athlete.dogum_yili else None
 
+    coach_summary = None
+    quarterly_trend = []
+    try:
+        from analytics.perf_engine_bridge import (
+            get_athlete_development,
+            get_athlete_quarterly_trend,
+            is_perf_engine_available,
+        )
+        if is_perf_engine_available():
+            edev = get_athlete_development(athlete.id)
+            if edev:
+                coach_summary = {
+                    **(edev.get('development') or {}),
+                    **(edev.get('coach_summary') or {}),
+                    'reliability': edev.get('reliability'),
+                }
+            quarterly_trend = get_athlete_quarterly_trend(athlete.id)[-8:]
+    except Exception:
+        pass
+
     return api_response({
         'data': {
             'id': athlete.id,
@@ -217,6 +237,8 @@ def get_athlete_detail(request, athlete_id: int):
                 'standards_passed': standards_count,
             },
             'scout_note': scout_note,
+            'coach_summary': coach_summary,
+            'quarterly_trend': quarterly_trend,
             'personal_bests': {
                 'course_50m': pbs_lc,
                 'course_25m': pbs_sc,

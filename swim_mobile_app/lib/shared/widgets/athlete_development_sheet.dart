@@ -272,6 +272,18 @@ class AthleteDevelopmentSheet extends StatelessWidget {
           ),
           AppSpacing.vMd,
 
+          // 2b. Antrenör Özeti: Dilim, Dilim Atlama, Rakiplere Göre İlerleme
+          if (a.levelTier != null && a.levelTier!.isNotEmpty) ...[
+            _CoachTierSummaryPanel(athlete: a, palette: palette),
+            AppSpacing.vMd,
+          ],
+
+          // 2c. 3 Aylık Dönemsel Gelişim Grafiği
+          if (a.quarterlyTrend.isNotEmpty) ...[
+            _QuarterlyTrendPanel(points: a.quarterlyTrend, palette: palette),
+            AppSpacing.vMd,
+          ],
+
           // 3. Bu Müsabakadaki Yarışlar (Tahmin vs Gerçekleşen + Gelişim)
           if (a.meetRaces.isNotEmpty) ...[
             Text(
@@ -286,6 +298,216 @@ class AthleteDevelopmentSheet extends StatelessWidget {
               AppSpacing.vXs,
             ],
           ],
+        ],
+      ),
+    );
+  }
+}
+
+class _CoachTierSummaryPanel extends StatelessWidget {
+  final MeetClubAthleteDetail athlete;
+  final AppColorPalette palette;
+
+  const _CoachTierSummaryPanel({
+    required this.athlete,
+    required this.palette,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final tier = athlete.levelTier ?? '—';
+    final lvlPct = athlete.levelPercentile;
+    final peerPct = athlete.peerDevPercentile;
+    final jumped = athlete.tierJumped;
+    final changeLbl = athlete.tierChangeLabel;
+
+    return SoftGlassPanel(
+      level: 1,
+      borderRadius: AppRadius.medium,
+      borderColor: jumped
+          ? palette.statusSuccess.withValues(alpha: 0.45)
+          : palette.border,
+      padding: const EdgeInsets.all(AppSpacing.s12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Seviye Dilimi',
+                      style: AppTextStyles.labelMuted.copyWith(
+                        fontSize: 11,
+                        color: palette.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      lvlPct != null
+                          ? '$tier · %${lvlPct.toStringAsFixed(0)}'
+                          : tier,
+                      style: AppTextStyles.badge.copyWith(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                        color: palette.textPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (peerPct != null)
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        'Kendi Dilimindeki İlerleme',
+                        style: AppTextStyles.labelMuted.copyWith(
+                          fontSize: 11,
+                          color: palette.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Rakiplerinin %${peerPct.toStringAsFixed(0)}\'inden iyi',
+                        style: AppTextStyles.badge.copyWith(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: peerPct >= 50.0
+                              ? palette.statusSuccess
+                              : palette.infoCyan,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+          if (changeLbl.isNotEmpty) ...[
+            AppSpacing.vSm,
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.sm,
+                vertical: 4,
+              ),
+              decoration: BoxDecoration(
+                color: (jumped ? palette.statusSuccess : palette.statusWarning)
+                    .withValues(alpha: 0.14),
+                borderRadius: AppRadius.small,
+              ),
+              child: Text(
+                jumped ? 'Dilim Atladı: $changeLbl' : 'Son Dönem: $changeLbl',
+                style: AppTextStyles.badge.copyWith(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: jumped ? palette.statusSuccess : palette.statusWarning,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _QuarterlyTrendPanel extends StatelessWidget {
+  final List<QuarterlyDevelopmentPoint> points;
+  final AppColorPalette palette;
+
+  const _QuarterlyTrendPanel({
+    required this.points,
+    required this.palette,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SoftGlassPanel(
+      level: 1,
+      borderRadius: AppRadius.medium,
+      borderColor: palette.border,
+      padding: const EdgeInsets.all(AppSpacing.s12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '3 Aylık Seviye ve İlerleme (${points.length} Dönem)',
+            style: AppTextStyles.sectionHeader.copyWith(
+              fontSize: 13,
+              color: palette.textPrimary,
+            ),
+          ),
+          AppSpacing.vSm,
+          SizedBox(
+            height: 108,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                for (final p in points)
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 3),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          if (p.tierJumped)
+                            Icon(
+                              Icons.arrow_upward_rounded,
+                              size: 12,
+                              color: palette.statusSuccess,
+                            )
+                          else
+                            const SizedBox(height: 12),
+                          Text(
+                            p.index50.toStringAsFixed(0),
+                            style: AppTextStyles.badge.copyWith(
+                              fontSize: 10,
+                              fontFamily: AppTextStyles.monoFontFamily,
+                              fontWeight: FontWeight.w700,
+                              color: palette.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Flexible(
+                            child: FractionallySizedBox(
+                              heightFactor: (p.index50 / 100.0).clamp(0.12, 1.0),
+                              alignment: Alignment.bottomCenter,
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  color: p.tierJumped
+                                      ? palette.statusSuccess
+                                      : ((p.adjDeltaZ ?? 0.0) >= 0.0
+                                          ? palette.infoCyan
+                                          : palette.statusWarning),
+                                  borderRadius: const BorderRadius.vertical(
+                                    top: Radius.circular(4),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            p.quarter.length >= 6
+                                ? p.quarter.substring(2)
+                                : p.quarter,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyles.labelMuted.copyWith(
+                              fontSize: 10,
+                              color: palette.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
         ],
       ),
     );

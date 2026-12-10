@@ -20,6 +20,7 @@ if str(_REPO_ROOT) not in sys.path:
 try:
     from tyf_perf_engine.api_bridge import (  # type: ignore
         get_athlete_development,
+        get_athlete_quarterly_trend,
         get_club_development,
         get_model_audit,
     )
@@ -29,6 +30,9 @@ except Exception:  # pragma: no cover
 
     def get_athlete_development(athlete_id: int) -> Optional[Dict[str, Any]]:
         return None
+
+    def get_athlete_quarterly_trend(athlete_id: int) -> list:
+        return []
 
     def get_club_development(club_id: int) -> Optional[Dict[str, Any]]:
         return None

@@ -47,6 +47,7 @@ except ImportError:  # pragma: no cover - sklearn opsiyonel
 
 from analytics.perf_engine_bridge import (
     get_athlete_development as _get_engine_athlete_dev,
+    get_athlete_quarterly_trend as _get_engine_athlete_quarterly_trend,
     get_club_development as _get_engine_club_dev,
     is_perf_engine_available as _is_perf_engine_available,
 )
@@ -2723,6 +2724,8 @@ class ClubAchievementEngine:
                 dev_blk = (edev or {}).get("development", {})
                 cal_blk = (edev or {}).get("prediction_cal1", {})
                 rel_blk = (edev or {}).get("reliability", {})
+                coach_blk = (edev or {}).get("coach_summary", {})
+                q_trend = _get_engine_athlete_quarterly_trend(aid_int)[-8:] if use_model_c_b else []
 
                 _STROKE_TR_LABELS = {
                     "free": "Serbest",
@@ -2829,6 +2832,13 @@ class ClubAchievementEngine:
                     "reliability_score": rel_blk.get("reliability_score"),
                     "reliability_label": rel_blk.get("reliability_label", "insufficient"),
                     "rank_eligible": bool(rel_blk.get("rank_eligible", False)),
+                    "level_percentile": coach_blk.get("level_percentile"),
+                    "level_tier": coach_blk.get("level_tier"),
+                    "peer_dev_percentile": coach_blk.get("peer_dev_percentile"),
+                    "tier_jumped": bool(coach_blk.get("tier_jumped", False)),
+                    "tier_change_label": coach_blk.get("tier_change_label") or "",
+                    "latest_adj_delta_z": coach_blk.get("latest_adj_delta_z"),
+                    "quarterly_trend": q_trend,
                     "meet_races": meet_races_list,
                 })
             meet_club_athletes.sort(

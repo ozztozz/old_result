@@ -605,6 +605,44 @@ class AthleteDevStatus {
   }
 }
 
+class QuarterlyDevelopmentPoint {
+  final String quarter;
+  final int nRaces;
+  final double index50;
+  final double levelPercentile;
+  final String levelTier;
+  final double? deltaZ;
+  final double? adjDeltaZ;
+  final bool tierJumped;
+  final String tierChangeLabel;
+
+  const QuarterlyDevelopmentPoint({
+    required this.quarter,
+    required this.nRaces,
+    required this.index50,
+    required this.levelPercentile,
+    required this.levelTier,
+    this.deltaZ,
+    this.adjDeltaZ,
+    this.tierJumped = false,
+    this.tierChangeLabel = '',
+  });
+
+  factory QuarterlyDevelopmentPoint.fromJson(Map<String, dynamic> json) {
+    return QuarterlyDevelopmentPoint(
+      quarter: (json['quarter'] as String? ?? '').trim(),
+      nRaces: (json['n_races'] as num?)?.toInt() ?? 0,
+      index50: (json['index_50'] as num?)?.toDouble() ?? 50.0,
+      levelPercentile: (json['level_percentile'] as num?)?.toDouble() ?? 50.0,
+      levelTier: (json['level_tier'] as String? ?? '').trim(),
+      deltaZ: (json['delta_z'] as num?)?.toDouble(),
+      adjDeltaZ: (json['adj_delta_z'] as num?)?.toDouble(),
+      tierJumped: json['tier_jumped'] == true,
+      tierChangeLabel: (json['tier_change_label'] as String? ?? '').trim(),
+    );
+  }
+}
+
 class MeetClubAthleteDetail {
   final int athleteId;
   final String athleteName;
@@ -623,6 +661,13 @@ class MeetClubAthleteDetail {
   final double? reliabilityScore;
   final String reliabilityLabel;
   final bool rankEligible;
+  final double? levelPercentile;
+  final String? levelTier;
+  final double? peerDevPercentile;
+  final bool tierJumped;
+  final String tierChangeLabel;
+  final double? latestAdjDeltaZ;
+  final List<QuarterlyDevelopmentPoint> quarterlyTrend;
   final List<MeetRaceComparison> meetRaces;
 
   const MeetClubAthleteDetail({
@@ -643,11 +688,19 @@ class MeetClubAthleteDetail {
     this.reliabilityScore,
     this.reliabilityLabel = 'insufficient',
     this.rankEligible = false,
+    this.levelPercentile,
+    this.levelTier,
+    this.peerDevPercentile,
+    this.tierJumped = false,
+    this.tierChangeLabel = '',
+    this.latestAdjDeltaZ,
+    this.quarterlyTrend = const [],
     this.meetRaces = const [],
   });
 
   factory MeetClubAthleteDetail.fromJson(Map<String, dynamic> json) {
     final racesRaw = json['meet_races'] as List<dynamic>? ?? const [];
+    final qRaw = json['quarterly_trend'] as List<dynamic>? ?? const [];
     return MeetClubAthleteDetail(
       athleteId: (json['athlete_id'] as num?)?.toInt() ?? 0,
       athleteName: (json['athlete_name'] as String? ?? '').trim(),
@@ -666,6 +719,16 @@ class MeetClubAthleteDetail {
       reliabilityScore: (json['reliability_score'] as num?)?.toDouble(),
       reliabilityLabel: (json['reliability_label'] as String? ?? 'insufficient').trim(),
       rankEligible: json['rank_eligible'] == true,
+      levelPercentile: (json['level_percentile'] as num?)?.toDouble(),
+      levelTier: (json['level_tier'] as String?)?.trim(),
+      peerDevPercentile: (json['peer_dev_percentile'] as num?)?.toDouble(),
+      tierJumped: json['tier_jumped'] == true,
+      tierChangeLabel: (json['tier_change_label'] as String? ?? '').trim(),
+      latestAdjDeltaZ: (json['latest_adj_delta_z'] as num?)?.toDouble(),
+      quarterlyTrend: qRaw
+          .whereType<Map<String, dynamic>>()
+          .map(QuarterlyDevelopmentPoint.fromJson)
+          .toList(),
       meetRaces: racesRaw
           .whereType<Map<String, dynamic>>()
           .map(MeetRaceComparison.fromJson)

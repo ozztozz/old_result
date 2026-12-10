@@ -398,6 +398,8 @@ class StatisticalPrimitivesTests(TestCase):
 
 class ClubAchievementEngineEndToEndTests(TestCase):
     def test_full_rules_on_synthetic_database(self) -> None:
+        from unittest.mock import patch
+
         with tempfile.TemporaryDirectory() as tmp:
             db_path = Path(tmp) / "tyf_synth.db"
             _create_synthetic_db(db_path)
@@ -407,7 +409,8 @@ class ClubAchievementEngineEndToEndTests(TestCase):
                 computed_date="2026-12-08",
                 league_mode="fixed_180d",
             )
-            report = engine.analyze_meet(100)
+            with patch("analytics.club_cards._is_perf_engine_available", return_value=False):
+                report = engine.analyze_meet(100)
             clubs = {c["club_id"]: c for c in report["clubs"]}
 
             # 1) Ferdi dışlanmalı; league_basis JSON'da mevcut olmalı
