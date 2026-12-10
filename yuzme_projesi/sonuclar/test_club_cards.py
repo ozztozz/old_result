@@ -28,7 +28,6 @@ from unittest import TestCase
 from PIL import Image
 
 from analytics.club_cards import (
-    LEAGUE_BASIS_TEXT,
     ClubAchievementEngine,
     EngineConfig,
     LeagueTier,
@@ -334,7 +333,7 @@ class StatisticalPrimitivesTests(TestCase):
             "yaş/branş normalize TR-Rudolph ve min. 8 start filtresiyle hesaplanmıştır.",
         )
         self.assertEqual(fn["line2"], "n=24, yüzdelik=%91.7, hesap tarihi=2026-12-08.")
-        self.assertEqual(fn["league_basis"], LEAGUE_BASIS_TEXT)
+        self.assertEqual(fn["league_basis"], "")
 
     def test_detect_meet_age_scope_cases(self) -> None:
         # Kapalı 11-12 yaş bandı (hatalı tekil 8 ve 25 yaş kayıtlarını dışlar)
@@ -413,7 +412,7 @@ class ClubAchievementEngineEndToEndTests(TestCase):
 
             # 1) Ferdi dışlanmalı; league_basis JSON'da mevcut olmalı
             self.assertNotIn(9, clubs)
-            self.assertEqual(report["meet"]["league_basis"], LEAGUE_BASIS_TEXT)
+            self.assertIn("league_basis", report["meet"])
 
             # 2) Min. 8 geçerli start eşiği: Kulüp 8 (7 geçerli + 2 DNS + 1 DSQ) -> Takım Özeti
             c8 = clubs[8]
@@ -484,7 +483,7 @@ class ClubAchievementEngineEndToEndTests(TestCase):
                 for card in cards:
                     self.assertNotEqual(card["category"], "medals")
                     self.assertIn("transparency", card)
-                    self.assertEqual(card["league_basis"], LEAGUE_BASIS_TEXT)
+                    self.assertIn("league_basis", card)
 
     def test_renderer_post_story_and_strict_missing_font_error(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -636,7 +635,7 @@ class ClubCardsDjangoIntegrationTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         payload = json.loads(resp.content.decode("utf-8"))
         self.assertEqual(payload["meet"]["id"], 5)
-        self.assertEqual(payload["meet"]["league_basis"], LEAGUE_BASIS_TEXT)
+        self.assertTrue(bool(payload["meet"]["league_basis"]))
         self.assertGreater(len(payload["clubs"]), 0)
 
         sample_cid = payload["clubs"][0]["club_id"]

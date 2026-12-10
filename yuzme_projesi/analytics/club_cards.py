@@ -40,6 +40,11 @@ try:
 except ImportError:  # pragma: no cover - scipy opsiyonel
     _scipy_percentileofscore = None
 
+try:
+    from sklearn.linear_model import HuberRegressor as _HuberRegressor
+except ImportError:  # pragma: no cover - sklearn opsiyonel
+    _HuberRegressor = None
+
 from analytics.perf_engine_bridge import (
     get_athlete_development as _get_engine_athlete_dev,
     get_club_development as _get_engine_club_dev,
@@ -60,11 +65,6 @@ MIN_VALID_STARTS: int = 8
 MIN_RANK_GROUP_SIZE: int = 5
 WILSON_Z_DEFAULT: float = 1.96
 EB_SHRINKAGE_K_DEFAULT: float = 8.0
-
-LEAGUE_BASIS_TEXT: str = (
-    "Müsabaka tarihinden geriye 180 gün içinde en az 1 resmi startı olan, "
-    "lisansı o tarihte geçerli sporcu sayısı"
-)
 
 
 @dataclass(frozen=True)
@@ -610,7 +610,7 @@ def build_methodology_footnote(
     Dönüş: {"line1": ..., "line2": ..., "league_basis": ..., "full_text": ...}
     """
     calc_dt = computed_date or date.today().isoformat()
-    basis_txt = (league_basis or LEAGUE_BASIS_TEXT).strip()
+    basis_txt = (league_basis or "").strip()
     if eligible_for_ranking:
         line1 = (
             f"TYF resmi sonuçları üzerinden {league_name} kategorisinde, "
@@ -1172,6 +1172,76 @@ def fit_category_b_baseline_model(
     return model
 
 
+def _level_curve_features(log_ratio: np.ndarray) -> np.ndarray:
+    """Elit kuyrukta ekstra bükülme sağlayan 3 terimli seviye bazlı özellik matrisi."""
+    lr_c = np.clip(log_ratio, -0.40, 0.40)
+    return np.column_stack([lr_c, lr_c ** 2, np.minimum(0.0, lr_c) ** 2])
+
+
+def _fit_robust_level_curve(lr: np.ndarray, y: np.ndarray) -> Tuple[float, np.ndarray]:
+    """`seasonal_rel ~ 1 + lr + lr^2 + min(0, lr)^2` eğrisini dayanıklı biçimde uydurur."""
+    X = _level_curve_features(lr)
+    if _HuberRegressor is not None and len(lr) >= 15:
+        try:
+            reg = _HuberRegressor(alpha=2.0, max_iter=300).fit(X, y)
+            return float(reg.intercept_), reg.coef_.copy()
+        except Exception:
+            pass
+    # Yedek: L2 düzenlileştirilmiş en küçük kareler
+    X_aug = np.column_stack([np.ones(len(X)), X])
+    reg_mat = np.diag([0.0, 2.0, 2.0, 2.0])
+    beta = np.linalg.solve(X_aug.T @ X_aug + reg_mat, X_aug.T @ y)
+    return float(beta[0]), beta[1:].copy()
+
+
+def _predict_level_seasonal_rel(
+    ref_sec: float,
+    group_level_model: Optional[Tuple[float, Optional[np.ndarray], float]],
+    global_level_model: Optional[Tuple[float, np.ndarray]],
+    fallback_rel: float,
+) -> float:
+    """Sporcunun kendi seviyesine göre 180 günlük beklenen oransal değişimi hesaplar."""
+    if ref_sec <= 0.0:
+        return float(np.clip(fallback_rel, -0.08, 0.02))
+    if group_level_model is not None and global_level_model is not None:
+        gi, gc, med_p = group_level_model
+        if med_p > 0.0:
+            fx = _level_curve_features(np.array([math.log(ref_sec / med_p)], dtype=float))[0]
+            coef = gc if gc is not None else global_level_model[1]
+            return float(np.clip(gi + float(fx @ coef), -0.08, 0.02))
+    if global_level_model is not None:
+        return float(np.clip(global_level_model[0], -0.08, 0.02))
+    return float(np.clip(fallback_rel, -0.08, 0.02))
+
+
+def _augment_prior_with_entry(
+    prior_points: Sequence[Tuple[date, float]],
+    entry_sec: Optional[float],
+    actual_sec: Optional[float],
+    meet_date: Optional[date],
+) -> Tuple[List[Tuple[date, float]], bool]:
+    """DB geçmişinde olmayan geçerli giriş derecesini tekrarsız yapay gözlem olarak ekler."""
+    pts = list(prior_points)
+    if entry_sec is None or entry_sec <= 0.0:
+        return pts, False
+    if pts:
+        vals = [p[1] for p in pts]
+        if entry_sec < 0.70 * min(vals) or entry_sec > 1.40 * max(vals):
+            return pts, False
+        if any(abs(s - entry_sec) <= 0.15 for _, s in pts):
+            return pts, False
+    elif actual_sec is not None and entry_sec < 0.5 * actual_sec:
+        return pts, False
+
+    ref_meet = meet_date or date.today()
+    last_dt = max(d for d, _ in pts) if pts else (ref_meet - timedelta(days=45))
+    syn_dt = max(last_dt, ref_meet - timedelta(days=45))
+    if syn_dt >= ref_meet:
+        syn_dt = ref_meet - timedelta(days=14)
+    pts.append((syn_dt, float(entry_sec)))
+    return pts, True
+
+
 class ClubAchievementEngine:
     """
     TYF müsabaka sonuçları için Adil Kulüp Başarı Kartı Motoru.
@@ -1444,6 +1514,7 @@ class ClubAchievementEngine:
 
         # Sezon = 180 gün ölçeğine normalize fark
         pairs["seasonal_diff"] = pairs["sec_diff"] * (180.0 / pairs["dt_days"].astype(float))
+        pairs["seasonal_rel"] = pairs["rel_diff"] * (180.0 / pairs["dt_days"].astype(float))
 
         genders: List[str] = []
         buckets: List[int] = []
@@ -1470,6 +1541,13 @@ class ClubAchievementEngine:
         )
 
         group_stats: Dict[Tuple[str, str, int, str, int], Tuple[float, float]] = {}
+        group_level_models: Dict[
+            Tuple[str, str, int, str, int], Tuple[float, Optional[np.ndarray], float]
+        ] = {}
+        all_lr: List[np.ndarray] = []
+        all_y: List[np.ndarray] = []
+        lr_by_gender: Dict[str, List[np.ndarray]] = defaultdict(list)
+        y_by_gender: Dict[str, List[np.ndarray]] = defaultdict(list)
         for key, grp in pairs.groupby(["course", "gender", "age_bucket", "stroke", "distance"]):
             if len(grp) < 10:
                 continue
@@ -1477,10 +1555,57 @@ class ClubAchievementEngine:
             sig_sec = float(np.std(grp["sec_diff"].to_numpy(), ddof=1))
             if sig_sec > 0.0:
                 c_k, g_k, a_k, st_k, d_k = key
-                group_stats[(str(c_k), str(g_k), int(a_k), str(st_k), int(d_k))] = (
-                    mean_seasonal_sec,
-                    sig_sec,
+                gk_tuple = (str(c_k), str(g_k), int(a_k), str(st_k), int(d_k))
+                group_stats[gk_tuple] = (mean_seasonal_sec, sig_sec)
+
+                prev_arr = grp["prev_sec"].to_numpy(dtype=float)
+                med_prev = float(np.median(prev_arr))
+                if med_prev > 0.0:
+                    lr_arr = np.log(prev_arr / med_prev)
+                    y_arr = np.clip(grp["seasonal_rel"].to_numpy(dtype=float), -0.15, 0.15)
+                    all_lr.append(lr_arr)
+                    all_y.append(y_arr)
+                    if str(g_k) in ("F", "M"):
+                        lr_by_gender[str(g_k)].append(lr_arr)
+                        y_by_gender[str(g_k)].append(y_arr)
+                    if len(grp) >= 40 and float(np.std(lr_arr)) > 0.03:
+                        g_int, g_coef = _fit_robust_level_curve(lr_arr, y_arr)
+                        group_level_models[gk_tuple] = (g_int, g_coef, med_prev)
+                    else:
+                        group_level_models[gk_tuple] = (float(np.median(y_arr)), None, med_prev)
+
+        global_level_model: Optional[Tuple[float, np.ndarray]] = None
+        if all_lr:
+            global_level_model = _fit_robust_level_curve(
+                np.concatenate(all_lr), np.concatenate(all_y)
+            )
+        gender_level_models: Dict[str, Tuple[float, np.ndarray]] = {}
+        gender_seasonal_rel: Dict[str, float] = {}
+        gender_rel_sigma: Dict[str, float] = {}
+        for g_lbl in ("F", "M"):
+            if lr_by_gender.get(g_lbl):
+                lr_g = np.concatenate(lr_by_gender[g_lbl])
+                y_g = np.concatenate(y_by_gender[g_lbl])
+                if len(lr_g) >= 20:
+                    gender_level_models[g_lbl] = _fit_robust_level_curve(lr_g, y_g)
+            g_pairs = pairs[pairs["gender"] == g_lbl]
+            if len(g_pairs) >= 10:
+                gender_seasonal_rel[g_lbl] = float(
+                    np.clip(
+                        np.mean(g_pairs["rel_diff"].to_numpy() * (180.0 / g_pairs["dt_days"].to_numpy())),
+                        -0.08,
+                        0.02,
+                    )
                 )
+                g_rel_arr = g_pairs["rel_diff"].to_numpy()
+                if g_rel_arr.size >= 2:
+                    gender_rel_sigma[g_lbl] = float(np.clip(np.std(g_rel_arr, ddof=1), 0.015, 0.08))
+
+        self._last_group_level_models = group_level_models
+        self._last_global_level_model = global_level_model
+        self._last_gender_level_models = gender_level_models
+        self._last_gender_seasonal_rel = gender_seasonal_rel
+        self._last_gender_rel_sigma = gender_rel_sigma
 
         return (group_stats, global_seasonal_rel, global_rel_sigma)
 
@@ -1493,6 +1618,8 @@ class ClubAchievementEngine:
         group_stat: Optional[Tuple[float, float]],
         global_seasonal_rel: float,
         global_rel_sigma: float,
+        group_level_model: Optional[Tuple[float, Optional[np.ndarray], float]] = None,
+        global_level_model: Optional[Tuple[float, np.ndarray]] = None,
     ) -> Tuple[Optional[Tuple[float, float, float, str]], int]:
         """
         Kategori C değerlendirmesi:
@@ -1516,19 +1643,31 @@ class ClubAchievementEngine:
         if len(clean_pts) < self.cfg.min_z_prior_races:
             return (None, excluded_count)
 
-        # Son 5 temiz yarış
+        # Son 5 temiz yarış (müsabaka tarihine yakınlığa göre 120g zaman ağırlıklı ortalama)
         recent = clean_pts[-self.cfg.z_lookback_races :]
         recent_times = np.asarray([p[1] for p in recent], dtype=np.float64)
-        mean_recent = float(np.mean(recent_times))
-
-        # Ortalama referans tarihten müsabaka tarihine geçen sezon oranı (180g = 1 sezon)
         if meet_date is not None:
-            mean_days = float(np.mean([(meet_date - p[0]).days for p in recent]))
+            days_arr = np.asarray([max(0, (meet_date - p[0]).days) for p in recent], dtype=np.float64)
+            w_rec = np.exp(-days_arr / 120.0)
+            w_sum = float(np.sum(w_rec))
+            w_rec = (w_rec / w_sum) if w_sum > 0.0 else np.full(len(recent_times), 1.0 / len(recent_times))
+            mean_recent = float(np.sum(w_rec * recent_times))
+            mean_days = float(np.sum(w_rec * days_arr))
             season_frac = max(0.0, min(2.0, mean_days / 180.0))
         else:
+            mean_recent = float(np.mean(recent_times))
             season_frac = 0.5
 
-        if group_stat is not None:
+        if group_level_model is not None or global_level_model is not None:
+            rel_rate = _predict_level_seasonal_rel(
+                mean_recent,
+                group_level_model,
+                global_level_model,
+                global_seasonal_rel,
+            )
+            seasonal_delta_sec = mean_recent * rel_rate
+            group_sigma = group_stat[1] if group_stat is not None else (mean_recent * global_rel_sigma)
+        elif group_stat is not None:
             seasonal_delta_sec, group_sigma = group_stat
         else:
             seasonal_delta_sec = mean_recent * global_seasonal_rel
@@ -1846,9 +1985,19 @@ class ClubAchievementEngine:
         }
 
         # Yaş-branş sezonluk trend ve grup sigma'sı (Kategori C)
+        self._last_group_level_models = {}
+        self._last_global_level_model = None
+        self._last_gender_level_models = {}
+        self._last_gender_seasonal_rel = {}
+        self._last_gender_rel_sigma = {}
         group_seasonal_stats, global_seasonal_rel, global_rel_sigma = (
             self._estimate_age_event_seasonal_stats(hist_valid, athlete_meta)
         )
+        group_level_models = getattr(self, "_last_group_level_models", {})
+        global_level_model = getattr(self, "_last_global_level_model", None)
+        gender_level_models = getattr(self, "_last_gender_level_models", {})
+        gender_seasonal_rel = getattr(self, "_last_gender_seasonal_rel", {})
+        gender_rel_sigma = getattr(self, "_last_gender_rel_sigma", {})
 
         # 6. Satır bazlı PB, debutant, Z-skoru ve MAD aykırı değer hesabı
         running_pb = dict(prior_pb_map)
@@ -1897,19 +2046,27 @@ class ClubAchievementEngine:
                 is_debutant_start.append(True)
                 is_pb_improved.append(False)
 
-            # Kategori C: Son 5 temiz yarış (min 3) + yaş-branş trendi + MAD filtresi
-            prior_pts = prior_history_series.get(ev_key)
+            # Kategori C: Son 5 temiz yarış (min 3) + yaş-branş seviye eğrisi + tekrarsız giriş derecesi
+            raw_pts = prior_history_series.get(ev_key) or []
+            _raw_ent = getattr(row, "entry_time", None)
+            _ent_str = str(_raw_ent).strip() if (pd.notna(_raw_ent) and str(_raw_ent).strip().lower() not in ("", "nan", "none")) else None
+            _ent_sec = _parse_swim_time_sec(_ent_str)
+            prior_pts, _ = _augment_prior_with_entry(raw_pts, _ent_sec, sec, meet_date)
             if prior_pts:
                 g_key = row.gender_norm or "U"
                 a_bucket = self._age_bucket(row.age if pd.notna(row.age) else None)
-                g_stat = group_seasonal_stats.get((meet_course, g_key, a_bucket, st, dist))
+                cell_k = (meet_course, g_key, a_bucket, st, dist)
+                g_stat = group_seasonal_stats.get(cell_k)
+                g_lvl = group_level_models.get(cell_k)
                 eval_res, excl_cnt = self._evaluate_surprise_start(
                     prior_points=prior_pts,
                     meet_date=meet_date,
                     actual_sec=sec,
                     group_stat=g_stat,
-                    global_seasonal_rel=global_seasonal_rel,
-                    global_rel_sigma=global_rel_sigma,
+                    global_seasonal_rel=gender_seasonal_rel.get(g_key, global_seasonal_rel),
+                    global_rel_sigma=gender_rel_sigma.get(g_key, global_rel_sigma),
+                    group_level_model=g_lvl,
+                    global_level_model=gender_level_models.get(g_key, global_level_model),
                 )
                 mad_excluded_col.append(excl_cnt)
                 if eval_res is not None:
@@ -1969,7 +2126,7 @@ class ClubAchievementEngine:
         # 6b. Lig segmentasyon kurallarını belirle (varsayılan: bu müsabakaya katılan benzersiz sporcu sayısına göre dinamik)
         if self.cfg.league_mode == "fixed_180d":
             active_league_specs: List[LeagueSpec] = list(LEAGUE_SPECS.values())
-            active_league_basis: str = LEAGUE_BASIS_TEXT
+            active_league_basis: str = ""
         else:
             eligible_meet_ath_counts = [
                 int(g["athlete_id"].dropna().nunique())
@@ -2586,38 +2743,49 @@ class ClubAchievementEngine:
                     _raw_entry = getattr(r_row, "entry_time", None)
                     r_entry = str(_raw_entry).strip() if (pd.notna(_raw_entry) and str(_raw_entry).strip().lower() not in ("", "nan", "none")) else None
                     r_entry_sec = _parse_swim_time_sec(r_entry)
-                    base_ref = r_exp if (r_exp is not None and r_exp > 0.0) else (r_pb if (r_pb is not None and r_pb > 0.0) else None)
-                    # Giriş derecesi geçerliyse ve eski DB kaydından daha hızlıysa taban olarak alınır
-                    if r_entry_sec is not None and r_entry_sec >= 0.5 * r_sec:
-                        if base_ref is None or r_entry_sec < base_ref:
+
+                    if r_exp is not None and r_exp > 0.0:
+                        # expected_sec zaten son 5 temiz yarış (tekrarsız giriş dahil) + seviye bazlı trendi içerir
+                        pred_sec: Optional[float] = r_exp
+                    else:
+                        hist_pts_raw = prior_history_series.get((aid_int, meet_course, r_st, r_dist)) or []
+                        hist_pts, ent_used = _augment_prior_with_entry(
+                            hist_pts_raw, r_entry_sec, r_sec, meet_date
+                        )
+                        if ent_used and (r_pb is None or (r_entry_sec is not None and r_entry_sec < r_pb)):
                             base_ref = r_entry_sec
-
-                    # Giriş derecesi / PB tarihinden yarış tarihine geçen süreyi (yıl) bul
-                    pred_sec = base_ref
-                    if base_ref is not None and base_ref > 0.0:
-                        hist_pts = prior_history_series.get((aid_int, meet_course, r_st, r_dist)) or []
-                        ref_date: Optional[date] = None
-                        if r_entry_sec is not None and hist_pts:
-                            # Giriş derecesine en yakın geçmiş yarış tarihini ara (±0.15 sn)
-                            matched_dates = [d for d, s_val in hist_pts if abs(s_val - r_entry_sec) <= 0.15]
-                            if matched_dates:
-                                ref_date = max(matched_dates)
-                        if ref_date is None and hist_pts:
-                            ref_date = max(d for d, _ in hist_pts)
-                        if ref_date is not None and meet_date > ref_date:
-                            dt_years = max(0.02, min(1.0, (meet_date - ref_date).days / 365.25))
+                            ref_date: Optional[date] = max(d for d, _ in hist_pts) if hist_pts else None
+                        elif r_pb is not None and r_pb > 0.0:
+                            base_ref = r_pb
+                            ref_date = max(d for d, _ in hist_pts_raw) if hist_pts_raw else None
+                        elif r_entry_sec is not None and r_entry_sec >= 0.5 * r_sec:
+                            base_ref = r_entry_sec
+                            ref_date = None
                         else:
-                            dt_years = 0.25  # Tarih eşleşmezse muhafazakâr ~3 ay varsayımı
+                            base_ref = None
+                            ref_date = None
 
-                        # Yıllık beklenen gelişim hızı: yaş-branş trendi + sporcunun Model C hızı
-                        g_k = getattr(r_row, "gender_norm", None) or "U"
-                        a_b = self._age_bucket(r_row.age if pd.notna(getattr(r_row, "age", None)) else None)
-                        g_st = group_seasonal_stats.get((meet_course, g_k, a_b, r_st, r_dist))
-                        base_annual_rate = float(g_st[0]) if (g_st is not None and g_st[0] > 0) else 0.04
-                        ath_dev = float(dev_blk.get("dev_score") or 0.0)
-                        # 1 SD gelişim ≈ %8 yıllık ek hızlanma (aşırı uçları [-0.03, +0.15] bandında tut)
-                        annual_imp_rate = max(-0.03, min(0.15, base_annual_rate + ath_dev * 0.08))
-                        pred_sec = base_ref * math.exp(-annual_imp_rate * dt_years)
+                        pred_sec = base_ref
+                        if base_ref is not None and base_ref > 0.0:
+                            if ref_date is not None and meet_date > ref_date:
+                                dt_years = max(0.02, min(1.0, (meet_date - ref_date).days / 365.25))
+                            else:
+                                dt_years = 0.25  # Tarih eşleşmezse muhafazakâr ~3 ay varsayımı
+
+                            g_k = getattr(r_row, "gender_norm", None) or "U"
+                            a_b = self._age_bucket(r_row.age if pd.notna(getattr(r_row, "age", None)) else None)
+                            cell_k = (meet_course, g_k, a_b, r_st, r_dist)
+                            rel_rate = _predict_level_seasonal_rel(
+                                base_ref,
+                                group_level_models.get(cell_k),
+                                gender_level_models.get(g_k, global_level_model),
+                                gender_seasonal_rel.get(g_k, global_seasonal_rel),
+                            )
+                            base_annual_rate = max(-0.03, min(0.12, -rel_rate * (365.25 / 180.0)))
+                            ath_dev = float(dev_blk.get("dev_score") or 0.0)
+                            # 1 SD gelişim ≈ %8 yıllık ek hızlanma (aşırı uçları [-0.03, +0.15] bandında tut)
+                            annual_imp_rate = max(-0.03, min(0.15, base_annual_rate + ath_dev * 0.08))
+                            pred_sec = base_ref * math.exp(-annual_imp_rate * dt_years)
 
                     d_sec = round(r_sec - pred_sec, 2) if pred_sec is not None else None
                     d_pct = round(((pred_sec - r_sec) / pred_sec) * 100.0, 2) if pred_sec is not None else None
@@ -3126,7 +3294,7 @@ class ClubAchievementEngine:
             ]
 
         plain_exp = self._resolve_plain_explanation(cat_key, m)
-        league_basis_txt = str(rec.get("league_basis") or LEAGUE_BASIS_TEXT)
+        league_basis_txt = str(rec.get("league_basis") or "")
 
         footnote = build_methodology_footnote(
             rec["league"]["name"],
@@ -3216,7 +3384,7 @@ class ClubAchievementEngine:
             {"label": "Diskalifiyesiz Yarış", "value": clean_str},
         ]
 
-        league_basis_txt = str(rec.get("league_basis") or LEAGUE_BASIS_TEXT)
+        league_basis_txt = str(rec.get("league_basis") or "")
         footnote = build_methodology_footnote(
             rec["league"]["name"],
             eligible_for_ranking=False,
@@ -3357,7 +3525,7 @@ class ClubAchievementEngine:
                 "course_label": meet_info.course_label,
                 "age_scope": detect_meet_age_scope(meet_info.name, []),
                 "score_system": "TR-Rudolph (0-100)",
-                "league_basis": LEAGUE_BASIS_TEXT,
+                "league_basis": "",
                 "computed_at": self.computed_date,
                 "total_results": 0,
                 "valid_starts": 0,
@@ -3368,7 +3536,7 @@ class ClubAchievementEngine:
                 "has_baraj_or_final_data": False,
             },
             "parameters": {
-                "league_basis": LEAGUE_BASIS_TEXT,
+                "league_basis": "",
                 "min_valid_starts": self.cfg.min_valid_starts,
                 "min_rank_group_size": self.cfg.min_rank_group_size,
                 "wilson_z": self.cfg.wilson_z,
