@@ -204,13 +204,38 @@ def run_production_pipeline(
     z_q_win = z_all[z_all["event_date"] >= "2024-01-01"].copy()
     quarterly_df = score_athletes_quarterly(z_q_win, meet_effects_by_gender=meet_eff_by_gender)
     if not quarterly_df.empty and not ath_summary.empty:
-        latest_q = (
-            quarterly_df.sort_values("quarter")
-            .groupby("sporcu_id", as_index=False)
-            .last()[["sporcu_id", "quarter", "tier_jumped", "tier_change_steps", "tier_change_label", "adj_delta_z"]]
-            .rename(columns={"quarter": "latest_quarter", "adj_delta_z": "latest_adj_delta_z"})
-        )
+        # Güncel seviye dilimini son güvenilir çeyrekten (n_races >= 2, yoksa son çeyrek) al
+        q_sorted = quarterly_df.sort_values(["sporcu_id", "quarter"]).copy()
+        q_rel = q_sorted[q_sorted["n_races"] >= 2]
+        latest_rel = q_rel.groupby("sporcu_id", as_index=False).last()
+        latest_any = q_sorted.groupby("sporcu_id", as_index=False).last()
+        latest_q = pd.concat([latest_rel, latest_any[~latest_any["sporcu_id"].isin(latest_rel["sporcu_id"])]], ignore_index=True)
+        latest_q = latest_q[[
+            "sporcu_id", "quarter", "level_z", "level_percentile", "level_tier",
+            "tier_jumped", "tier_change_steps", "tier_change_label", "adj_delta_z",
+        ]].rename(columns={
+            "quarter": "latest_quarter",
+            "level_z": "cur_level_z",
+            "level_percentile": "cur_level_percentile",
+            "level_tier": "cur_level_tier",
+            "adj_delta_z": "latest_adj_delta_z",
+        })
         ath_summary = ath_summary.merge(latest_q, on="sporcu_id", how="left")
+        has_cur = ath_summary["cur_level_percentile"].notna()
+        ath_summary.loc[has_cur, "level_z"] = ath_summary.loc[has_cur, "cur_level_z"]
+        ath_summary.loc[has_cur, "level_percentile"] = ath_summary.loc[has_cur, "cur_level_percentile"]
+        ath_summary.loc[has_cur, "level_tier"] = ath_summary.loc[has_cur, "cur_level_tier"]
+        ath_summary = ath_summary.drop(columns=["cur_level_z", "cur_level_percentile", "cur_level_tier"])
+        # Kendi güncel seviye dilimindeki rakiplere göre peer_dev_percentile yeniden hesapla
+        elig = ath_summary["rank_eligible"] == True
+        if elig.any():
+            for (_g, _t), g_idx in ath_summary[elig].groupby(["gender", "level_tier"]).groups.items():
+                if len(g_idx) >= 5:
+                    ath_summary.loc[g_idx, "peer_dev_percentile"] = (
+                        ath_summary.loc[g_idx, "dev_score"].rank(pct=True, method="average") * 100.0
+                    )
+                else:
+                    ath_summary.loc[g_idx, "peer_dev_percentile"] = ath_summary.loc[g_idx, "dev_percentile"]
 
     # Çıktıları kaydet
     ath_summary.to_csv(out_path / "athlete_development.csv", index=False, encoding="utf-8-sig")

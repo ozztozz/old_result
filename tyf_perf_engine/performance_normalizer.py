@@ -40,6 +40,8 @@ class CellNormModel:
     scale: float
     n_obs: int
     n_athletes: int
+    scale_fast: Optional[float] = None
+    scale_slow: Optional[float] = None
 
 
 @dataclass
@@ -80,10 +82,17 @@ class PerformanceNormalizer:
             reg = Ridge(alpha=5.0).fit(Xf, y)
             resid = y - reg.predict(Xf)
             mad = float(np.median(np.abs(resid - np.median(resid)))) * 1.4826
+            sc = max(self.min_scale, mad)
+            pos = resid[resid >= 0.0]
+            neg = -resid[resid < 0.0]
+            sc_fast = max(self.min_scale, float(np.median(pos)) * 1.4826) if len(pos) >= 8 else sc
+            sc_slow = max(self.min_scale, float(np.median(neg)) * 1.4826) if len(neg) >= 8 else sc
             self.fallback_models[(course, ev_key)] = (
                 float(reg.intercept_),
                 reg.coef_.copy(),
-                max(self.min_scale, mad),
+                sc,
+                sc_fast,
+                sc_slow,
             )
 
         # Ana hücreler: (course, gender, ev_key)
@@ -107,6 +116,10 @@ class PerformanceNormalizer:
             resid = y - (intercept + X @ coef)
             mad = float(np.median(np.abs(resid - np.median(resid)))) * 1.4826
             scale = max(self.min_scale, mad)
+            pos = resid[resid >= 0.0]
+            neg = -resid[resid < 0.0]
+            scale_fast = max(self.min_scale, float(np.median(pos)) * 1.4826) if len(pos) >= 10 else scale
+            scale_slow = max(self.min_scale, float(np.median(neg)) * 1.4826) if len(neg) >= 10 else scale
             all_resids.append(scale)
             self.cell_models[(course, gender, ev_key)] = CellNormModel(
                 intercept=intercept,
@@ -114,15 +127,18 @@ class PerformanceNormalizer:
                 scale=scale,
                 n_obs=n_obs,
                 n_athletes=n_ath,
+                scale_fast=scale_fast,
+                scale_slow=scale_slow,
             )
 
         if all_resids:
             self.global_scale = float(np.median(all_resids))
 
         # Sporcu-içi branş seçilim denkleştirmesi (within-athlete event equating)
-        mu_tr, sig_tr = self.predict_expected_and_scale(agg_df)
+        mu_tr, _sig_tr, sig_f_tr, sig_s_tr = self.predict_expected_and_scale(agg_df)
         eq_df = agg_df[["gender", "year", "sporcu_id", "ev_key"]].copy()
-        eq_df["z_raw"] = (agg_df["log_perf"].to_numpy(dtype=float) - mu_tr) / sig_tr
+        diff_tr = agg_df["log_perf"].to_numpy(dtype=float) - mu_tr
+        eq_df["z_raw"] = np.where(diff_tr >= 0.0, diff_tr / sig_f_tr, diff_tr / sig_s_tr)
         eq_df = eq_df.dropna(subset=["z_raw", "gender"])
         if not eq_df.empty:
             for g_lbl, g_sub in eq_df.groupby("gender"):
@@ -154,11 +170,13 @@ class PerformanceNormalizer:
 
         return self
 
-    def predict_expected_and_scale(self, df: pd.DataFrame) -> Tuple[np.ndarray, np.ndarray]:
-        """Her satır için beklenen log-performans (mu) ve ölçek (sigma) döner."""
+    def predict_expected_and_scale(self, df: pd.DataFrame) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        """Her satır için beklenen log-performans (mu), genel ölçek, hızlı-kuyruk ve yavaş-kuyruk ölçeklerini döner."""
         n = len(df)
         mu = np.full(n, np.nan, dtype=float)
         sigma = np.full(n, self.global_scale, dtype=float)
+        sigma_fast = np.full(n, self.global_scale, dtype=float)
+        sigma_slow = np.full(n, self.global_scale, dtype=float)
 
         X_all = _age_features(df["age_exact"].to_numpy(dtype=float))
         is_m_all = (df["gender"] == "M").to_numpy(dtype=float)
@@ -170,22 +188,29 @@ class PerformanceNormalizer:
             if m is not None:
                 mu[pos] = m.intercept + X_sub @ m.coef
                 sigma[pos] = m.scale
+                sigma_fast[pos] = m.scale_fast if m.scale_fast is not None else m.scale
+                sigma_slow[pos] = m.scale_slow if m.scale_slow is not None else m.scale
             else:
                 fb = self.fallback_models.get((course, ev_key))
                 if fb is not None:
-                    fb_int, fb_coef, fb_scale = fb
+                    fb_int, fb_coef, fb_scale = fb[0], fb[1], fb[2]
+                    fb_f = fb[3] if len(fb) > 3 else fb_scale
+                    fb_s = fb[4] if len(fb) > 4 else fb_scale
                     Xf = np.column_stack([X_sub, is_m_all[pos]])
                     mu[pos] = fb_int + Xf @ fb_coef
                     sigma[pos] = fb_scale
-        return mu, sigma
+                    sigma_fast[pos] = fb_f
+                    sigma_slow[pos] = fb_s
+        return mu, sigma, sigma_fast, sigma_slow
 
     def transform(self, df: pd.DataFrame) -> pd.DataFrame:
-        """DataFrame'e `expected_log_perf`, `norm_scale` ve `z_perf` (seçilim düzeltmeli) sütunlarını ekler."""
+        """DataFrame'e `expected_log_perf`, `norm_scale` ve `z_perf` (asimetrik + seçilim düzeltmeli) sütunlarını ekler."""
         out = df.copy()
-        mu, sigma = self.predict_expected_and_scale(out)
+        mu, sigma, sigma_fast, sigma_slow = self.predict_expected_and_scale(out)
         out["expected_log_perf"] = mu
         out["norm_scale"] = sigma
-        z_raw = (out["log_perf"] - mu) / sigma
+        diff = out["log_perf"].to_numpy(dtype=float) - mu
+        z_raw = np.where(diff >= 0.0, diff / sigma_fast, diff / sigma_slow)
         if self.event_offsets and "gender" in out.columns and "ev_key" in out.columns:
             offs = np.array(
                 [self.event_offsets.get((str(g), str(e)), 0.0) for g, e in zip(out["gender"], out["ev_key"])],
