@@ -365,6 +365,46 @@ class _ClubAchievementCardWidgetState extends State<ClubAchievementCardWidget> {
             ),
           ],
 
+          // 4b. Antrenör Özeti: Veri Güveni, Puan Aralığı ve Gelecek Beklentisi
+          if (card.category == 'category_b' &&
+              transparency != null &&
+              transparency.modelCApplied) ...[
+            AppSpacing.vSm,
+            Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.xs,
+              children: [
+                if (transparency.meanReliability != null)
+                  _TonePill(
+                    label:
+                        'Veri Güveni: ${transparency.meanReliability! >= 0.65 ? 'Yüksek' : (transparency.meanReliability! >= 0.35 ? 'Orta' : 'Az Veri')} (%${(transparency.meanReliability! * 100).toStringAsFixed(0)})',
+                    color: transparency.meanReliability! >= 0.65
+                        ? palette.statusSuccess
+                        : palette.statusWarning,
+                    icon: Icons.verified_outlined,
+                  ),
+                if (transparency.clubEngineCi != null &&
+                    transparency.clubEngineCi!.length == 2)
+                  _TonePill(
+                    label:
+                        'Puan Aralığı: ${(50.0 + 40.0 * transparency.clubEngineCi![0]).clamp(1.0, 99.0).toStringAsFixed(0)}–${(50.0 + 40.0 * transparency.clubEngineCi![1]).clamp(1.0, 99.0).toStringAsFixed(0)}',
+                    color: palette.textSecondary,
+                    icon: Icons.straighten_rounded,
+                  ),
+                if (transparency.cal1PredMean != null)
+                  _TonePill(
+                    label: transparency.cal1PredMean! >= 0.02
+                        ? 'Gelecek Dönem: Hızlanma Bekleniyor'
+                        : (transparency.cal1PredMean! <= -0.02
+                            ? 'Gelecek Dönem: Takip Önerilir'
+                            : 'Gelecek Dönem: Dengeli Seyir'),
+                    color: palette.infoCyan,
+                    icon: Icons.trending_up_rounded,
+                  ),
+              ],
+            ),
+          ],
+
           // 5. 3 Kırılımlı Sıralama Şeridi (yalnızca başarı kartlarında)
           if (!isSummary && card.rankings != null) ...[
             AppSpacing.v12,
@@ -1016,7 +1056,7 @@ class _ClubCardImagePreviewSheetState extends State<ClubCardImagePreviewSheet> {
         Row(
           children: [
             ModernFilterChip(
-              label: 'Post (1080×1080)',
+              label: 'Post (768×1024)',
               isSelected: !isStory,
               onTap: () {
                 if (_selectedFormat == 'post') return;
@@ -1026,7 +1066,7 @@ class _ClubCardImagePreviewSheetState extends State<ClubCardImagePreviewSheet> {
             ),
             AppSpacing.hSm,
             ModernFilterChip(
-              label: 'Story (1080×1920)',
+              label: 'Story (768×1024)',
               isSelected: isStory,
               onTap: () {
                 if (_selectedFormat == 'story') return;
@@ -1040,13 +1080,13 @@ class _ClubCardImagePreviewSheetState extends State<ClubCardImagePreviewSheet> {
         // Görüntü gelmeden önce sabit AspectRatio ile sıçramayı önle
         Center(
           child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: isStory ? 280 : 420,
+            constraints: const BoxConstraints(
+              maxWidth: 360,
             ),
             child: ClipRRect(
               borderRadius: AppRadius.radius16,
               child: AspectRatio(
-                aspectRatio: isStory ? 9 / 16 : 1.0,
+                aspectRatio: 3 / 4,
                 child: AnimatedSwitcher(
                   duration: const Duration(milliseconds: 220),
                   child: _isLoading
@@ -1090,7 +1130,7 @@ class _ClubCardImagePreviewSheetState extends State<ClubCardImagePreviewSheet> {
                               key: ValueKey(
                                 'img_${_activeCard.category}_$_selectedFormat',
                               ),
-                              fit: BoxFit.cover,
+                              fit: BoxFit.contain,
                             ),
                 ),
               ),

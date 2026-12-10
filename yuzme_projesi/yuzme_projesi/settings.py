@@ -82,9 +82,12 @@ WSGI_APPLICATION = "yuzme_projesi.wsgi.application"
 
 # Database
 DATABASE_DIR = BASE_DIR.parent / "database"
-DB_FILE = DATABASE_DIR / "yuzme_veritabani.db"
+_env_db_path = os.environ.get("YUZME_DB_PATH", "").strip()
+_default_db_name = "yuzme_server_copy.db" if (DATABASE_DIR / "yuzme_server_copy.db").exists() else "yuzme_veritabani.db"
+_env_db_name = os.environ.get("YUZME_DB_NAME", _default_db_name).strip() or _default_db_name
+DB_FILE = Path(_env_db_path) if _env_db_path else (DATABASE_DIR / _env_db_name)
 if not DB_FILE.exists() or DB_FILE.stat().st_size < 100000:
-    fallback_db = BASE_DIR / "yuzme_veritabani.db"
+    fallback_db = BASE_DIR / _env_db_name
     if fallback_db.exists() and fallback_db.stat().st_size > 100000:
         DB_FILE = fallback_db
 

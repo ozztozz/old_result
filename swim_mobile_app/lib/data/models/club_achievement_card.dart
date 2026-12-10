@@ -89,6 +89,10 @@ class ClubCardTransparency {
   final String adjustmentMethod;
   final String leagueBasis;
   final String computedAt;
+  final bool modelCApplied;
+  final double? meanReliability;
+  final double? cal1PredMean;
+  final List<double>? clubEngineCi;
 
   const ClubCardTransparency({
     required this.percentile,
@@ -102,9 +106,22 @@ class ClubCardTransparency {
     required this.adjustmentMethod,
     required this.leagueBasis,
     required this.computedAt,
+    this.modelCApplied = false,
+    this.meanReliability,
+    this.cal1PredMean,
+    this.clubEngineCi,
   });
 
   factory ClubCardTransparency.fromJson(Map<String, dynamic> json) {
+    final rawCi = json['club_engine_ci'];
+    List<double>? parsedCi;
+    if (rawCi is List && rawCi.length == 2) {
+      final lo = (rawCi[0] as num?)?.toDouble();
+      final hi = (rawCi[1] as num?)?.toDouble();
+      if (lo != null && hi != null) {
+        parsedCi = [lo, hi];
+      }
+    }
     return ClubCardTransparency(
       percentile: (json['percentile'] as num?)?.toDouble(),
       n: (json['n'] as num?)?.toInt() ?? 0,
@@ -117,6 +134,10 @@ class ClubCardTransparency {
       adjustmentMethod: (json['adjustment_method'] as String? ?? '').trim(),
       leagueBasis: (json['league_basis'] as String? ?? '').trim(),
       computedAt: (json['computed_at'] as String? ?? '').trim(),
+      modelCApplied: json['model_c_applied'] == true,
+      meanReliability: (json['mean_reliability'] as num?)?.toDouble(),
+      cal1PredMean: (json['cal1_pred_mean'] as num?)?.toDouble(),
+      clubEngineCi: parsedCi,
     );
   }
 }
@@ -467,6 +488,192 @@ class MeetMetricSummary {
   }
 }
 
+class MeetRaceComparison {
+  final String eventLabel;
+  final String? entryTime;
+  final String actualTime;
+  final String? predictedTime;
+  final String? prevPbTime;
+  final double? deltaSec;
+  final double? deltaPct;
+  final double? zScore;
+  final bool isPbImproved;
+  final String? rank;
+
+  const MeetRaceComparison({
+    required this.eventLabel,
+    this.entryTime,
+    required this.actualTime,
+    this.predictedTime,
+    this.prevPbTime,
+    this.deltaSec,
+    this.deltaPct,
+    this.zScore,
+    this.isPbImproved = false,
+    this.rank,
+  });
+
+  factory MeetRaceComparison.fromJson(Map<String, dynamic> json) {
+    return MeetRaceComparison(
+      eventLabel: (json['event_label'] as String? ?? '').trim(),
+      entryTime: (json['entry_time'] as String?)?.trim(),
+      actualTime: (json['actual_time'] as String? ?? '—').trim(),
+      predictedTime: (json['predicted_time'] as String?)?.trim(),
+      prevPbTime: (json['prev_pb_time'] as String?)?.trim(),
+      deltaSec: (json['delta_sec'] as num?)?.toDouble(),
+      deltaPct: (json['delta_pct'] as num?)?.toDouble(),
+      zScore: (json['z_score'] as num?)?.toDouble(),
+      isPbImproved: json['is_pb_improved'] == true,
+      rank: (json['rank'] as String?)?.trim(),
+    );
+  }
+}
+
+class AthleteDevStatus {
+  final String label;
+  final String description;
+  final int tone; // 2: çok iyi, 1: iyi, 0: nötr, -1: takip, -2: öncelikli takip
+
+  const AthleteDevStatus({
+    required this.label,
+    required this.description,
+    required this.tone,
+  });
+
+  static AthleteDevStatus resolve(double? devScore) {
+    if (devScore == null) {
+      return const AthleteDevStatus(
+        label: 'Yetersiz Veri',
+        description:
+            'Gelişim hızı hesaplamak için en az 2 farklı tarihte resmi yarış gerekiyor.',
+        tone: 0,
+      );
+    }
+    if (devScore >= 0.50) {
+      return const AthleteDevStatus(
+        label: 'Olağanüstü Sıçrama',
+        description:
+            'Yaşıtlarına göre olağanüstü bir hızlanma ve sıçrama gösteriyor.',
+        tone: 2,
+      );
+    }
+    if (devScore >= 0.25) {
+      return const AthleteDevStatus(
+        label: 'Çok İyi Gelişim',
+        description:
+            'Yaşıtlarına göre beklenenin oldukça üzerinde hızlanma gösteriyor.',
+        tone: 2,
+      );
+    }
+    if (devScore >= 0.12) {
+      return const AthleteDevStatus(
+        label: 'Belirgin Gelişim',
+        description:
+            'Yaşıtlarına göre belirgin ve istikrarlı bir gelişim çizgisinde.',
+        tone: 1,
+      );
+    }
+    if (devScore >= 0.04) {
+      return const AthleteDevStatus(
+        label: 'Hafif Gelişim',
+        description: 'Beklenen gelişimin biraz üzerinde olumlu yönde ilerliyor.',
+        tone: 1,
+      );
+    }
+    if (devScore >= -0.04) {
+      return const AthleteDevStatus(
+        label: 'Beklenen Seyir',
+        description:
+            'Yaşıtlarıyla uyumlu, beklenen normal gelişim hızında ilerliyor.',
+        tone: 0,
+      );
+    }
+    if (devScore >= -0.15) {
+      return const AthleteDevStatus(
+        label: 'Takip Gerekli',
+        description:
+            'Son dönemde gelişim hızı yaşıtlarının biraz gerisinde; takip önerilir.',
+        tone: -1,
+      );
+    }
+    return const AthleteDevStatus(
+      label: 'Öncelikli Takip',
+      description:
+          'Gelişim hızında belirgin yavaşlama var; antrenman ve yükleme gözden geçirilmeli.',
+      tone: -2,
+    );
+  }
+}
+
+class MeetClubAthleteDetail {
+  final int athleteId;
+  final String athleteName;
+  final int? age;
+  final String gender;
+  final int startsInMeet;
+  final String bestEvent;
+  final String? bestTime;
+  final double? devScore;
+  final double? devIndex50;
+  final double? devPercentile;
+  final double? cal1Pred;
+  final double? devSe;
+  final double? ciLow;
+  final double? ciHigh;
+  final double? reliabilityScore;
+  final String reliabilityLabel;
+  final bool rankEligible;
+  final List<MeetRaceComparison> meetRaces;
+
+  const MeetClubAthleteDetail({
+    required this.athleteId,
+    required this.athleteName,
+    this.age,
+    required this.gender,
+    required this.startsInMeet,
+    required this.bestEvent,
+    this.bestTime,
+    this.devScore,
+    this.devIndex50,
+    this.devPercentile,
+    this.cal1Pred,
+    this.devSe,
+    this.ciLow,
+    this.ciHigh,
+    this.reliabilityScore,
+    this.reliabilityLabel = 'insufficient',
+    this.rankEligible = false,
+    this.meetRaces = const [],
+  });
+
+  factory MeetClubAthleteDetail.fromJson(Map<String, dynamic> json) {
+    final racesRaw = json['meet_races'] as List<dynamic>? ?? const [];
+    return MeetClubAthleteDetail(
+      athleteId: (json['athlete_id'] as num?)?.toInt() ?? 0,
+      athleteName: (json['athlete_name'] as String? ?? '').trim(),
+      age: (json['age'] as num?)?.toInt(),
+      gender: (json['gender'] as String? ?? '').trim(),
+      startsInMeet: (json['starts_in_meet'] as num?)?.toInt() ?? 0,
+      bestEvent: (json['best_event'] as String? ?? '').trim(),
+      bestTime: (json['best_time'] as String?)?.trim(),
+      devScore: (json['dev_score'] as num?)?.toDouble(),
+      devIndex50: (json['dev_index_50'] as num?)?.toDouble(),
+      devPercentile: (json['dev_percentile'] as num?)?.toDouble(),
+      cal1Pred: (json['cal1_pred'] as num?)?.toDouble(),
+      devSe: (json['dev_se'] as num?)?.toDouble(),
+      ciLow: (json['ci_low'] as num?)?.toDouble(),
+      ciHigh: (json['ci_high'] as num?)?.toDouble(),
+      reliabilityScore: (json['reliability_score'] as num?)?.toDouble(),
+      reliabilityLabel: (json['reliability_label'] as String? ?? 'insufficient').trim(),
+      rankEligible: json['rank_eligible'] == true,
+      meetRaces: racesRaw
+          .whereType<Map<String, dynamic>>()
+          .map(MeetRaceComparison.fromJson)
+          .toList(),
+    );
+  }
+}
+
 class ClubCardsEntry {
   final int clubId;
   final String clubName;
@@ -482,6 +689,7 @@ class ClubCardsEntry {
   final ClubAchievementCardModel? primaryCard;
   final List<ClubAchievementCardModel> achievementCards;
   final List<ClubUnifiedMetricRow> unifiedMetrics;
+  final List<MeetClubAthleteDetail> athletes;
 
   const ClubCardsEntry({
     required this.clubId,
@@ -498,6 +706,7 @@ class ClubCardsEntry {
     this.primaryCard,
     required this.achievementCards,
     this.unifiedMetrics = const [],
+    this.athletes = const [],
   });
 
   ClubUnifiedMetricRow? metricByCategory(String category) {
@@ -515,6 +724,7 @@ class ClubCardsEntry {
         .toList();
     final primaryRaw = json['primary_card'] as Map<String, dynamic>?;
     final unifiedRaw = json['unified_metrics'] as List<dynamic>? ?? const [];
+    final athletesRaw = json['athletes'] as List<dynamic>? ?? const [];
     final activeAll = (json['active_athletes_180d'] as num?)?.toInt() ?? 0;
     final activeElig =
         (json['eligible_active_athletes_180d'] as num?)?.toInt() ?? activeAll;
@@ -539,6 +749,10 @@ class ClubCardsEntry {
       unifiedMetrics: unifiedRaw
           .whereType<Map<String, dynamic>>()
           .map(ClubUnifiedMetricRow.fromJson)
+          .toList(),
+      athletes: athletesRaw
+          .whereType<Map<String, dynamic>>()
+          .map(MeetClubAthleteDetail.fromJson)
           .toList(),
     );
   }

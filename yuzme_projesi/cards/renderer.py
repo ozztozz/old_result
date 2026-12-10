@@ -26,14 +26,16 @@ from pathlib import Path
 from typing import Any, Dict, List, Literal, Mapping, Optional, Sequence, Tuple, Union
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageOps
+
+_DEFAULT_SHARE_BG_PATH = Path(__file__).resolve().parent / "assets" / "share_card_bg.jpg"
 
 
 CardFormat = Literal["post", "story"]
 
 CARD_DIMENSIONS: Dict[str, Tuple[int, int]] = {
-    "post": (1080, 1080),
-    "story": (1080, 1920),
+    "post": (768, 1024),
+    "story": (768, 1024),
 }
 
 
@@ -380,15 +382,42 @@ class ClubCardRenderer:
         brand_sublabel: str = "ADİL KULÜP BAŞARI MOTORU",
         font_dir: Optional[Union[str, Path]] = None,
         font_paths: Optional[Mapping[str, Union[str, Path]]] = None,
+        background_path: Optional[Union[str, Path]] = None,
     ) -> None:
         self.brand_label = brand_label
         self.brand_sublabel = brand_sublabel
         self.fonts = _StrictFontRegistry(font_dir=font_dir, font_paths=font_paths)
+        self.background_path = (
+            Path(background_path) if background_path is not None else _DEFAULT_SHARE_BG_PATH
+        )
 
     # ------------------------------------------------------------------
     # Arka Plan ve Ortak Grafik Bileşenleri
     # ------------------------------------------------------------------
+    def _glass_content_box(self, width: int, height: int) -> Tuple[int, int, int, int]:
+        """Şablon görseldeki (768×1024) parlak cam çerçevenin iç güvenli alanını (x, y, w, h) döndürür."""
+        sx = width / 768.0
+        sy = height / 1024.0
+        gx0 = round(75 * sx)
+        gx1 = round(692 * sx)
+        gy0 = round(77 * sy)
+        gy1 = round(918 * sy)
+        pad_x = round(24 * sx)
+        pad_y = round(24 * sy)
+        return (gx0 + pad_x, gy0 + pad_y, (gx1 - gx0) - 2 * pad_x, (gy1 - gy0) - 2 * pad_y)
+
     def _create_background(self, width: int, height: int, theme: CategoryTheme) -> Image.Image:
+        if self.background_path.is_file():
+            try:
+                with Image.open(self.background_path) as raw_bg:
+                    src = raw_bg.convert("RGBA")
+                    if src.size != (width, height):
+                        src = src.resize((width, height), resample=Image.Resampling.LANCZOS)
+                overlay = Image.new("RGBA", (width, height), (7, 20, 38, 65))
+                return Image.alpha_composite(src, overlay).convert("RGB")
+            except OSError:
+                pass
+
         y_ratio = np.linspace(0.0, 1.0, height, dtype=np.float32)[:, None]
         top = np.asarray(theme.bg_top, dtype=np.float32)
         bot = np.asarray(theme.bg_bottom, dtype=np.float32)
@@ -612,19 +641,26 @@ class ClubCardRenderer:
                 fy += font_size + 6
 
     # ------------------------------------------------------------------
-    # 1080 × 1080 (Instagram Post)
+    # Şablon Cam Çerçeve İçi Yerleşim (1080×1080 Post & 1080×1920 Story)
     # ------------------------------------------------------------------
-    def _render_post(
+    def _render_inside_glass_box(
         self,
         card_data: Dict[str, Any],
         theme: CategoryTheme,
+        *,
+        width: int,
+        height: int,
         logo_path: Optional[Union[str, Path]] = None,
         logo_image: Optional[Image.Image] = None,
     ) -> Image.Image:
-        W, H = CARD_DIMENSIONS["post"]
-        M = 56
-        canvas = self._create_background(W, H, theme)
+        canvas = self._create_background(width, height, theme)
         draw = ImageDraw.Draw(canvas, "RGBA")
+        bx, by, bw, _bh = self._glass_content_box(width, height)
+        bx_end = bx + bw
+        s = bw / 812.0
+
+        def _sc(val: float, min_val: int = 1) -> int:
+            return max(min_val, round(val * s))
 
         is_summary = card_data.get("card_type") == "club_summary"
         league = card_data.get("league") or {}
@@ -635,90 +671,89 @@ class ClubCardRenderer:
         meet = card_data.get("meet") or {}
 
         # 1. ÜST ŞERİT
-        y = 42
-        f_pill = self.fonts.get("body_semibold", 19)
+        y = by + _sc(4)
+        f_pill = self.fonts.get("body_semibold", _sc(16, 11))
         pill_text = _tr_upper(f"{league_name}  ·  {league_range}" if league_range else league_name)
         pw, _ = self._draw_pill(
             draw,
-            M,
+            bx,
             y,
             pill_text,
             f_pill,
             bg_color=theme.accent_soft_bg,
             text_color=(*theme.accent_light, 255),
             border_color=(*theme.accent, 200),
-            pad_x=16,
-            pad_y=8,
+            pad_x=_sc(14, 8),
+            pad_y=_sc(7, 4),
         )
-        if province and (M + pw + 170) < (W - M - 210):
+        if province and (bx + pw + _sc(140)) < (bx_end - _sc(180)):
             self._draw_pill(
                 draw,
-                M + pw + 10,
+                bx + pw + _sc(8),
                 y,
                 _tr_upper(province),
                 f_pill,
                 bg_color=(30, 48, 78, 220),
                 text_color=_TEXT_PRIMARY,
                 border_color=_PANEL_BORDER,
-                pad_x=14,
-                pad_y=8,
+                pad_x=_sc(12, 8),
+                pad_y=_sc(7, 4),
             )
 
-        f_brand = self.fonts.get("display_bold", 18)
-        bw, _ = _text_size(draw, self.brand_label, f_brand)
-        draw.text((W - M - bw, y + 8), self.brand_label, font=f_brand, fill=_TEXT_MUTED)
+        f_brand = self.fonts.get("display_bold", _sc(16, 11))
+        brand_w, _ = _text_size(draw, self.brand_label, f_brand)
+        draw.text((bx_end - brand_w, y + _sc(7)), self.brand_label, font=f_brand, fill=_TEXT_MUTED)
 
         # 2. KULÜP KİMLİK BÖLÜMÜ
-        y = 106
-        badge_size = 108
+        y = by + _sc(68)
+        badge_size = _sc(96)
         self._paste_club_badge(
-            canvas, M, y, badge_size, club_name, theme, logo_path=logo_path, logo_image=logo_image
+            canvas, bx, y, badge_size, club_name, theme, logo_path=logo_path, logo_image=logo_image
         )
-        text_x = M + badge_size + 24
-        text_max_w = W - M - text_x
+        text_x = bx + badge_size + _sc(20)
+        text_max_w = bx_end - text_x
 
-        f_club, club_lines, c_size = self._fit_club_title_font(draw, club_name, text_max_w, base_size=36)
-        cy = y + (4 if len(club_lines) == 2 else 14)
+        f_club, club_lines, c_size = self._fit_club_title_font(draw, club_name, text_max_w, base_size=_sc(32, 18))
+        cy = y + (_sc(4) if len(club_lines) == 2 else _sc(14))
         for line in club_lines:
             draw.text((text_x, cy), line, font=f_club, fill=_TEXT_PRIMARY)
-            cy += c_size + 6
+            cy += c_size + _sc(6)
 
         meet_meta = "  ·  ".join(p for p in [meet.get("name"), meet.get("start_date")] if p)
-        f_meet = self.fonts.get("body_medium", 19)
+        f_meet = self.fonts.get("body_medium", _sc(17, 12))
         m_lines = _wrap_text(draw, meet_meta, f_meet, text_max_w, max_lines=1)
         if m_lines:
-            draw.text((text_x, cy + 4), m_lines[0], font=f_meet, fill=_TEXT_SECONDARY)
+            draw.text((text_x, cy + _sc(6)), m_lines[0], font=f_meet, fill=_TEXT_SECONDARY)
 
         # 3. HERO KARTI
-        hero_y = 240
-        hero_h = 372 if not is_summary else 330
+        hero_y = by + _sc(196)
+        hero_h = _sc(410 if not is_summary else 350)
         draw.rounded_rectangle(
-            [M, hero_y, W - M, hero_y + hero_h],
-            radius=28,
+            [bx, hero_y, bx_end, hero_y + hero_h],
+            radius=_sc(24, 12),
             fill=_PANEL_FILL,
             outline=(*theme.accent, 150),
             width=2,
         )
         draw.rounded_rectangle(
-            [M + 2, hero_y + 26, M + 10, hero_y + hero_h - 26],
+            [bx + 2, hero_y + _sc(22), bx + _sc(9, 5), hero_y + hero_h - _sc(22)],
             radius=4,
             fill=(*theme.accent, 255),
         )
 
-        inner_x = M + 38
-        inner_w = W - 2 * M - 76
+        inner_x = bx + _sc(32)
+        inner_w = bw - _sc(64)
 
-        # Kategori başlığı + sağda güven/EB rozeti
         self._draw_pill(
             draw,
             inner_x,
-            hero_y + 26,
+            hero_y + _sc(22),
             card_data.get("badge") or "BAŞARI KARTI",
-            self.fonts.get("body_semibold", 19),
+            self.fonts.get("body_semibold", _sc(17, 12)),
             bg_color=theme.accent_soft_bg,
             text_color=(*theme.accent_light, 255),
-            pad_x=16,
-            pad_y=7,
+            pad_x=_sc(14, 8),
+            pad_y=_sc(6, 4),
         )
 
         hero_metric = card_data.get("hero_metric") or {}
@@ -727,107 +762,105 @@ class ClubCardRenderer:
         hero_ci = str(hero_metric.get("ci_display") or "")
         hero_sub = str(hero_metric.get("subtitle") or "")
 
-        f_hero = self.fonts.get("mono_bold", 94 if len(hero_val) <= 6 else 78)
-        val_y = hero_y + 78
+        f_hero = self.fonts.get("mono_bold", _sc(82 if len(hero_val) <= 6 else 68, 36))
+        val_y = hero_y + _sc(68)
         val_bbox = draw.textbbox((inner_x, val_y), hero_val, font=f_hero)
         hv_w = int(val_bbox[2] - val_bbox[0])
         val_bottom = int(val_bbox[3])
         draw.text((inner_x, val_y), hero_val, font=f_hero, fill=_TEXT_PRIMARY)
 
-        # KPI Etiketi + Güven Alt Sınırı (sağ yanında)
-        lbl_x = inner_x + hv_w + 26
-        if lbl_x + 210 < W - M - 30:
-            f_hlbl = self.fonts.get("body_bold", 25)
-            lbl_lines = _wrap_text(draw, hero_lbl, f_hlbl, (W - M - 36) - lbl_x, max_lines=2)
-            ly = int(val_bbox[1]) + 4
+        lbl_x = inner_x + hv_w + _sc(22)
+        if lbl_x + _sc(180) < bx_end - _sc(24):
+            f_hlbl = self.fonts.get("body_bold", _sc(22, 14))
+            lbl_lines = _wrap_text(draw, hero_lbl, f_hlbl, (bx_end - _sc(28)) - lbl_x, max_lines=2)
+            ly = int(val_bbox[1]) + 2
             for ln in lbl_lines:
                 draw.text((lbl_x, ly), ln, font=f_hlbl, fill=(*theme.accent_light, 255))
-                ly += 31
+                ly += _sc(28)
             if hero_ci:
-                f_ci = self.fonts.get("mono_medium", 19)
-                ci_lines = _wrap_text(draw, hero_ci, f_ci, (W - M - 36) - lbl_x, max_lines=1)
+                f_ci = self.fonts.get("mono_medium", _sc(17, 12))
+                ci_lines = _wrap_text(draw, hero_ci, f_ci, (bx_end - _sc(28)) - lbl_x, max_lines=1)
                 if ci_lines:
-                    draw.text((lbl_x, ly + 4), ci_lines[0], font=f_ci, fill=_TEXT_SECONDARY)
+                    draw.text((lbl_x, ly + _sc(4)), ci_lines[0], font=f_ci, fill=_TEXT_SECONDARY)
 
-        f_hsub = self.fonts.get("body_medium", 21)
+        f_hsub = self.fonts.get("body_medium", _sc(18, 12))
         sub_lines = _wrap_text(draw, hero_sub, f_hsub, inner_w, max_lines=2)
-        sy = val_bottom + 18
+        sy = val_bottom + _sc(14)
         for ln in sub_lines:
             draw.text((inner_x, sy), ln, font=f_hsub, fill=_TEXT_SECONDARY)
-            sy += 28
+            sy += _sc(24)
 
-        # Sıralama + Yüzdelik çubuğu (yalnızca başarı kartlarında; Takım Özeti'nde ASLA yok)
         highlight_rank = card_data.get("highlight_rank")
         transparency = card_data.get("transparency") or {}
         if not is_summary and highlight_rank and highlight_rank.get("rank_available"):
-            bar_label_y = hero_y + hero_h - 82
+            bar_label_y = hero_y + hero_h - _sc(74)
             sample_n = int(transparency.get("n") or 0)
             banner = self._format_highlight_banner(highlight_rank, sample_n)
             draw.text(
                 (inner_x, bar_label_y),
                 banner,
-                font=self.fonts.get("body_semibold", 20),
+                font=self.fonts.get("body_semibold", _sc(18, 12)),
                 fill=(*theme.accent_light, 255),
             )
             pct_str = f"%{highlight_rank['percentile']:.1f}"
-            pw_t, _ = _text_size(draw, pct_str, self.fonts.get("mono_bold", 21))
+            pw_t, _ = _text_size(draw, pct_str, self.fonts.get("mono_bold", _sc(19, 13)))
             draw.text(
                 (inner_x + inner_w - pw_t, bar_label_y),
                 pct_str,
-                font=self.fonts.get("mono_bold", 21),
+                font=self.fonts.get("mono_bold", _sc(19, 13)),
                 fill=_TEXT_PRIMARY,
             )
             self._draw_progress_bar(
                 draw,
                 inner_x,
-                bar_label_y + 36,
+                bar_label_y + _sc(32),
                 inner_w,
-                16,
+                _sc(14, 8),
                 float(highlight_rank["percentile"]),
                 theme,
             )
         elif is_summary:
             draw.text(
-                (inner_x, hero_y + hero_h - 54),
+                (inner_x, hero_y + hero_h - _sc(48)),
                 "Sıralama ve yüzdelik üretilmemiştir — yalnızca ham tanımlayıcı takım verileri",
-                font=self.fonts.get("body_semibold", 19),
+                font=self.fonts.get("body_semibold", _sc(17, 11)),
                 fill=(*theme.accent_light, 255),
             )
 
         # 4. İKİNCİL METRİK KUTULARI
         sec_stats: List[Dict[str, str]] = list(card_data.get("secondary_stats") or [])
-        grid_y = hero_y + hero_h + 20
+        grid_y = hero_y + hero_h + _sc(24)
         n_cols = min(4, max(1, len(sec_stats)))
-        gap = 16
-        tile_w = (W - 2 * M - gap * (n_cols - 1)) // n_cols
-        tile_h = 122 if not is_summary else 160
+        gap = _sc(14)
+        tile_w = (bw - gap * (n_cols - 1)) // n_cols
+        tile_h = _sc(138 if not is_summary else 178)
 
         for idx, st in enumerate(sec_stats[:n_cols]):
-            tx = M + idx * (tile_w + gap)
+            tx = bx + idx * (tile_w + gap)
             draw.rounded_rectangle(
                 [tx, grid_y, tx + tile_w, grid_y + tile_h],
-                radius=20,
+                radius=_sc(18, 10),
                 fill=_PANEL_SUB_FILL,
                 outline=_PANEL_BORDER,
                 width=1,
             )
-            f_st_lbl = self.fonts.get("body_medium", 18)
+            f_st_lbl = self.fonts.get("body_medium", _sc(16, 11))
             val_str = str(st["value"])
-            f_st_val = self.fonts.get("mono_bold", 32 if len(val_str) <= 9 else 23)
-            ly = grid_y + 18
-            for ln in _wrap_text(draw, str(st["label"]), f_st_lbl, tile_w - 28, max_lines=2):
-                draw.text((tx + 18, ly), ln, font=f_st_lbl, fill=_TEXT_MUTED)
-                ly += 22
-            draw.text((tx + 18, grid_y + tile_h - 54), val_str, font=f_st_val, fill=_TEXT_PRIMARY)
+            f_st_val = self.fonts.get("mono_bold", _sc(28 if len(val_str) <= 9 else 21, 15))
+            ly = grid_y + _sc(16)
+            for ln in _wrap_text(draw, str(st["label"]), f_st_lbl, tile_w - _sc(24), max_lines=2):
+                draw.text((tx + _sc(16), ly), ln, font=f_st_lbl, fill=_TEXT_MUTED)
+                ly += _sc(20)
+            draw.text((tx + _sc(16), grid_y + tile_h - _sc(48)), val_str, font=f_st_val, fill=_TEXT_PRIMARY)
 
         # 5. 3 KIRILIMLI SIRALAMA BANDI (yalnızca başarı kartlarında)
         if not is_summary:
             rankings = card_data.get("rankings") or {}
-            strip_y = grid_y + tile_h + 18
-            strip_h = 108
+            strip_y = grid_y + tile_h + _sc(22)
+            strip_h = _sc(118)
             draw.rounded_rectangle(
-                [M, strip_y, W - M, strip_y + strip_h],
-                radius=20,
+                [bx, strip_y, bx_end, strip_y + strip_h],
+                radius=_sc(18, 10),
                 fill=_PANEL_FILL,
                 outline=_PANEL_BORDER,
                 width=1,
@@ -837,43 +870,52 @@ class ClubCardRenderer:
                 (_tr_upper(league_name), rankings.get("lig_bazli")),
                 (_tr_upper(f"{province} İL") if province else "İL BAZLI", rankings.get("il_bazli")),
             ]
-            col_w = (W - 2 * M) // 3
+            col_w = bw // 3
             for i, (sc_lbl, sc_info) in enumerate(scopes):
-                sx = M + i * col_w
+                sx = bx + i * col_w
                 if i > 0:
-                    draw.line([(sx, strip_y + 20), (sx, strip_y + strip_h - 20)], fill=_DIVIDER_COLOR, width=2)
-                f_sl = self.fonts.get("body_semibold", 16)
-                sl_lines = _wrap_text(draw, sc_lbl, f_sl, col_w - 30, max_lines=1)
-                draw.text((sx + 20, strip_y + 16), sl_lines[0] if sl_lines else sc_lbl, font=f_sl, fill=_TEXT_MUTED)
+                    draw.line([(sx, strip_y + _sc(18)), (sx, strip_y + strip_h - _sc(18))], fill=_DIVIDER_COLOR, width=2)
+                f_sl = self.fonts.get("body_semibold", _sc(14, 10))
+                sl_lines = _wrap_text(draw, sc_lbl, f_sl, col_w - _sc(24), max_lines=1)
+                draw.text((sx + _sc(16), strip_y + _sc(14)), sl_lines[0] if sl_lines else sc_lbl, font=f_sl, fill=_TEXT_MUTED)
 
                 rk_str, pct_str = self._format_scope_rank(sc_info)
                 is_avail = bool(sc_info and sc_info.get("rank_available"))
                 draw.text(
-                    (sx + 20, strip_y + 46),
+                    (sx + _sc(16), strip_y + _sc(42)),
                     rk_str,
-                    font=self.fonts.get("mono_bold", 26 if is_avail else 20),
+                    font=self.fonts.get("mono_bold", _sc(23 if is_avail else 18, 13)),
                     fill=_TEXT_PRIMARY if is_avail else _TEXT_MUTED,
                 )
                 if pct_str:
-                    f_sp = self.fonts.get("body_medium", 16 if not is_avail else 18)
+                    f_sp = self.fonts.get("body_medium", _sc(14 if not is_avail else 16, 10))
                     pw_s, _ = _text_size(draw, pct_str, f_sp)
                     draw.text(
-                        (sx + col_w - 20 - pw_s, strip_y + 52),
+                        (sx + col_w - _sc(16) - pw_s, strip_y + _sc(47)),
                         pct_str,
                         font=f_sp,
                         fill=(*theme.accent_light, 255) if is_avail else _TEXT_MUTED,
                     )
-            foot_y = strip_y + strip_h + 22
+            foot_y = strip_y + strip_h + _sc(26)
         else:
-            foot_y = grid_y + tile_h + 36
+            foot_y = grid_y + tile_h + _sc(36)
 
         # 6. ZORUNLU 2 SATIRLI METODOLOJİ DİPNOTU + LİG TANIMI
-        self._draw_two_line_footnote(draw, card_data, M, foot_y, W - 2 * M, font_size=16)
+        self._draw_two_line_footnote(draw, card_data, bx, foot_y, bw, font_size=_sc(14, 10))
         return canvas
 
-    # ------------------------------------------------------------------
-    # 1080 × 1920 (Instagram Story — Üst/Alt Güvenli Alan Korumalı)
-    # ------------------------------------------------------------------
+    def _render_post(
+        self,
+        card_data: Dict[str, Any],
+        theme: CategoryTheme,
+        logo_path: Optional[Union[str, Path]] = None,
+        logo_image: Optional[Image.Image] = None,
+    ) -> Image.Image:
+        W, H = CARD_DIMENSIONS["post"]
+        return self._render_inside_glass_box(
+            card_data, theme, width=W, height=H, logo_path=logo_path, logo_image=logo_image
+        )
+
     def _render_story(
         self,
         card_data: Dict[str, Any],
@@ -882,239 +924,9 @@ class ClubCardRenderer:
         logo_image: Optional[Image.Image] = None,
     ) -> Image.Image:
         W, H = CARD_DIMENSIONS["story"]
-        M = 64
-        canvas = self._create_background(W, H, theme)
-        draw = ImageDraw.Draw(canvas, "RGBA")
-
-        is_summary = card_data.get("card_type") == "club_summary"
-        league = card_data.get("league") or {}
-        league_name = league.get("name") or "Gelişim Ligi"
-        league_range = league.get("range_label") or ""
-        province = (card_data.get("province") or "").strip()
-        club_name = (card_data.get("club_name") or "Kulüp").strip()
-        meet = card_data.get("meet") or {}
-
-        # Üst güvenli alan başlangıcı (y=155)
-        y = 155
-        header_txt = f"{self.brand_label}  ·  {self.brand_sublabel}"
-        f_brand = self.fonts.get("display_bold", 21)
-        bw, _ = _text_size(draw, header_txt, f_brand)
-        draw.text(((W - bw) // 2, y), header_txt, font=f_brand, fill=_TEXT_MUTED)
-
-        y = 202
-        f_pill = self.fonts.get("body_semibold", 21)
-        pill_text = _tr_upper(
-            f"{league_name}  ·  {province}" if province else f"{league_name}  ·  {league_range}"
+        return self._render_inside_glass_box(
+            card_data, theme, width=W, height=H, logo_path=logo_path, logo_image=logo_image
         )
-        ptw, _ = _text_size(draw, pill_text, f_pill)
-        self._draw_pill(
-            draw,
-            max(M, (W - (ptw + 44)) // 2),
-            y,
-            pill_text,
-            f_pill,
-            bg_color=theme.accent_soft_bg,
-            text_color=(*theme.accent_light, 255),
-            border_color=(*theme.accent, 200),
-            pad_x=22,
-            pad_y=10,
-        )
-
-        # Logo / Monogram
-        y = 280
-        badge_size = 148
-        self._paste_club_badge(
-            canvas,
-            (W - badge_size) // 2,
-            y,
-            badge_size,
-            club_name,
-            theme,
-            logo_path=logo_path,
-            logo_image=logo_image,
-        )
-
-        # Kulüp Adı (otomatik küçültme + ortalanmış satır kırma)
-        y = y + badge_size + 26
-        f_club, club_lines, c_size = self._fit_club_title_font(draw, club_name, W - 2 * M, base_size=42)
-        for ln in club_lines:
-            lw, _ = _text_size(draw, ln, f_club)
-            draw.text(((W - lw) // 2, y), ln, font=f_club, fill=_TEXT_PRIMARY)
-            y += c_size + 10
-
-        meet_line = "  ·  ".join(p for p in [meet.get("name"), meet.get("start_date")] if p)
-        f_meet = self.fonts.get("body_medium", 21)
-        y += 4
-        for ln in _wrap_text(draw, meet_line, f_meet, W - 2 * M, max_lines=2):
-            lw, _ = _text_size(draw, ln, f_meet)
-            draw.text(((W - lw) // 2, y), ln, font=f_meet, fill=_TEXT_SECONDARY)
-            y += 28
-
-        # HERO KARTI
-        hero_y = max(610, y + 24)
-        hero_h = 430 if not is_summary else 340
-        draw.rounded_rectangle(
-            [M, hero_y, W - M, hero_y + hero_h],
-            radius=32,
-            fill=_PANEL_FILL,
-            outline=(*theme.accent, 165),
-            width=2,
-        )
-
-        inner_x = M + 40
-        inner_w = W - 2 * M - 80
-        self._draw_pill(
-            draw,
-            inner_x,
-            hero_y + 30,
-            card_data.get("badge") or "BAŞARI KARTI",
-            self.fonts.get("body_semibold", 21),
-            bg_color=theme.accent_soft_bg,
-            text_color=(*theme.accent_light, 255),
-            pad_x=18,
-            pad_y=9,
-        )
-
-        hero_metric = card_data.get("hero_metric") or {}
-        hero_val = str(hero_metric.get("value") or "—")
-        hero_lbl = str(hero_metric.get("label") or "")
-        hero_ci = str(hero_metric.get("ci_display") or "")
-        hero_sub = str(hero_metric.get("subtitle") or "")
-
-        f_hero = self.fonts.get("mono_bold", 104 if len(hero_val) <= 6 else 86)
-        val_y = hero_y + 92
-        val_bbox = draw.textbbox((inner_x, val_y), hero_val, font=f_hero)
-        val_bottom = int(val_bbox[3])
-        draw.text((inner_x, val_y), hero_val, font=f_hero, fill=_TEXT_PRIMARY)
-
-        lbl_y = val_bottom + 16
-        draw.text((inner_x, lbl_y), hero_lbl, font=self.fonts.get("body_bold", 27), fill=(*theme.accent_light, 255))
-        if hero_ci:
-            ci_w, _ = _text_size(draw, hero_ci, self.fonts.get("mono_medium", 20))
-            if (inner_x + inner_w - ci_w) > (inner_x + 320):
-                draw.text(
-                    (inner_x + inner_w - ci_w, lbl_y + 5),
-                    hero_ci,
-                    font=self.fonts.get("mono_medium", 20),
-                    fill=_TEXT_SECONDARY,
-                )
-
-        sy = lbl_y + 38
-        for ln in _wrap_text(draw, hero_sub, self.fonts.get("body_medium", 22), inner_w, max_lines=2):
-            draw.text((inner_x, sy), ln, font=self.fonts.get("body_medium", 22), fill=_TEXT_SECONDARY)
-            sy += 29
-
-        highlight_rank = card_data.get("highlight_rank")
-        transparency = card_data.get("transparency") or {}
-        if not is_summary and highlight_rank and highlight_rank.get("rank_available"):
-            bar_y = hero_y + hero_h - 62
-            sample_n = int(transparency.get("n") or 0)
-            draw.text(
-                (inner_x, bar_y - 34),
-                self._format_highlight_banner(highlight_rank, sample_n),
-                font=self.fonts.get("body_semibold", 21),
-                fill=_TEXT_PRIMARY,
-            )
-            self._draw_progress_bar(
-                draw, inner_x, bar_y + 6, inner_w, 18, float(highlight_rank["percentile"]), theme
-            )
-
-        # 3 KIRILIMLI SIRALAMA KARTI (yalnızca başarı kartlarında)
-        cur_y = hero_y + hero_h + 24
-        if not is_summary:
-            rankings = card_data.get("rankings") or {}
-            rk_h = 282
-            draw.rounded_rectangle(
-                [M, cur_y, W - M, cur_y + rk_h],
-                radius=28,
-                fill=_PANEL_FILL,
-                outline=_PANEL_BORDER,
-                width=1,
-            )
-            draw.text(
-                (M + 36, cur_y + 22),
-                "KIRILIM BAZLI OBJEKTİF SIRALAMA",
-                font=self.fonts.get("body_semibold", 18),
-                fill=_TEXT_MUTED,
-            )
-            scopes = [
-                ("Türkiye Genel", rankings.get("turkiye_genel")),
-                (league_name, rankings.get("lig_bazli")),
-                (f"{province} İl Sıralaması" if province else "İl Sıralaması", rankings.get("il_bazli")),
-            ]
-            row_y = cur_y + 64
-            bar_w = W - 2 * M - 72
-            for sc_lbl, sc_info in scopes:
-                draw.text((M + 36, row_y), sc_lbl, font=self.fonts.get("body_semibold", 21), fill=_TEXT_PRIMARY)
-                rk_str, pct_str = self._format_scope_rank(sc_info)
-                is_avail = bool(sc_info and sc_info.get("rank_available"))
-                right_txt = f"{rk_str}  ·  {pct_str}" if pct_str else rk_str
-                rw, _ = _text_size(draw, right_txt, self.fonts.get("mono_medium", 20))
-                draw.text(
-                    (W - M - 36 - rw, row_y + 2),
-                    right_txt,
-                    font=self.fonts.get("mono_medium", 20),
-                    fill=(*theme.accent_light, 255) if is_avail else _TEXT_MUTED,
-                )
-                pct_val = float(sc_info["percentile"]) if is_avail else 0.0
-                if is_avail:
-                    self._draw_progress_bar(draw, M + 36, row_y + 34, bar_w, 12, pct_val, theme)
-                else:
-                    draw.rounded_rectangle(
-                        [M + 36, row_y + 34, M + 36 + bar_w, row_y + 46],
-                        radius=6,
-                        fill=(30, 52, 86, 160),
-                    )
-                row_y += 68
-            cur_y += rk_h + 24
-
-        # 2×2 İKİNCİL METRİK IZGARASI
-        sec_stats: List[Dict[str, str]] = list(card_data.get("secondary_stats") or [])
-        if len(sec_stats) < 4 and not is_summary and transparency:
-            existing_labels = {str(s.get("label", "")).lower() for s in sec_stats}
-            if not any("geçerli start" in lbl for lbl in existing_labels):
-                sec_stats.append(
-                    {
-                        "label": "Geçerli Start",
-                        "value": str(transparency.get("valid_starts") or "—"),
-                    }
-                )
-            else:
-                sec_stats.append(
-                    {
-                        "label": "Yüzdelik Dilim",
-                        "value": f"%{transparency['percentile']:.1f}"
-                        if transparency.get("percentile") is not None
-                        else "—",
-                    }
-                )
-        gap = 18
-        tile_w = (W - 2 * M - gap) // 2
-        tile_h = 122
-        for idx, st in enumerate(sec_stats[:4]):
-            col, row = idx % 2, idx // 2
-            tx = M + col * (tile_w + gap)
-            ty = cur_y + row * (tile_h + gap)
-            draw.rounded_rectangle(
-                [tx, ty, tx + tile_w, ty + tile_h],
-                radius=22,
-                fill=_PANEL_SUB_FILL,
-                outline=_PANEL_BORDER,
-                width=1,
-            )
-            draw.text((tx + 24, ty + 20), str(st["label"]), font=self.fonts.get("body_medium", 19), fill=_TEXT_MUTED)
-            val_str = str(st["value"])
-            draw.text(
-                (tx + 24, ty + 54),
-                val_str,
-                font=self.fonts.get("mono_bold", 34 if len(val_str) <= 9 else 25),
-                fill=_TEXT_PRIMARY,
-            )
-
-        # 2 SATIRLI METODOLOJİ DİPNOTU (IG Story alt güvenli alanının üstünde)
-        foot_y = min(H - 220, cur_y + 2 * (tile_h + gap) + 22)
-        self._draw_two_line_footnote(draw, card_data, M, foot_y, W - 2 * M, font_size=17)
-        return canvas
 
     # ------------------------------------------------------------------
     # Genel Arayüz

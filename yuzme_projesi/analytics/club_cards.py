@@ -21,12 +21,15 @@ Mimari & İstatistiksel Kurallar:
 
 from __future__ import annotations
 
+import json
+import logging
 import math
 import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from enum import Enum
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 import numpy as np
@@ -37,12 +40,21 @@ try:
 except ImportError:  # pragma: no cover - scipy opsiyonel
     _scipy_percentileofscore = None
 
+from analytics.perf_engine_bridge import (
+    get_athlete_development as _get_engine_athlete_dev,
+    get_club_development as _get_engine_club_dev,
+    is_perf_engine_available as _is_perf_engine_available,
+)
 from analytics.schema_adapter import MeetInfo, SchemaFieldMapping, SwimmingSchemaAdapter
 from mobile_api.utils import detect_course, map_result_status, map_stroke, seconds_to_cs
 from sonuclar.rudolph_calc import compute_rudolph_points
 from sonuclar.sqlite_tr import is_ferdi_club
 from sonuclar.tr_score_calc import compute_tr_points_detail
 
+
+logger = logging.getLogger(__name__)
+_DEFAULT_CAT_B_MODEL_PATH = Path(__file__).resolve().parent / "cache" / "cat_b_baseline_model.json"
+_CAT_B_MODEL_MEM_CACHE: Dict[str, Tuple[float, Dict[str, Any]]] = {}
 
 MIN_VALID_STARTS: int = 8
 MIN_RANK_GROUP_SIZE: int = 5
@@ -75,6 +87,11 @@ class EngineConfig:
     b_eb_shrinkage_k: float = 3.0
     b_athlete_weight_cap: int = 3
     b_baseline_days: int = 365
+    b_use_unified_age_interp: bool = True
+    b_use_baseline_adjustment: bool = True
+    b_use_hierarchical_model_c: bool = True
+    b_regression_min_obs: int = 200
+    b_baseline_model_path: Optional[str] = None
     baseline_days: int = 180
     depth_weight: float = 0.6
     stability_weight: float = 0.4
@@ -778,6 +795,383 @@ def _format_swim_time(seconds: float) -> str:
     return f"{secs}.{rem:02d}"
 
 
+def _parse_swim_time_sec(raw: Optional[str]) -> Optional[float]:
+    """'1:35.47' veya '39.95' biçimindeki giriş derecesini saniyeye çevirir."""
+    if not raw:
+        return None
+    s = str(raw).strip().replace(",", ".")
+    if not s or s.upper() in ("NT", "NS", "DSQ", "DQ", "DNS", "DNF", "NAN", "NONE"):
+        return None
+    try:
+        if ":" in s:
+            parts = s.split(":")
+            if len(parts) == 2:
+                val = int(parts[0]) * 60.0 + float(parts[1])
+                return val if val > 0.0 else None
+            return None
+        val = float(s)
+        return val if val > 0.0 else None
+    except ValueError:
+        return None
+
+
+def load_category_b_baseline_model(
+    model_path: Optional[Union[str, Path]] = None,
+) -> Optional[Dict[str, Any]]:
+    """Önceden uydurulup önbelleğe kaydedilmiş Kategori B beklenen-Δ OLS modelini yükler."""
+    path = Path(model_path) if model_path is not None else _DEFAULT_CAT_B_MODEL_PATH
+    if not path.is_file():
+        return None
+    try:
+        mtime = path.stat().st_mtime
+        cache_key = str(path.resolve())
+        cached = _CAT_B_MODEL_MEM_CACHE.get(cache_key)
+        if cached is not None and cached[0] == mtime:
+            return cached[1]
+        with path.open("r", encoding="utf-8") as fh:
+            model = json.load(fh)
+        if not isinstance(model, dict) or "coefficients" not in model:
+            return None
+        _CAT_B_MODEL_MEM_CACHE[cache_key] = (mtime, model)
+        return model
+    except (OSError, ValueError, TypeError):
+        return None
+
+
+def predict_category_b_expected_delta(
+    model: Dict[str, Any],
+    *,
+    b_mean: float,
+    age: float,
+    gender: Optional[str] = None,
+) -> float:
+    """Önbelleğe alınmış cinsiyete özel OLS katsayılarıyla sporcu-branş beklenen Δ değerini hesaplar."""
+    by_gender = model.get("by_gender") or {}
+    g_key = str(gender or "").strip().upper()
+    if g_key in by_gender and isinstance(by_gender[g_key], dict):
+        coeffs = by_gender[g_key].get("coefficients") or {}
+    else:
+        coeffs = model.get("coefficients") or {}
+    return (
+        float(coeffs.get("intercept", 0.0))
+        + float(coeffs.get("b_mean", 0.0)) * float(b_mean)
+        + float(coeffs.get("b_mean_sq", 0.0)) * (float(b_mean) ** 2)
+        + float(coeffs.get("age", 0.0)) * float(age)
+    )
+
+
+def fit_category_b_baseline_model(
+    *,
+    db_path: Optional[str] = None,
+    max_meets: int = 80,
+    min_obs: int = 200,
+    cache_path: Optional[Union[str, Path]] = None,
+    use_unified_age_interp: bool = True,
+) -> Dict[str, Any]:
+    """
+    Tüm uygun müsabakalardaki sporcu-branş gözlemleri üzerinden
+        Δ_adj ~ 1 + b_mean + b_mean^2 + age + is_female + is_scm
+    beklenen-Δ OLS modelini ayrı bir kalibrasyon adımı olarak uydurur ve JSON'a kaydeder.
+
+    Veri sızıntısı notu: Modeli kulüp sıralamasının yapıldığı havuzla aynı tarihsel
+    veri üzerinde uydurmak, yalnızca sporcunun başlangıç seviyesine (b_mean) ve yaşına
+    bağlı ortalamaya-dönüş / tavan etkisini arındıran global kalibrasyon amaçlıdır;
+    kulüp kimliği modelde yer almaz.
+    """
+    import sqlite3
+
+    engine = ClubAchievementEngine(
+        db_path=db_path,
+        config=EngineConfig(
+            b_use_unified_age_interp=use_unified_age_interp,
+            b_use_baseline_adjustment=False,
+        ),
+    )
+
+    def _collect_from_cursor(cur: Any) -> List[Dict[str, float]]:
+        m = engine.adapter.m
+        cur.execute(
+            f"""
+            SELECT e.{m.event_id}, COUNT(r.{m.result_id}) AS cnt
+            FROM {m.events_table} e
+            JOIN {m.results_table} r ON r.{m.result_event_fk} = e.{m.event_id}
+            WHERE e.{m.event_start_date} IS NOT NULL
+            GROUP BY e.{m.event_id}
+            HAVING cnt >= 100
+            ORDER BY e.{m.event_start_date} DESC
+            LIMIT ?
+            """,
+            [int(max_meets)],
+        )
+        meet_ids = [int(row[0]) for row in cur.fetchall()]
+        rows: List[Dict[str, float]] = []
+        for mid in meet_ids:
+            meet_info = engine.adapter.load_meet(cur, mid)
+            raw_df = engine.adapter.load_meet_results_df(cur, mid)
+            if raw_df.empty:
+                continue
+            meet_dt = pd.to_datetime(meet_info.start_date, errors="coerce")
+            if pd.isna(meet_dt):
+                continue
+            meet_date = meet_dt.date()
+            meet_year, meet_month = meet_date.year, meet_date.month
+            meet_course = detect_course(meet_info.course or meet_info.name or "")
+            if meet_course == "SCM":
+                continue
+
+            work_df = raw_df.copy()
+            work_df["status"] = [
+                _detect_status(t, r, zk)
+                for t, r, zk in zip(work_df["time_raw"], work_df["rank_raw"], work_df["time_check"])
+            ]
+            work_df["stroke"] = [
+                map_stroke(s if isinstance(s, str) else "") for s in work_df["stroke_raw"]
+            ]
+            work_df["time_sec_num"] = pd.to_numeric(work_df["time_sec"], errors="coerce")
+            work_df["gender_norm"] = [
+                _normalize_gender(g if isinstance(g, str) else "") for g in work_df["gender"]
+            ]
+            valid_df = work_df[
+                (work_df["status"] == "OK")
+                & work_df["time_sec_num"].notna()
+                & (work_df["time_sec_num"] > 0.0)
+                & (work_df["stroke"] != "other")
+            ].copy()
+            if valid_df.empty:
+                continue
+
+            tr_pts: List[Optional[float]] = []
+            ages: List[Optional[int]] = []
+            for by, comp_age, g_norm, st, dist, sec in zip(
+                valid_df["birth_year"],
+                valid_df["computed_age"],
+                valid_df["gender_norm"],
+                valid_df["stroke"],
+                valid_df["distance"],
+                valid_df["time_sec_num"],
+            ):
+                by_int = int(by) if (pd.notna(by) and int(by) > 1900) else None
+                comp_int = int(comp_age) if (pd.notna(comp_age) and int(comp_age) > 0) else None
+                age_val = (meet_year - by_int) if by_int is not None else comp_int
+                ages.append(age_val)
+                g_pass = g_norm if isinstance(g_norm, str) else None
+                if use_unified_age_interp:
+                    tr_p, _ = engine._score_with_age_interpolation(
+                        gender=g_pass,
+                        birth_year=by_int,
+                        computed_age=comp_int,
+                        stroke=st,
+                        distance=int(dist),
+                        time_sec=float(sec),
+                        course=meet_course,
+                        event_year=meet_year,
+                        event_month=meet_month,
+                        ref_year=meet_year,
+                        ref_month=meet_month,
+                    )
+                else:
+                    tr_raw, _ = engine._compute_race_scores(
+                        gender=g_pass,
+                        age=age_val,
+                        stroke=st,
+                        distance=int(dist),
+                        time_sec=float(sec),
+                        course=meet_course,
+                        ref_year=meet_year,
+                        ref_month=meet_month,
+                    )
+                    tr_p = float(tr_raw) if tr_raw is not None else None
+                tr_pts.append(tr_p)
+
+            valid_df["age"] = ages
+            valid_df["tr_score"] = tr_pts
+            valid_df = valid_df[valid_df["tr_score"].notna() & valid_df["age"].notna()].copy()
+            if valid_df.empty:
+                continue
+
+            unique_aids = sorted({int(a) for a in valid_df["athlete_id"].dropna().unique()})
+            ath_meta: Dict[int, Tuple[Optional[int], Optional[str]]] = {}
+            for row in (
+                valid_df[["athlete_id", "birth_year", "gender_norm"]]
+                .drop_duplicates("athlete_id")
+                .itertuples(index=False)
+            ):
+                by_val = int(row.birth_year) if pd.notna(row.birth_year) and int(row.birth_year) > 1900 else None
+                g_val = row.gender_norm if isinstance(row.gender_norm, str) else None
+                ath_meta[int(row.athlete_id)] = (by_val, g_val)
+
+            hist_df = engine.adapter.load_athletes_history_df(cur, unique_aids, mid, meet_date)
+            if hist_df.empty:
+                continue
+            hist_df["status"] = [
+                _detect_status(t, r, zk)
+                for t, r, zk in zip(hist_df["time_raw"], hist_df["rank_raw"], hist_df["time_check"])
+            ]
+            hist_df["stroke"] = [
+                map_stroke(s if isinstance(s, str) else "") for s in hist_df["stroke_raw"]
+            ]
+            hist_df["time_sec_num"] = pd.to_numeric(hist_df["time_sec"], errors="coerce")
+            hist_df["course"] = [
+                detect_course(hc or en or st or "")
+                for hc, en, st in zip(hist_df["event_course"], hist_df["event_name"], hist_df["source_type"])
+            ]
+            hist_df["event_dt"] = pd.to_datetime(hist_df["event_date"], errors="coerce")
+            hist_valid = hist_df[
+                (hist_df["status"] == "OK")
+                & hist_df["time_sec_num"].notna()
+                & (hist_df["time_sec_num"] > 0.0)
+                & (hist_df["stroke"] != "other")
+            ].copy()
+
+            base_start = meet_date - timedelta(days=engine.cfg.b_baseline_days)
+            base_map: Dict[Tuple[int, str, str, int], List[float]] = defaultdict(list)
+            for hr in hist_valid.itertuples(index=False):
+                if pd.isna(hr.event_dt):
+                    continue
+                ev_d = hr.event_dt.date()
+                if not (base_start <= ev_d < meet_date):
+                    continue
+                aid = int(hr.athlete_id)
+                by_val, g_norm = ath_meta.get(aid, (None, None))
+                g_use = g_norm or _normalize_gender(hr.gender if isinstance(hr.gender, str) else "")
+                comp_int = int(hr.computed_age) if pd.notna(hr.computed_age) else None
+                if use_unified_age_interp:
+                    tr_p, _ = engine._score_with_age_interpolation(
+                        gender=g_use,
+                        birth_year=by_val,
+                        computed_age=comp_int,
+                        stroke=hr.stroke,
+                        distance=int(hr.distance),
+                        time_sec=float(hr.time_sec_num),
+                        course=hr.course,
+                        event_year=ev_d.year,
+                        event_month=ev_d.month,
+                        ref_year=meet_year,
+                        ref_month=meet_month,
+                    )
+                else:
+                    ref_age = (ev_d.year - by_val) if (by_val is not None and by_val > 1900) else comp_int
+                    tr_p, _ = engine._compute_age_interpolated_scores(
+                        gender=g_use,
+                        age=ref_age,
+                        stroke=hr.stroke,
+                        distance=int(hr.distance),
+                        time_sec=float(hr.time_sec_num),
+                        course=hr.course,
+                        ref_year=meet_year,
+                        ref_month=meet_month,
+                        ev_month=ev_d.month,
+                    )
+                if tr_p is not None:
+                    base_map[(aid, str(hr.course), str(hr.stroke), int(hr.distance))].append(float(tr_p))
+            base_means = {k: float(np.mean(v)) for k, v in base_map.items() if v}
+
+            meet_obs: List[Dict[str, float]] = []
+            for vr in valid_df.itertuples(index=False):
+                aid = int(vr.athlete_id)
+                bm = base_means.get((aid, meet_course, str(vr.stroke), int(vr.distance)))
+                if bm is None:
+                    continue
+                delta = float(vr.tr_score) - bm
+                if vr.gender_norm not in ("M", "F"):
+                    continue
+                meet_obs.append({
+                    "meet_id": float(mid),
+                    "gender": str(vr.gender_norm),
+                    "b_mean": bm,
+                    "age": float(vr.age),
+                    "delta": delta,
+                })
+            if meet_obs:
+                med = float(np.median([o["delta"] for o in meet_obs]))
+                for o in meet_obs:
+                    o["delta_adj"] = o["delta"] - med
+                rows.extend(meet_obs)
+        return rows
+
+    if db_path:
+        with sqlite3.connect(db_path) as conn:
+            obs_rows = _collect_from_cursor(conn.cursor())
+    else:
+        from django.db import connection
+        with connection.cursor() as cur:
+            obs_rows = _collect_from_cursor(cur)
+
+    n_obs = len(obs_rows)
+    n_meets = len({int(r["meet_id"]) for r in obs_rows})
+    if n_obs < min_obs:
+        logger.warning(
+            "Kategori B bazal regresyon modeli için yetersiz gözlem (n=%d < %d); model kaydedilmedi.",
+            n_obs,
+            min_obs,
+        )
+        return {"fitted": False, "n_obs": n_obs, "n_meets": n_meets, "min_obs": min_obs}
+
+    def _fit_subset(sub_rows: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+        n_sub = len(sub_rows)
+        if n_sub < min_obs:
+            return None
+        b_arr = np.array([r["b_mean"] for r in sub_rows], dtype=np.float64)
+        age_arr = np.array([r["age"] for r in sub_rows], dtype=np.float64)
+        y_arr = np.array([r["delta_adj"] for r in sub_rows], dtype=np.float64)
+
+        X = np.column_stack([np.ones(n_sub), b_arr, b_arr ** 2, age_arr])
+        beta, _, _, _ = np.linalg.lstsq(X, y_arr, rcond=None)
+        yhat = X @ beta
+        res = y_arr - yhat
+        ss_res = float(np.sum(res ** 2))
+        ss_tot = float(np.sum((y_arr - np.mean(y_arr)) ** 2))
+        r2_sub = 1.0 - ss_res / ss_tot if ss_tot > 0 else 0.0
+        return {
+            "n_obs": n_sub,
+            "r2": r2_sub,
+            "coefficients": {
+                "intercept": float(beta[0]),
+                "b_mean": float(beta[1]),
+                "b_mean_sq": float(beta[2]),
+                "age": float(beta[3]),
+            },
+        }
+
+    by_gender: Dict[str, Dict[str, Any]] = {}
+    for g_key in ("M", "F"):
+        g_rows = [r for r in obs_rows if r.get("gender") == g_key]
+        g_fit = _fit_subset(g_rows)
+        if g_fit is not None:
+            by_gender[g_key] = g_fit
+        else:
+            logger.warning(
+                "Kategori B %s regresyon alt kümesi yetersiz (n=%d < %d).",
+                g_key,
+                len(g_rows),
+                min_obs,
+            )
+
+    all_fit = _fit_subset(obs_rows)
+    if all_fit is None:
+        return {"fitted": False, "n_obs": n_obs, "n_meets": n_meets, "min_obs": min_obs}
+
+    model = {
+        "fitted": True,
+        "formula": "delta_adj ~ 1 + b_mean + b_mean^2 + age (ayri M/F)",
+        "feature_names": ["intercept", "b_mean", "b_mean_sq", "age"],
+        "coefficients": all_fit["coefficients"],
+        "by_gender": by_gender,
+        "r2": all_fit["r2"],
+        "n_obs": n_obs,
+        "n_meets": n_meets,
+        "fitted_at": datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "use_unified_age_interp": bool(use_unified_age_interp),
+    }
+
+    out_path = Path(cache_path) if cache_path is not None else _DEFAULT_CAT_B_MODEL_PATH
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    with out_path.open("w", encoding="utf-8") as fh:
+        json.dump(model, fh, ensure_ascii=False, indent=2)
+    _CAT_B_MODEL_MEM_CACHE.pop(str(out_path.resolve()), None)
+    return model
+
+
 class ClubAchievementEngine:
     """
     TYF müsabaka sonuçları için Adil Kulüp Başarı Kartı Motoru.
@@ -840,6 +1234,84 @@ class ClubAchievementEngine:
             month=ref_month,
         )
         return (tr_pts, dsv_pts)
+
+    @classmethod
+    def _score_with_age_interpolation(
+        cls,
+        *,
+        gender: Optional[str],
+        birth_year: Optional[int],
+        computed_age: Optional[int],
+        stroke: str,
+        distance: Optional[int],
+        time_sec: Optional[float],
+        course: str,
+        event_year: Optional[int],
+        event_month: Optional[int],
+        ref_year: Optional[int],
+        ref_month: Optional[int],
+    ) -> Tuple[Optional[float], Optional[float]]:
+        """
+        Müsabaka startları ve bazal yarışlar için ortak aylık yaş enterpolasyonlu puanlama.
+        Referans tablosu ref_month kalibrasyonuna göre göreli yaş:
+            t = (event_year - birth_year) + (event_month - ref_month) / 12.0
+        """
+        if birth_year is not None and birth_year > 1900 and event_year is not None:
+            sport_age = int(event_year) - int(birth_year)
+            if (
+                event_month is not None
+                and ref_month is not None
+                and 1 <= int(event_month) <= 12
+                and 1 <= int(ref_month) <= 12
+            ):
+                expected_age = float(sport_age) + float(int(event_month) - int(ref_month)) / 12.0
+            else:
+                expected_age = float(sport_age)
+        elif computed_age is not None and int(computed_age) > 0:
+            expected_age = float(computed_age)
+        else:
+            return (None, None)
+
+        age_low = int(math.floor(expected_age))
+        frac = expected_age - float(age_low)
+
+        tr_low, dsv_low = cls._compute_race_scores(
+            gender=gender,
+            age=age_low,
+            stroke=stroke,
+            distance=distance,
+            time_sec=time_sec,
+            course=course,
+            ref_year=ref_year,
+            ref_month=ref_month,
+        )
+        if frac <= 1e-6:
+            return (
+                float(tr_low) if tr_low is not None else None,
+                float(dsv_low) if dsv_low is not None else None,
+            )
+
+        tr_high, dsv_high = cls._compute_race_scores(
+            gender=gender,
+            age=age_low + 1,
+            stroke=stroke,
+            distance=distance,
+            time_sec=time_sec,
+            course=course,
+            ref_year=ref_year,
+            ref_month=ref_month,
+        )
+
+        def _interp(low_v: Optional[int], high_v: Optional[int]) -> Optional[float]:
+            if low_v is not None and high_v is not None:
+                return (1.0 - frac) * float(low_v) + frac * float(high_v)
+            if low_v is not None:
+                return float(low_v)
+            if high_v is not None:
+                return float(high_v)
+            return None
+
+        return (_interp(tr_low, tr_high), _interp(dsv_low, dsv_high))
 
     @classmethod
     def _compute_age_interpolated_scores(
@@ -1149,8 +1621,8 @@ class ClubAchievementEngine:
 
             # 2. Yaş ve TR-Rudolph puanlaması
             ages: List[Optional[int]] = []
-            tr_pts: List[Optional[int]] = []
-            dsv_pts: List[Optional[int]] = []
+            tr_pts: List[Optional[float]] = []
+            dsv_pts: List[Optional[float]] = []
             for by, comp_age, g_norm, st, dist, sec, is_val in zip(
                 work_df["birth_year"],
                 work_df["computed_age"],
@@ -1160,24 +1632,43 @@ class ClubAchievementEngine:
                 work_df["time_sec_num"],
                 work_df["is_valid_start"],
             ):
+                by_int = int(by) if (pd.notna(by) and int(by) > 1900) else None
+                comp_int = int(comp_age) if (pd.notna(comp_age) and int(comp_age) > 0) else None
                 age_val: Optional[int] = None
-                if pd.notna(by) and int(by) > 1900 and meet_year is not None:
-                    age_val = meet_year - int(by)
-                elif pd.notna(comp_age) and int(comp_age) > 0:
-                    age_val = int(comp_age)
+                if by_int is not None and meet_year is not None:
+                    age_val = meet_year - by_int
+                elif comp_int is not None:
+                    age_val = comp_int
                 ages.append(age_val)
 
                 if is_val and age_val is not None:
-                    tr_p, dsv_p = self._compute_race_scores(
-                        gender=g_norm,
-                        age=age_val,
-                        stroke=st,
-                        distance=int(dist),
-                        time_sec=float(sec),
-                        course=meet_course,
-                        ref_year=meet_year,
-                        ref_month=meet_month,
-                    )
+                    if self.cfg.b_use_unified_age_interp:
+                        tr_p, dsv_p = self._score_with_age_interpolation(
+                            gender=g_norm,
+                            birth_year=by_int,
+                            computed_age=comp_int,
+                            stroke=st,
+                            distance=int(dist),
+                            time_sec=float(sec),
+                            course=meet_course,
+                            event_year=meet_year,
+                            event_month=meet_month,
+                            ref_year=meet_year,
+                            ref_month=meet_month,
+                        )
+                    else:
+                        tr_raw, dsv_raw = self._compute_race_scores(
+                            gender=g_norm,
+                            age=age_val,
+                            stroke=st,
+                            distance=int(dist),
+                            time_sec=float(sec),
+                            course=meet_course,
+                            ref_year=meet_year,
+                            ref_month=meet_month,
+                        )
+                        tr_p = float(tr_raw) if tr_raw is not None else None
+                        dsv_p = float(dsv_raw) if dsv_raw is not None else None
                 else:
                     tr_p, dsv_p = (None, None)
                 tr_pts.append(tr_p)
@@ -1311,24 +1802,39 @@ class ClubAchievementEngine:
                     ):
                         by_val, g_norm = athlete_meta.get(aid, (None, None))
                         g_use = g_norm or _normalize_gender(row.gender)
-                        # Eski yarışlar kendi yapıldığı yıldaki yaş grubuyla ama bugünkü müsabakanın
-                        # tam-kapsamlı yıl/ay havuzuyla puanlanır (kapsam farkını sıfırlar).
-                        ref_age = (
-                            (ev_date_obj.year - by_val)
-                            if (by_val is not None and by_val > 1900)
-                            else (int(row.computed_age) if pd.notna(row.computed_age) else None)
-                        )
-                        tr_p, dsv_p = self._compute_age_interpolated_scores(
-                            gender=g_use,
-                            age=ref_age,
-                            stroke=row.stroke,
-                            distance=int(row.distance),
-                            time_sec=sec_val,
-                            course=row.course,
-                            ref_year=meet_year or ev_date_obj.year,
-                            ref_month=meet_month or ev_date_obj.month,
-                            ev_month=ev_date_obj.month,
-                        )
+                        comp_age_val = int(row.computed_age) if pd.notna(row.computed_age) else None
+                        if self.cfg.b_use_unified_age_interp:
+                            tr_p, dsv_p = self._score_with_age_interpolation(
+                                gender=g_use,
+                                birth_year=by_val,
+                                computed_age=comp_age_val,
+                                stroke=row.stroke,
+                                distance=int(row.distance),
+                                time_sec=sec_val,
+                                course=row.course,
+                                event_year=ev_date_obj.year,
+                                event_month=ev_date_obj.month,
+                                ref_year=meet_year or ev_date_obj.year,
+                                ref_month=meet_month or ev_date_obj.month,
+                            )
+                        else:
+                            # Eski davranış: age-1 ile age arası ev_month/12 enterpolasyonu
+                            ref_age = (
+                                (ev_date_obj.year - by_val)
+                                if (by_val is not None and by_val > 1900)
+                                else comp_age_val
+                            )
+                            tr_p, dsv_p = self._compute_age_interpolated_scores(
+                                gender=g_use,
+                                age=ref_age,
+                                stroke=row.stroke,
+                                distance=int(row.distance),
+                                time_sec=sec_val,
+                                course=row.course,
+                                ref_year=meet_year or ev_date_obj.year,
+                                ref_month=meet_month or ev_date_obj.month,
+                                ev_month=ev_date_obj.month,
+                            )
                         chosen_p = dsv_p if use_dsv_fallback else tr_p
                         if chosen_p is not None:
                             baseline_scores_by_event[
@@ -1475,6 +1981,52 @@ class ClubAchievementEngine:
                 min_group_size=self.cfg.min_rank_group_size,
             )
 
+        # 6c. Kategori B beklenen-Δ (ortalamaya dönüş / tavan arındırma) hazırlığı:
+        #     Sıra: Δ -> Δ_adj (müsabaka medyanı çıkarılır) -> Δ_res (regresyon kalıntısı) -> Δ_res_c (yeniden ortalanır)
+        meet_obs_b_cache: List[Tuple[float, float, float, Optional[str]]] = []
+        for r_row in work_df[work_df["is_valid_start"] & work_df["rudolph_score"].notna()].itertuples(index=False):
+            aid_int = int(r_row.athlete_id)
+            ev_k = (aid_int, meet_course, str(r_row.stroke), int(r_row.distance))
+            bv = athlete_event_baseline_mean.get(ev_k)
+            if bv is not None:
+                age_ev = float(r_row.age) if pd.notna(r_row.age) else 14.0
+                g_ev = str(r_row.gender_norm) if r_row.gender_norm in ("M", "F") else None
+                meet_obs_b_cache.append((float(r_row.rudolph_score) - bv, bv, age_ev, g_ev))
+        meet_median_delta: Optional[float] = (
+            float(np.median([o[0] for o in meet_obs_b_cache])) if meet_obs_b_cache else None
+        )
+
+        cat_b_model: Optional[Dict[str, Any]] = None
+        cat_b_adjustment_active = False
+        meet_median_delta_res: float = 0.0
+        if self.cfg.b_use_baseline_adjustment and meet_course != "SCM":
+            loaded_model = load_category_b_baseline_model(self.cfg.b_baseline_model_path)
+            if loaded_model is None:
+                logger.warning(
+                    "Kategori B bazal regresyon modeli bulunamadı; b_use_baseline_adjustment uygulanmadı."
+                )
+            elif int(loaded_model.get("n_obs", 0)) < int(self.cfg.b_regression_min_obs):
+                logger.warning(
+                    "Kategori B bazal regresyon modeli yetersiz gözlemle (n=%s < %s) reddedildi.",
+                    loaded_model.get("n_obs"),
+                    self.cfg.b_regression_min_obs,
+                )
+            elif meet_median_delta is not None:
+                cat_b_model = loaded_model
+                cat_b_adjustment_active = True
+                meet_res_all = [
+                    (d_raw - meet_median_delta)
+                    - predict_category_b_expected_delta(
+                        cat_b_model,
+                        b_mean=bv,
+                        age=age_ev,
+                        gender=g_ev,
+                    )
+                    for d_raw, bv, age_ev, g_ev in meet_obs_b_cache
+                ]
+                if meet_res_all:
+                    meet_median_delta_res = float(np.median(meet_res_all))
+
         # 7. Kulüp bazlı ham metrik hesapları (1. geçiş: henüz EB lig ortalamaları yok)
         club_records: Dict[int, Dict[str, Any]] = {}
         total_mad_excluded_meet = int(work_df["mad_excluded_count"].sum())
@@ -1552,69 +2104,197 @@ class ClubAchievementEngine:
                 "rankings": {},
             }
 
-            # --- Kategori B: ΔRudolph (sporcu başına tek değer, bazalı olmayan dışarıda, n >= 5) ---
+            # --- Kategori B: Aşama 8 Hiyerarşik Model C (fallback: ΔRudolph) ---
+            b_cap = max(1, int(self.cfg.b_athlete_weight_cap))
             scored_df = valid_df[valid_df["rudolph_score"].notna()]
             all_meet_avg_rudolph = (
                 float(scored_df["rudolph_score"].mean()) if not scored_df.empty else None
             )
-            b_cap = max(1, int(self.cfg.b_athlete_weight_cap))
-            b_weighted_delta_sum = 0.0
-            b_weighted_meet_sum = 0.0
-            b_weighted_base_sum = 0.0
-            b_weight_total = 0.0
-            matched_athletes_b = 0
-            excluded_no_baseline_athletes = 0
+            use_model_c_b = bool(self.cfg.b_use_hierarchical_model_c and _is_perf_engine_available())
+            mc_weighted_sum = 0.0
+            mc_weight_total = 0.0
+            mc_rel_sum = 0.0
+            mc_cal1_sum = 0.0
+            mc_cal1_cnt = 0
+            mc_matched = 0
+            mc_breakdown: List[Dict[str, Any]] = []
 
-            for aid_val, ath_grp in scored_df.groupby("athlete_id"):
-                aid_int = int(aid_val)
-                matched_meet_pts: List[float] = []
-                matched_base_pts: List[float] = []
-                for r_row in ath_grp.itertuples(index=False):
-                    ev_k = (aid_int, meet_course, str(r_row.stroke), int(r_row.distance))
-                    base_val = athlete_event_baseline_mean.get(ev_k)
-                    if base_val is None:
+            if use_model_c_b:
+                for aid_val, ath_grp in valid_df.groupby("athlete_id"):
+                    aid_int = int(aid_val)
+                    edev = _get_engine_athlete_dev(aid_int)
+                    if not edev:
                         continue
-                    matched_meet_pts.append(float(r_row.rudolph_score))
-                    matched_base_pts.append(base_val)
+                    rel = edev.get("reliability", {})
+                    if not rel.get("rank_eligible"):
+                        continue
+                    d_score = float(edev["development"]["dev_score"])
+                    n_i = int(len(ath_grp))
+                    w_i = min(1.0 + 0.5 * math.log1p(max(0, n_i - 1)), float(b_cap))
+                    mc_weighted_sum += w_i * d_score
+                    mc_weight_total += w_i
+                    mc_rel_sum += w_i * float(rel.get("reliability_score", 0.0))
+                    c1 = edev.get("prediction_cal1", {}).get("cal1_pred")
+                    if c1 is not None:
+                        mc_cal1_sum += w_i * float(c1)
+                        mc_cal1_cnt += 1
+                    mc_matched += 1
+                    mc_breakdown.append({
+                        "athlete_id": aid_int,
+                        "n_events": n_i,
+                        "weight": w_i,
+                        "dev_score_c": d_score,
+                        "cal1_pred": c1,
+                        "reliability_score": rel.get("reliability_score"),
+                        "ci_low": rel.get("ci_low"),
+                        "ci_high": rel.get("ci_high"),
+                    })
 
-                n_i = len(matched_meet_pts)
-                if n_i <= 0:
-                    excluded_no_baseline_athletes += 1
-                    continue
-                matched_athletes_b += 1
-                m_mean = float(np.mean(matched_meet_pts))
-                b_mean = float(np.mean(matched_base_pts))
-                w_i = float(min(n_i, b_cap))
-                b_weighted_delta_sum += w_i * (m_mean - b_mean)
-                b_weighted_meet_sum += w_i * m_mean
-                b_weighted_base_sum += w_i * b_mean
-                b_weight_total += w_i
+            if use_model_c_b and mc_matched >= self.cfg.min_baseline_athletes and mc_weight_total > 0.0:
+                raw_delta_b = mc_weighted_sum / mc_weight_total
+                cat_b_eligible = bool(meets_min_valid and mc_matched >= self.cfg.min_baseline_athletes)
+                club_eng = _get_engine_club_dev(int(cid))
+                cat_b = {
+                    "eligible": cat_b_eligible,
+                    "has_positive_signal": raw_delta_b > 0.0,
+                    "n": mc_matched,
+                    "raw_value": raw_delta_b,
+                    "ci_lower_bound": None,  # 2. geçişte Empirical-Bayes shrinkage ile doldurulur
+                    "ranking_score": None,
+                    "tie_breaker": 0.0,
+                    "adjustment_method": (
+                        f"Model C Hiyerarşik Gelişim + Marginal-Cap Ağırlık (max {b_cap}) "
+                        f"+ Empirical-Bayes (k={self.cfg.b_eb_shrinkage_k})"
+                    ),
+                    "league_prior_mean": None,
+                    "eb_shrinkage_k": self.cfg.b_eb_shrinkage_k,
+                    "model_c_applied": True,
+                    "mean_reliability": (mc_rel_sum / mc_weight_total),
+                    "cal1_pred_mean": (mc_cal1_sum / mc_weight_total) if mc_cal1_cnt > 0 else None,
+                    "club_engine_ci": (
+                        [club_eng["ci_low"], club_eng["ci_high"]] if club_eng else None
+                    ),
+                    "matched_meet_avg_rudolph": None,
+                    "baseline_180d_avg_rudolph": None,
+                    "excluded_no_baseline_athletes": max(0, int(valid_df["athlete_id"].nunique()) - mc_matched),
+                    "baseline_adjustment_applied": True,
+                    "meet_median_delta": None,
+                    "baseline_model_summary": None,
+                    "athlete_breakdown": mc_breakdown[:25],
+                    "score_system": "model_c_hierarchical",
+                    "rankings": {},
+                }
+            else:
+                # Fallback: Klasik ΔRudolph (sporcu başına tek değer, bazalı olmayan dışarıda, n >= 5)
+                b_weighted_delta_sum = 0.0
+                b_weighted_meet_sum = 0.0
+                b_weighted_base_sum = 0.0
+                b_weight_total = 0.0
+                matched_athletes_b = 0
+                excluded_no_baseline_athletes = 0
+                athlete_breakdown_b: List[Dict[str, Any]] = []
 
-            raw_delta_b = (b_weighted_delta_sum / b_weight_total) if b_weight_total > 0.0 else None
-            cat_b_eligible = (
-                meets_min_valid and matched_athletes_b >= self.cfg.min_baseline_athletes
-            )
-            cat_b = {
-                "eligible": cat_b_eligible,
-                "has_positive_signal": raw_delta_b is not None and raw_delta_b > 0.0,
-                "n": matched_athletes_b,
-                "raw_value": raw_delta_b,
-                "ci_lower_bound": None,  # 2. geçişte Empirical-Bayes shrinkage ile doldurulur
-                "ranking_score": None,
-                "tie_breaker": 0.0,
-                "adjustment_method": f"Tavanlı sporcu ağırlığı (max {b_cap}) + Empirical-Bayes (k={self.cfg.b_eb_shrinkage_k})",
-                "league_prior_mean": None,
-                "eb_shrinkage_k": self.cfg.b_eb_shrinkage_k,
-                "matched_meet_avg_rudolph": (
-                    (b_weighted_meet_sum / b_weight_total) if b_weight_total > 0.0 else None
-                ),
-                "baseline_180d_avg_rudolph": (
-                    (b_weighted_base_sum / b_weight_total) if b_weight_total > 0.0 else None
-                ),
-                "excluded_no_baseline_athletes": excluded_no_baseline_athletes,
-                "score_system": score_system_label,
-                "rankings": {},
-            }
+                for aid_val, ath_grp in scored_df.groupby("athlete_id"):
+                    aid_int = int(aid_val)
+                    matched_meet_pts: List[float] = []
+                    matched_base_pts: List[float] = []
+                    matched_exp_pts: List[float] = []
+                    matched_res_pts: List[float] = []
+                    for r_row in ath_grp.itertuples(index=False):
+                        ev_k = (aid_int, meet_course, str(r_row.stroke), int(r_row.distance))
+                        base_val = athlete_event_baseline_mean.get(ev_k)
+                        if base_val is None:
+                            continue
+                        m_sc = float(r_row.rudolph_score)
+                        matched_meet_pts.append(m_sc)
+                        matched_base_pts.append(base_val)
+                        if cat_b_adjustment_active and cat_b_model is not None and meet_median_delta is not None:
+                            delta_adj_ev = (m_sc - base_val) - meet_median_delta
+                            age_ev = float(r_row.age) if pd.notna(r_row.age) else 14.0
+                            g_ev = str(r_row.gender_norm) if r_row.gender_norm in ("M", "F") else None
+                            exp_ev = predict_category_b_expected_delta(
+                                cat_b_model,
+                                b_mean=base_val,
+                                age=age_ev,
+                                gender=g_ev,
+                            )
+                            matched_exp_pts.append(exp_ev)
+                            matched_res_pts.append((delta_adj_ev - exp_ev) - meet_median_delta_res)
+
+                    n_i = len(matched_meet_pts)
+                    if n_i <= 0:
+                        excluded_no_baseline_athletes += 1
+                        continue
+                    matched_athletes_b += 1
+                    m_mean = float(np.mean(matched_meet_pts))
+                    b_mean = float(np.mean(matched_base_pts))
+                    delta_raw_i = m_mean - b_mean
+                    delta_adj_i = (delta_raw_i - meet_median_delta) if meet_median_delta is not None else delta_raw_i
+                    delta_exp_i = float(np.mean(matched_exp_pts)) if matched_exp_pts else 0.0
+                    delta_res_i = float(np.mean(matched_res_pts)) if matched_res_pts else delta_raw_i
+                    contrib_i = delta_res_i if cat_b_adjustment_active else delta_raw_i
+
+                    w_i = float(min(n_i, b_cap))
+                    b_weighted_delta_sum += w_i * contrib_i
+                    b_weighted_meet_sum += w_i * m_mean
+                    b_weighted_base_sum += w_i * b_mean
+                    b_weight_total += w_i
+
+                    athlete_breakdown_b.append({
+                        "athlete_id": aid_int,
+                        "n_events": n_i,
+                        "weight": w_i,
+                        "m_mean": m_mean,
+                        "b_mean": b_mean,
+                        "delta_raw": delta_raw_i,
+                        "delta_adj": delta_adj_i,
+                        "delta_expected_b": delta_exp_i if cat_b_adjustment_active else None,
+                        "delta_residual_b": delta_res_i if cat_b_adjustment_active else None,
+                    })
+
+                raw_delta_b = (b_weighted_delta_sum / b_weight_total) if b_weight_total > 0.0 else None
+                cat_b_eligible = (
+                    meets_min_valid and matched_athletes_b >= self.cfg.min_baseline_athletes
+                )
+                adj_method_str = f"Tavanlı sporcu ağırlığı (max {b_cap}) + Empirical-Bayes (k={self.cfg.b_eb_shrinkage_k})"
+                if cat_b_adjustment_active:
+                    adj_method_str = "Medyan-merkezleme + OLS bazal/yaş arındırma + " + adj_method_str
+                cat_b = {
+                    "eligible": cat_b_eligible,
+                    "has_positive_signal": raw_delta_b is not None and raw_delta_b > 0.0,
+                    "n": matched_athletes_b,
+                    "raw_value": raw_delta_b,
+                    "ci_lower_bound": None,  # 2. geçişte Empirical-Bayes shrinkage ile doldurulur
+                    "ranking_score": None,
+                    "tie_breaker": 0.0,
+                    "adjustment_method": adj_method_str,
+                    "league_prior_mean": None,
+                    "eb_shrinkage_k": self.cfg.b_eb_shrinkage_k,
+                    "matched_meet_avg_rudolph": (
+                        (b_weighted_meet_sum / b_weight_total) if b_weight_total > 0.0 else None
+                    ),
+                    "baseline_180d_avg_rudolph": (
+                        (b_weighted_base_sum / b_weight_total) if b_weight_total > 0.0 else None
+                    ),
+                    "excluded_no_baseline_athletes": excluded_no_baseline_athletes,
+                    "baseline_adjustment_applied": cat_b_adjustment_active,
+                    "meet_median_delta": meet_median_delta,
+                    "baseline_model_summary": (
+                        {
+                            "n_obs": cat_b_model.get("n_obs"),
+                            "n_meets": cat_b_model.get("n_meets"),
+                            "r2": cat_b_model.get("r2"),
+                            "fitted_at": cat_b_model.get("fitted_at"),
+                            "coefficients": cat_b_model.get("coefficients"),
+                            "by_gender": cat_b_model.get("by_gender"),
+                        }
+                        if cat_b_adjustment_active and cat_b_model is not None
+                        else None
+                    ),
+                    "athlete_breakdown": athlete_breakdown_b,
+                    "score_system": score_system_label,
+                    "rankings": {},
+                }
 
             # --- Kategori C: Sürpriz Performans (Z >= 1.5, MAD aykırı filtresi, Wilson) ---
             z_df = valid_df[valid_df["is_z_eligible"]]
@@ -1862,10 +2542,132 @@ class ClubAchievementEngine:
                 "medals_info": medals,  # Yalnızca bilgi satırı; hiçbir kartta ana metrik değil
             }
 
+            # Kulüp sporcu detayları (Aşama 8 Model C + müsabaka içi performans)
+            meet_club_athletes: List[Dict[str, Any]] = []
+            for aid_val, ath_grp in valid_df.groupby("athlete_id"):
+                aid_int = int(aid_val)
+                first_row = ath_grp.iloc[0]
+                a_name = str(first_row.get("athlete_name") or "").strip() or f"Sporcu #{aid_int}"
+                a_age = int(first_row["age"]) if pd.notna(first_row.get("age")) else None
+                a_gender = str(first_row.get("gender_norm") or "")
+                # Müsabakadaki en iyi derece (en yüksek rudolph veya en kısa süre)
+                best_row = ath_grp.sort_values(
+                    by=["rudolph_score", "time_sec_num"],
+                    ascending=[False, True],
+                    na_position="last",
+                ).iloc[0]
+                best_ev_str = f"{int(best_row['distance'])}m {best_row['stroke']}"
+                best_time_str = (
+                    _format_swim_time(float(best_row["time_sec_num"]))
+                    if pd.notna(best_row.get("time_sec_num"))
+                    else None
+                )
+                edev = _get_engine_athlete_dev(aid_int) if use_model_c_b else None
+                dev_blk = (edev or {}).get("development", {})
+                cal_blk = (edev or {}).get("prediction_cal1", {})
+                rel_blk = (edev or {}).get("reliability", {})
+
+                _STROKE_TR_LABELS = {
+                    "free": "Serbest",
+                    "back": "Sırtüstü",
+                    "breast": "Kurbağalama",
+                    "fly": "Kelebek",
+                    "medley": "Karışık",
+                }
+                meet_races_list: List[Dict[str, Any]] = []
+                for r_row in ath_grp.itertuples(index=False):
+                    r_dist = int(r_row.distance)
+                    r_st = str(r_row.stroke)
+                    r_sec = float(r_row.time_sec_num) if pd.notna(getattr(r_row, "time_sec_num", None)) else None
+                    if r_sec is None or r_sec <= 0.0:
+                        continue
+                    r_exp = float(r_row.expected_sec) if pd.notna(getattr(r_row, "expected_sec", None)) else None
+                    r_pb = prior_pb_map.get((aid_int, meet_course, r_st, r_dist))
+                    _raw_entry = getattr(r_row, "entry_time", None)
+                    r_entry = str(_raw_entry).strip() if (pd.notna(_raw_entry) and str(_raw_entry).strip().lower() not in ("", "nan", "none")) else None
+                    r_entry_sec = _parse_swim_time_sec(r_entry)
+                    base_ref = r_exp if (r_exp is not None and r_exp > 0.0) else (r_pb if (r_pb is not None and r_pb > 0.0) else None)
+                    # Giriş derecesi geçerliyse ve eski DB kaydından daha hızlıysa taban olarak alınır
+                    if r_entry_sec is not None and r_entry_sec >= 0.5 * r_sec:
+                        if base_ref is None or r_entry_sec < base_ref:
+                            base_ref = r_entry_sec
+
+                    # Giriş derecesi / PB tarihinden yarış tarihine geçen süreyi (yıl) bul
+                    pred_sec = base_ref
+                    if base_ref is not None and base_ref > 0.0:
+                        hist_pts = prior_history_series.get((aid_int, meet_course, r_st, r_dist)) or []
+                        ref_date: Optional[date] = None
+                        if r_entry_sec is not None and hist_pts:
+                            # Giriş derecesine en yakın geçmiş yarış tarihini ara (±0.15 sn)
+                            matched_dates = [d for d, s_val in hist_pts if abs(s_val - r_entry_sec) <= 0.15]
+                            if matched_dates:
+                                ref_date = max(matched_dates)
+                        if ref_date is None and hist_pts:
+                            ref_date = max(d for d, _ in hist_pts)
+                        if ref_date is not None and meet_date > ref_date:
+                            dt_years = max(0.02, min(1.0, (meet_date - ref_date).days / 365.25))
+                        else:
+                            dt_years = 0.25  # Tarih eşleşmezse muhafazakâr ~3 ay varsayımı
+
+                        # Yıllık beklenen gelişim hızı: yaş-branş trendi + sporcunun Model C hızı
+                        g_k = getattr(r_row, "gender_norm", None) or "U"
+                        a_b = self._age_bucket(r_row.age if pd.notna(getattr(r_row, "age", None)) else None)
+                        g_st = group_seasonal_stats.get((meet_course, g_k, a_b, r_st, r_dist))
+                        base_annual_rate = float(g_st[0]) if (g_st is not None and g_st[0] > 0) else 0.04
+                        ath_dev = float(dev_blk.get("dev_score") or 0.0)
+                        # 1 SD gelişim ≈ %8 yıllık ek hızlanma (aşırı uçları [-0.03, +0.15] bandında tut)
+                        annual_imp_rate = max(-0.03, min(0.15, base_annual_rate + ath_dev * 0.08))
+                        pred_sec = base_ref * math.exp(-annual_imp_rate * dt_years)
+
+                    d_sec = round(r_sec - pred_sec, 2) if pred_sec is not None else None
+                    d_pct = round(((pred_sec - r_sec) / pred_sec) * 100.0, 2) if pred_sec is not None else None
+                    r_z = round(float(r_row.z_score), 2) if pd.notna(getattr(r_row, "z_score", None)) else None
+                    r_rank = str(getattr(r_row, "rank_raw", "") or "").strip() or None
+                    meet_races_list.append({
+                        "event_label": f"{r_dist}m {_STROKE_TR_LABELS.get(r_st, r_st)}",
+                        "entry_time": r_entry,
+                        "actual_time": _format_swim_time(r_sec),
+                        "predicted_time": _format_swim_time(pred_sec) if (pred_sec is not None and pred_sec > 0.0) else None,
+                        "prev_pb_time": _format_swim_time(r_pb) if (r_pb is not None and r_pb > 0.0) else None,
+                        "delta_sec": d_sec,
+                        "delta_pct": d_pct,
+                        "z_score": r_z,
+                        "is_pb_improved": bool(getattr(r_row, "is_pb_improved", False)),
+                        "rank": r_rank,
+                    })
+
+                meet_club_athletes.append({
+                    "athlete_id": aid_int,
+                    "athlete_name": a_name,
+                    "age": a_age,
+                    "gender": a_gender,
+                    "starts_in_meet": int(len(ath_grp)),
+                    "best_event": best_ev_str,
+                    "best_time": best_time_str,
+                    "dev_score": dev_blk.get("dev_score"),
+                    "dev_index_50": dev_blk.get("dev_index_50"),
+                    "dev_percentile": dev_blk.get("dev_percentile"),
+                    "cal1_pred": cal_blk.get("cal1_pred"),
+                    "dev_se": rel_blk.get("dev_se"),
+                    "ci_low": rel_blk.get("ci_low"),
+                    "ci_high": rel_blk.get("ci_high"),
+                    "reliability_score": rel_blk.get("reliability_score"),
+                    "reliability_label": rel_blk.get("reliability_label", "insufficient"),
+                    "rank_eligible": bool(rel_blk.get("rank_eligible", False)),
+                    "meet_races": meet_races_list,
+                })
+            meet_club_athletes.sort(
+                key=lambda x: (
+                    0 if x["rank_eligible"] else 1,
+                    -(x["dev_score"] if x["dev_score"] is not None else -999.0),
+                )
+            )
+
             club_records[cid_int] = {
                 "club_id": cid_int,
                 "club_name": club_name,
                 "province": province,
+                "athletes": meet_club_athletes,
                 "league": {
                     "code": league.code,
                     "name": league.name,
@@ -2088,8 +2890,11 @@ class ClubAchievementEngine:
             mb = rec["metrics"]["category_b"]
             if not mb["eligible"] or mb["raw_value"] is None:
                 continue
-            lg_vals = b_by_league.get(rec["league"]["code"])
-            prior_mean = float(np.mean(lg_vals)) if lg_vals else b_global_prior
+            if mb.get("model_c_applied"):
+                prior_mean = b_global_prior
+            else:
+                lg_vals = b_by_league.get(rec["league"]["code"])
+                prior_mean = float(np.mean(lg_vals)) if lg_vals else b_global_prior
             eb_val = empirical_bayes_shrinkage(
                 float(mb["raw_value"]),
                 int(mb["n"]),
@@ -2233,23 +3038,42 @@ class ClubAchievementEngine:
                 {"label": "Sporcu Sayısı", "value": str(sample_n)},
             ]
         elif cat_key == "category_b":
-            sign = "+" if (raw_val is not None and raw_val > 0) else ""
-            hero_val_str = f"{sign}{raw_val:.2f}" if raw_val is not None else "—"
-            eb_sign = "+" if (ci_val is not None and ci_val > 0) else ""
-            ci_str = f"Adil Artış: {eb_sign}{ci_val:.2f} puan" if ci_val is not None else "—"
-            hero_sub = f"Son 1 yıla göre ortalama puan artışı ({sample_n} sporcu)"
-            secondary = [
-                {"label": "Adil Artış", "value": f"{eb_sign}{ci_val:.2f}" if ci_val is not None else "—"},
-                {
+            if m.get("model_c_applied"):
+                idx_raw = max(1.0, min(99.0, 50.0 + 40.0 * raw_val)) if raw_val is not None else None
+                idx_ci = max(1.0, min(99.0, 50.0 + 40.0 * ci_val)) if ci_val is not None else None
+                hero_val_str = f"{idx_raw:.1f}" if idx_raw is not None else "—"
+                ci_str = (
+                    f"Adil Gelişim Puanı: {idx_ci:.1f} / 100 (50 = normal)"
+                    if idx_ci is not None
+                    else "—"
+                )
+                hero_sub = f"Yaşıtlarına göre gelişim puanı ({sample_n} sporcu · 50 = normal)"
+                rel_val = m.get("mean_reliability")
+                rel_pct = f"%{rel_val * 100.0:.0f}" if rel_val is not None else "—"
+                secondary = [
+                    {"label": "Adil Puan", "value": f"{idx_ci:.1f}" if idx_ci is not None else "—"},
+                    {"label": "Veri Güveni", "value": rel_pct},
+                    {"label": "Sporcu", "value": str(sample_n)},
+                ]
+            else:
+                sign = "+" if (raw_val is not None and raw_val > 0) else ""
+                hero_val_str = f"{sign}{raw_val:.2f}" if raw_val is not None else "—"
+                eb_sign = "+" if (ci_val is not None and ci_val > 0) else ""
+                ci_str = f"Adil Artış: {eb_sign}{ci_val:.2f} puan" if ci_val is not None else "—"
+                hero_sub = f"Son 1 yıla göre ortalama puan artışı ({sample_n} sporcu)"
+                mid_stat = {
                     "label": "Şimdi / 1 Yıl",
                     "value": (
                         f"{m['matched_meet_avg_rudolph']:.1f} / {m['baseline_180d_avg_rudolph']:.1f}"
-                        if m["matched_meet_avg_rudolph"] is not None
+                        if m.get("matched_meet_avg_rudolph") is not None
                         else "—"
                     ),
-                },
-                {"label": "Sporcu Sayısı", "value": str(sample_n)},
-            ]
+                }
+                secondary = [
+                    {"label": "Adil Artış", "value": f"{eb_sign}{ci_val:.2f}" if ci_val is not None else "—"},
+                    mid_stat,
+                    {"label": "Sporcu Sayısı", "value": str(sample_n)},
+                ]
         elif cat_key == "category_c":
             hero_val_str = f"%{raw_val * 100.0:.1f}" if raw_val is not None else "—"
             ci_str = f"Adil Sıra Puanı: %{ci_val * 100.0:.1f}" if ci_val is not None else "—"
@@ -2353,6 +3177,10 @@ class ClubAchievementEngine:
                 "adjustment_method": m["adjustment_method"],
                 "league_basis": league_basis_txt,
                 "computed_at": self.computed_date,
+                "model_c_applied": bool(m.get("model_c_applied")),
+                "mean_reliability": m.get("mean_reliability"),
+                "cal1_pred_mean": m.get("cal1_pred_mean"),
+                "club_engine_ci": m.get("club_engine_ci"),
             },
             "highlight_rank": highlight_rank,
             "rankings": m["rankings"],
@@ -2586,6 +3414,19 @@ class ClubAchievementEngine:
         if cat_key == "category_b" and m is not None and m.get("raw_value") is not None:
             raw_b = float(m["raw_value"])
             sign_b = "+" if raw_b > 0 else ""
+            if m.get("model_c_applied"):
+                idx_b = max(1.0, min(99.0, 50.0 + 40.0 * raw_b))
+                durum = (
+                    "yaşıtlarından hızlı gelişiyor"
+                    if raw_b >= 0.05
+                    else ("normal gelişim çizgisinde" if raw_b >= -0.05 else "gelişim takibi gerektiriyor")
+                )
+                rel_b = m.get("mean_reliability")
+                rel_txt = f" (veri güveni %{rel_b * 100.0:.0f})" if rel_b is not None else ""
+                return (
+                    f"Yarışa katılan {int(m['n'])} sporcu {durum}: "
+                    f"gelişim puanı {idx_b:.1f}/100 (50 = normal){rel_txt}."
+                )
             return (
                 f"Yarışa katılan {int(m['n'])} sporcunun puanı son 1 yıldaki ortalamasına göre "
                 f"ortalama {sign_b}{raw_b:.2f} puan değişti."

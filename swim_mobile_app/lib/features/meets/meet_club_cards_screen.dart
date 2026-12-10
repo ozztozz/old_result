@@ -12,6 +12,7 @@ import '../../core/utils/string_utils.dart';
 import '../../core/utils/ui_essentials.dart';
 import '../../data/models/club_achievement_card.dart';
 import '../../data/repositories/swim_repository.dart';
+import '../../shared/widgets/athlete_development_sheet.dart';
 import '../../shared/widgets/brand_header_bar.dart';
 import '../../shared/widgets/club_achievement_card_widget.dart';
 import '../../shared/widgets/modern_filter_chips.dart';
@@ -48,10 +49,10 @@ class _MeetClubCardsScreenState extends State<MeetClubCardsScreen> {
   String? _error;
   MeetClubCardsReport? _report;
 
-  String _selectedLeague = 'all'; // 'all' | 'gelisim' | 'yukselen' | 'elit'
   String? _selectedMetricCategory;
-  bool _includeSummary = true;
   String _searchQuery = '';
+  int? _overrideClubId;
+  bool _onlyRankEligibleAthletes = false;
 
   @override
   void initState() {
@@ -79,10 +80,6 @@ class _MeetClubCardsScreenState extends State<MeetClubCardsScreen> {
       if (!mounted) return;
       setState(() {
         _report = report;
-        if (_selectedLeague != 'all' &&
-            !report.leagueSummary.containsKey(_selectedLeague)) {
-          _selectedLeague = 'all';
-        }
         _isLoading = false;
       });
     } catch (_) {
@@ -95,76 +92,120 @@ class _MeetClubCardsScreenState extends State<MeetClubCardsScreen> {
   }
 
   bool _isHighlightedClub(ClubCardsEntry entry) {
+    if (_overrideClubId != null) {
+      return entry.clubId == _overrideClubId;
+    }
     if (widget.highlightClubId != null && entry.clubId == widget.highlightClubId) {
       return true;
     }
     return SelectedClubService.instance.matches(entry.clubName, entry.clubId);
   }
 
-  MeetMetricSummary? get _activeMetricSummary {
-    final cat = _selectedMetricCategory;
-    if (cat == null) return null;
-    final summaries = _report?.metricSummaries ?? const <MeetMetricSummary>[];
-    for (final s in summaries) {
-      if (s.category == cat) return s;
+  ClubCardsEntry? get _selectedClubEntry {
+    final all = _report?.clubs ?? const <ClubCardsEntry>[];
+    for (final entry in all) {
+      if (_isHighlightedClub(entry)) return entry;
     }
     return null;
   }
 
-  List<ClubCardsEntry> get _filteredClubs {
-    final all = _report?.clubs ?? const <ClubCardsEntry>[];
-    final q = StringUtils.toTurkishLower(_searchQuery.trim());
-    final activeCat = _selectedMetricCategory;
-    final filtered = all.where((entry) {
-      if (activeCat != null) {
-        if (entry.metricByCategory(activeCat) == null) return false;
-      } else if (!_includeSummary && !entry.eligibleForRanking) {
-        return false;
-      }
-      if (_selectedLeague != 'all' && entry.league.code != _selectedLeague) {
-        return false;
-      }
-      if (q.isNotEmpty) {
-        final nameMatch =
-            StringUtils.toTurkishLower(entry.clubName).contains(q);
-        final provMatch =
-            StringUtils.toTurkishLower(entry.province).contains(q);
-        final catMatch = entry.achievementCards.any(
-              (c) => StringUtils.toTurkishLower(c.title).contains(q),
-            ) ||
-            entry.unifiedMetrics.any(
-              (m) => StringUtils.toTurkishLower(m.title).contains(q),
+  Future<void> _showClubPicker(AppColorPalette palette, List<ClubCardsEntry> allClubs) async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    String pickerQuery = '';
+    final picked = await showModalBottomSheet<ClubCardsEntry>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: palette.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setModalState) {
+            final q = StringUtils.toTurkishLower(pickerQuery.trim());
+            final filtered = allClubs.where((c) {
+              if (q.isEmpty) return true;
+              return StringUtils.toTurkishLower(c.clubName).contains(q) ||
+                  StringUtils.toTurkishLower(c.province).contains(q);
+            }).toList();
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.md,
+                  AppSpacing.md,
+                  AppSpacing.md,
+                  AppSpacing.md,
+                ),
+                child: SizedBox(
+                  height: MediaQuery.of(ctx).size.height * 0.65,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Kulüp Seç',
+                        style: AppTextStyles.sectionHeader.copyWith(
+                          color: palette.textPrimary,
+                        ),
+                      ),
+                      AppSpacing.vSm,
+                      TextField(
+                        autofocus: false,
+                        decoration: InputDecoration(
+                          hintText: 'Kulüp veya il ara...',
+                          prefixIcon: const Icon(Icons.search_rounded),
+                          border: OutlineInputBorder(
+                            borderRadius: AppRadius.medium,
+                          ),
+                          isDense: true,
+                        ),
+                        onChanged: (v) => setModalState(() => pickerQuery = v),
+                      ),
+                      AppSpacing.vSm,
+                      Expanded(
+                        child: ListView.separated(
+                          itemCount: filtered.length,
+                          separatorBuilder: (_, __) => Divider(height: 1, color: palette.divider),
+                          itemBuilder: (_, i) {
+                            final c = filtered[i];
+                            return ListTile(
+                              contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+                              title: Text(
+                                StringUtils.toTitleCase(c.clubName),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTextStyles.clubName.copyWith(
+                                  color: palette.textPrimary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              subtitle: Text(
+                                '${c.province.isUsable ? StringUtils.toTitleCase(c.province) : '—'} · ${c.meetAthletes} sporcu · ${c.validStarts} start',
+                                style: AppTextStyles.labelMuted.copyWith(
+                                  color: palette.textSecondary,
+                                ),
+                              ),
+                              trailing: Icon(Icons.chevron_right_rounded, color: palette.textMuted),
+                              onTap: () => Navigator.of(ctx).pop(c),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             );
-        if (!nameMatch && !provMatch && !catMatch) return false;
-      }
-      return true;
-    }).toList();
-
-    // Kullanıcının seçili/vurgulanan kulübünü başa sabitle; metrik seçiliyse o metriğe göre sırala
-    filtered.sort((a, b) {
-      final aPin = _isHighlightedClub(a) ? 0 : 1;
-      final bPin = _isHighlightedClub(b) ? 0 : 1;
-      if (aPin != bPin) return aPin.compareTo(bPin);
-      if (activeCat != null) {
-        final rowA = a.metricByCategory(activeCat);
-        final rowB = b.metricByCategory(activeCat);
-        if (rowA != null && rowB != null) {
-          final rankA = rowA.rankings['turkiye_genel']?.rank ??
-              rowA.activeRank.rank;
-          final rankB = rowB.rankings['turkiye_genel']?.rank ??
-              rowB.activeRank.rank;
-          if (rankA != null && rankB != null && rankA != rankB) {
-            return rankA.compareTo(rankB);
-          }
-          final scoreA = rowA.ciLowerBound ?? rowA.rawValue ?? -1e9;
-          final scoreB = rowB.ciLowerBound ?? rowB.rawValue ?? -1e9;
-          if (scoreA != scoreB) return scoreB.compareTo(scoreA);
-          return rowB.n.compareTo(rowA.n);
-        }
-      }
-      return 0;
-    });
-    return filtered;
+          },
+        );
+      },
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _overrideClubId = picked.clubId;
+        _searchController.clear();
+        _searchQuery = '';
+      });
+    }
   }
 
   void _openClubDetail(ClubCardsEntry entry) {
@@ -280,8 +321,7 @@ class _MeetClubCardsScreenState extends State<MeetClubCardsScreen> {
     }
 
     final report = _report!;
-    final clubs = _filteredClubs;
-    final activeMetricSummary = _activeMetricSummary;
+    final selectedClub = _selectedClubEntry;
 
     return RefreshIndicator(
       color: palette.primary,
@@ -301,200 +341,55 @@ class _MeetClubCardsScreenState extends State<MeetClubCardsScreen> {
               padding: AppSpacing.horizontalPadding,
               child: _buildMeetSummaryHeader(palette, report.meet),
             ),
-
-            // 2. Yarışın Metrik Özeti (Her metrik için yarış geneli özet + lider kulüp)
-            if (report.metricSummaries.isNotEmpty) ...[
-              AppSpacing.vMd,
-              Padding(
-                padding: AppSpacing.horizontalPadding,
-                child: Row(
-                  children: [
-                    const Expanded(
-                      child: SectionHeader(title: 'Yarışın Metrik Özeti'),
-                    ),
-                    Text(
-                      'Sıralamak için dokun',
-                      style: AppTextStyles.labelMuted.copyWith(
-                        fontSize: 11,
-                        color: palette.textMuted,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              AppSpacing.vSm,
-              _buildMeetMetricSummariesStrip(report.metricSummaries),
-            ],
             AppSpacing.vMd,
 
-            // 3. Kenardan kenara yatay Lig Filtre Çubuğu
-            _buildLeagueFilterBar(palette, report),
-            AppSpacing.v12,
-
-            // 4. Kulüp / İl Arama + Takım Özeti Gösterim Çipi
-            Padding(
-              padding: AppSpacing.horizontalPadding,
-              child: _buildSearchAndToggle(palette),
-            ),
-            AppSpacing.vMd,
-
-            // 5. Aktif Metrik Sıralama Şeridi (eğer bir metrik özetine dokunulduysa)
-            if (activeMetricSummary != null) ...[
-              Padding(
-                padding: AppSpacing.horizontalPadding,
-                child: _buildActiveMetricFilterBanner(
-                  palette,
-                  activeMetricSummary,
-                ),
-              ),
-              AppSpacing.v12,
-            ],
-
-            // 6. Sonuç Başlığı
-            Padding(
-              padding: AppSpacing.horizontalPadding,
-              child: SectionHeader(
-                title: 'Takım Kartları (${clubs.length.humanizedCount()})',
-              ),
-            ),
-            AppSpacing.vSm,
-
-            // 7. Takım Bazında Tekleşmiş Kulüp Kartları Listesi
-            if (clubs.isEmpty)
+            if (selectedClub == null)
               Padding(
                 padding: AppSpacing.horizontalPadding,
                 child: EmptyStateWidget(
-                  icon: Icons.filter_alt_off_rounded,
-                  title: 'Bu filtrede takım kartı bulunamadı',
+                  icon: Icons.groups_outlined,
+                  title: 'Seçili kulüp bu yarışta bulunamadı',
                   message:
-                      'Metrik, lig filtresini veya arama metnini değiştirerek tekrar deneyin.',
-                  actionText: 'Filtreleri Sıfırla',
-                  onAction: () {
-                    _searchController.clear();
-                    setState(() {
-                      _selectedLeague = 'all';
-                      _selectedMetricCategory = null;
-                      _includeSummary = true;
-                      _searchQuery = '';
-                    });
-                  },
+                      'Yalnızca seçili kulübün metrikleri ve sporcu detayları gösterilir. İncelemek istediğiniz kulübü seçin.',
+                  actionText: 'Kulüp Seç',
+                  onAction: () => _showClubPicker(palette, report.clubs),
                 ),
               )
-            else
-              for (final entry in clubs)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.md,
-                    0,
-                    AppSpacing.md,
-                    AppSpacing.s12,
-                  ),
-                  child: ClubUnifiedCardWidget(
-                    entry: entry,
-                    repository: widget.repository,
-                    showClubHeader: true,
-                    highlightAsMyClub: _isHighlightedClub(entry),
-                    activeMetricCategory: _selectedMetricCategory,
-                    onClubTap: () => _openClubDetail(entry),
-                  ),
+            else ...[
+              // 2. Seçili Kulüp Bilgi & Değiştirme Başlığı
+              Padding(
+                padding: AppSpacing.horizontalPadding,
+                child: _buildSelectedClubHeader(palette, selectedClub, report.clubs),
+              ),
+              AppSpacing.vMd,
+
+              // 3. Seçili Kulüp Metrik Kartı (Diğer kulüpler gösterilmez)
+              Padding(
+                padding: AppSpacing.horizontalPadding,
+                child: const SectionHeader(title: 'Seçili Kulüp Metrikleri'),
+              ),
+              AppSpacing.vSm,
+              Padding(
+                padding: AppSpacing.horizontalPadding,
+                child: ClubUnifiedCardWidget(
+                  entry: selectedClub,
+                  repository: widget.repository,
+                  showClubHeader: false,
+                  highlightAsMyClub: true,
+                  activeMetricCategory: _selectedMetricCategory,
+                  onClubTap: () => _openClubDetail(selectedClub),
                 ),
+              ),
+              AppSpacing.vMd,
+
+              // 4. Seçili Kulüp Sporcuları ve Ayrıntılı Gelişim Bilgileri
+              Padding(
+                padding: AppSpacing.horizontalPadding,
+                child: _buildSelectedClubAthletesSection(palette, selectedClub),
+              ),
+            ],
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildMeetMetricSummariesStrip(List<MeetMetricSummary> summaries) {
-    return SizedBox(
-      height: 186,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: AppSpacing.horizontalPadding,
-        itemCount: summaries.length,
-        separatorBuilder: (_, __) => AppSpacing.hSm,
-        itemBuilder: (_, index) {
-          final summary = summaries[index];
-          final isSelected = _selectedMetricCategory == summary.category;
-          return MeetMetricSummaryTile(
-            summary: summary,
-            isSelected: isSelected,
-            onTap: () {
-              setState(() {
-                _selectedMetricCategory =
-                    isSelected ? null : summary.category;
-              });
-            },
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildActiveMetricFilterBanner(
-    AppColorPalette palette,
-    MeetMetricSummary summary,
-  ) {
-    final accent = clubCardCategoryColor(palette, summary.category);
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.s12,
-        vertical: AppSpacing.sm,
-      ),
-      decoration: BoxDecoration(
-        color: accent.withValues(alpha: 0.12),
-        borderRadius: AppRadius.medium,
-        border: Border.all(color: accent.withValues(alpha: 0.40)),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.sort_rounded, size: 16, color: accent),
-          AppSpacing.hSm,
-          Expanded(
-            child: Text(
-              'Sıralama: ${summary.code} · ${summary.title}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppTextStyles.badge.copyWith(
-                color: palette.textPrimary,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-          AppSpacing.hSm,
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => setState(() => _selectedMetricCategory = null),
-            child: Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.sm,
-                vertical: AppSpacing.xs,
-              ),
-              decoration: BoxDecoration(
-                color: palette.surface,
-                borderRadius: AppRadius.chipRadius,
-                border: Border.all(color: palette.border),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'Temizle',
-                    style: AppTextStyles.labelMuted.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: palette.textPrimary,
-                    ),
-                  ),
-                  AppSpacing.hXs,
-                  Icon(
-                    Icons.close_rounded,
-                    size: 13,
-                    color: palette.textSecondary,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -622,55 +517,123 @@ class _MeetClubCardsScreenState extends State<MeetClubCardsScreen> {
     );
   }
 
-  Widget _buildLeagueFilterBar(
+  Widget _buildSelectedClubHeader(
     AppColorPalette palette,
-    MeetClubCardsReport report,
+    ClubCardsEntry club,
+    List<ClubCardsEntry> allClubs,
   ) {
-    final buckets = report.leagueSummary.values.toList();
-    if (buckets.length <= 1) {
-      return const SizedBox.shrink();
-    }
-
-    final items = <(String, String)>[
-      ('all', 'Tümü (${report.meet.totalClubs})'),
-      for (final bucket in buckets)
-        (
-          bucket.code,
-          bucket.rangeLabel.isUsable
-              ? '${bucket.displayShortName} · ${bucket.rangeLabel} (${bucket.totalClubs})'
-              : '${bucket.displayShortName} (${bucket.totalClubs})',
-        ),
-    ];
-
-    return SizedBox(
-      height: 40,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: AppSpacing.horizontalPadding,
-        itemCount: items.length,
-        separatorBuilder: (_, __) => AppSpacing.hSm,
-        itemBuilder: (_, index) {
-          final (code, label) = items[index];
-          return ModernFilterChip(
-            label: label,
-            isSelected: _selectedLeague == code,
-            onTap: () => setState(() => _selectedLeague = code),
-          );
-        },
+    final displayClub = StringUtils.toTitleCase(club.clubName.orPlaceholder());
+    final displayProvince = club.province.isUsable
+        ? StringUtils.toTitleCase(club.province)
+        : '—';
+    return SoftGlassPanel(
+      level: 2,
+      borderRadius: AppRadius.cardRadius,
+      borderColor: palette.primary.withValues(alpha: 0.35),
+      padding: AppSpacing.cardPadding,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      displayClub,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.clubName.copyWith(
+                        color: palette.textPrimary,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    AppSpacing.vXs,
+                    Text(
+                      '$displayProvince · ${club.league.name} (${club.league.rangeLabel})',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.labelMuted.copyWith(
+                        color: palette.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              AppSpacing.hSm,
+              OutlinedButton.icon(
+                onPressed: () => _showClubPicker(palette, allClubs),
+                icon: const Icon(Icons.swap_horiz_rounded, size: 16),
+                label: const Text('Değiştir'),
+              ),
+            ],
+          ),
+          AppSpacing.v12,
+          Row(
+            children: [
+              Expanded(
+                child: _HeaderKpi(
+                  label: 'Yarış Sporcusu',
+                  value: club.meetAthletes.humanizedCount(),
+                  color: palette.primary,
+                  palette: palette,
+                ),
+              ),
+              AppSpacing.hSm,
+              Expanded(
+                child: _HeaderKpi(
+                  label: 'Geçerli Start',
+                  value: club.validStarts.humanizedCount(),
+                  color: palette.infoCyan,
+                  palette: palette,
+                ),
+              ),
+              AppSpacing.hSm,
+              Expanded(
+                child: _HeaderKpi(
+                  label: '180g Aktif',
+                  value: club.eligibleActiveAthletes180d.humanizedCount(),
+                  color: palette.statusSuccess,
+                  palette: palette,
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
 
-  Widget _buildSearchAndToggle(AppColorPalette palette) {
+  Widget _buildSelectedClubAthletesSection(
+    AppColorPalette palette,
+    ClubCardsEntry club,
+  ) {
+    final q = StringUtils.toTurkishLower(_searchQuery.trim());
+    final allAthletes = club.athletes;
+    final filtered = allAthletes.where((a) {
+      if (_onlyRankEligibleAthletes && !a.rankEligible) return false;
+      if (q.isNotEmpty) {
+        final nameMatch = StringUtils.toTurkishLower(a.athleteName).contains(q);
+        final evMatch = StringUtils.toTurkishLower(a.bestEvent).contains(q);
+        if (!nameMatch && !evMatch) return false;
+      }
+      return true;
+    }).toList();
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SoftGlassPanel(
-          level: 3,
-          borderRadius: AppRadius.inputRadius,
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.s12,
-            vertical: AppSpacing.xs,
+        SectionHeader(
+          title: 'Kulüp Sporcuları ve Gelişim (${filtered.length}/${allAthletes.length})',
+        ),
+        AppSpacing.vSm,
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s12),
+          decoration: BoxDecoration(
+            color: palette.surface,
+            borderRadius: AppRadius.medium,
+            border: Border.all(color: palette.border),
           ),
           child: Row(
             children: [
@@ -679,53 +642,248 @@ class _MeetClubCardsScreenState extends State<MeetClubCardsScreen> {
               Expanded(
                 child: TextField(
                   controller: _searchController,
-                  autocorrect: false,
-                  textInputAction: TextInputAction.search,
-                  style: AppTextStyles.athleteName.copyWith(
-                    fontSize: 13.5,
-                    color: palette.textPrimary,
-                  ),
+                  onChanged: (v) => setState(() => _searchQuery = v),
+                  style: AppTextStyles.athleteName.copyWith(color: palette.textPrimary),
                   decoration: InputDecoration(
-                    hintText: 'Kulüp, il veya kategori ara…',
-                    hintStyle: AppTextStyles.categorySeries.copyWith(
-                      color: palette.textMuted,
-                    ),
+                    hintText: 'Sporcu adı veya branş ara...',
+                    hintStyle: AppTextStyles.labelMuted.copyWith(color: palette.textMuted),
                     border: InputBorder.none,
-                    enabledBorder: InputBorder.none,
-                    focusedBorder: InputBorder.none,
                     isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(
-                      vertical: AppSpacing.sm,
-                    ),
+                    contentPadding: const EdgeInsets.symmetric(vertical: 11),
                   ),
-                  onChanged: (value) => setState(() => _searchQuery = value),
                 ),
               ),
               if (_searchQuery.isNotEmpty)
-                IconButton(
-                  tooltip: 'Temizle',
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                  onPressed: () {
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
                     _searchController.clear();
                     setState(() => _searchQuery = '');
                   },
-                  icon: Icon(
-                    Icons.close_rounded,
-                    size: 16,
-                    color: palette.textSecondary,
-                  ),
+                  child: Icon(Icons.close_rounded, size: 18, color: palette.textMuted),
                 ),
             ],
           ),
         ),
         AppSpacing.vSm,
         ModernFilterChip(
-          label: 'Min. 8 start altı takım özetlerini göster',
-          isSelected: _includeSummary,
-          onTap: () => setState(() => _includeSummary = !_includeSummary),
+          label: 'Yalnızca yeterli yarışı olan sporcular',
+          isSelected: _onlyRankEligibleAthletes,
+          onTap: () => setState(
+            () => _onlyRankEligibleAthletes = !_onlyRankEligibleAthletes,
+          ),
         ),
+        AppSpacing.v12,
+        if (filtered.isEmpty)
+          EmptyStateWidget(
+            icon: Icons.person_search_outlined,
+            title: 'Sporcu bulunamadı',
+            message: 'Arama veya veri yeterliliği filtresini temizleyin.',
+            actionText: 'Filtreyi Sıfırla',
+            onAction: () {
+              _searchController.clear();
+              setState(() {
+                _searchQuery = '';
+                _onlyRankEligibleAthletes = false;
+              });
+            },
+          )
+        else
+          for (final ath in filtered) ...[
+            _AthleteDetailRowCard(
+              athlete: ath,
+              palette: palette,
+              onTap: () => AthleteDevelopmentSheet.show(
+                context,
+                athlete: ath,
+                clubName: club.clubName,
+                repository: widget.repository,
+              ),
+            ),
+            AppSpacing.vSm,
+          ],
       ],
+    );
+  }
+}
+
+class _AthleteDetailRowCard extends StatelessWidget {
+  final MeetClubAthleteDetail athlete;
+  final AppColorPalette palette;
+  final VoidCallback? onTap;
+
+  const _AthleteDetailRowCard({
+    required this.athlete,
+    required this.palette,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final hasScore = athlete.devScore != null;
+    final devVal = athlete.devScore ?? 0.0;
+    final idxVal = athlete.devIndex50 ?? (50.0 + 40.0 * devVal).clamp(1.0, 99.0);
+    final pct = athlete.devPercentile;
+    final topPct = pct != null ? (100.0 - pct).clamp(1.0, 99.0) : null;
+    final devStatus = AthleteDevStatus.resolve(athlete.devScore);
+    final statusLabel = devStatus.label;
+    final scoreColor = !hasScore
+        ? palette.textMuted
+        : (devStatus.tone >= 1
+            ? palette.statusSuccess
+            : (devStatus.tone == 0
+                ? palette.infoCyan
+                : (devStatus.tone == -1
+                    ? palette.statusWarning
+                    : palette.statusDanger)));
+    final relPct = athlete.reliabilityScore != null
+        ? (athlete.reliabilityScore! * 100).toStringAsFixed(0)
+        : null;
+    final relText = athlete.reliabilityLabel == 'high'
+        ? 'Yüksek Güven'
+        : (athlete.reliabilityLabel == 'medium'
+            ? 'Orta Güven'
+            : (athlete.reliabilityLabel == 'low' ? 'Az Veri' : 'Yetersiz Veri'));
+    final relColor = athlete.reliabilityLabel == 'high'
+        ? palette.statusSuccess
+        : (athlete.reliabilityLabel == 'medium'
+            ? palette.infoCyan
+            : palette.textMuted);
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: SoftGlassPanel(
+        level: 1,
+        borderRadius: AppRadius.medium,
+        borderColor: palette.border,
+        padding: const EdgeInsets.all(AppSpacing.s12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        StringUtils.toTitleCase(athlete.athleteName.orPlaceholder()),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.athleteName.copyWith(
+                          color: palette.textPrimary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${athlete.age != null ? '${athlete.age} yaş · ' : ''}${athlete.startsInMeet} start · En iyi: ${athlete.bestEvent}${athlete.bestTime != null ? ' (${athlete.bestTime})' : ''}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.labelMuted.copyWith(
+                          fontSize: 11.5,
+                          color: palette.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                AppSpacing.hSm,
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      hasScore ? '${idxVal.toStringAsFixed(0)} / 100' : '—',
+                      style: AppTextStyles.officialTime.copyWith(
+                        fontFamily: AppTextStyles.monoFontFamily,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: scoreColor,
+                      ),
+                    ),
+                    Text(
+                      pct != null && pct >= 50.0
+                          ? '$statusLabel · En İyi %${topPct!.toStringAsFixed(0)}'
+                          : (pct != null
+                              ? '$statusLabel · %${pct.toStringAsFixed(0)} dilim'
+                              : statusLabel),
+                      style: AppTextStyles.labelMuted.copyWith(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        color: scoreColor,
+                      ),
+                    ),
+                  ],
+                ),
+                AppSpacing.hXs,
+                Icon(Icons.chevron_right_rounded, size: 18, color: palette.textMuted),
+              ],
+            ),
+            if (hasScore) ...[
+              AppSpacing.vSm,
+              Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.xs,
+                children: [
+                  if (relPct != null)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: relColor.withValues(alpha: 0.12),
+                        borderRadius: AppRadius.chipRadius,
+                      ),
+                      child: Text(
+                        '$relText (%$relPct)',
+                        style: AppTextStyles.labelMuted.copyWith(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: relColor,
+                        ),
+                      ),
+                    ),
+                  if (athlete.ciLow != null && athlete.ciHigh != null)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: palette.surface,
+                        borderRadius: AppRadius.chipRadius,
+                        border: Border.all(color: palette.border),
+                      ),
+                      child: Text(
+                        'Puan Aralığı: ${(50.0 + 40.0 * athlete.ciLow!).clamp(1.0, 99.0).toStringAsFixed(0)}–${(50.0 + 40.0 * athlete.ciHigh!).clamp(1.0, 99.0).toStringAsFixed(0)}',
+                        style: AppTextStyles.labelMuted.copyWith(
+                          fontSize: 10.5,
+                          color: palette.textSecondary,
+                        ),
+                      ),
+                    ),
+                  if (athlete.cal1Pred != null)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: palette.infoCyan.withValues(alpha: 0.10),
+                        borderRadius: AppRadius.chipRadius,
+                      ),
+                      child: Text(
+                        athlete.cal1Pred! >= 0.02
+                            ? 'Gelecek Dönem: Hızlanma'
+                            : (athlete.cal1Pred! <= -0.02
+                                ? 'Gelecek Dönem: Takip'
+                                : 'Gelecek Dönem: Dengeli'),
+                        style: AppTextStyles.labelMuted.copyWith(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
+                          color: palette.infoCyan,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }

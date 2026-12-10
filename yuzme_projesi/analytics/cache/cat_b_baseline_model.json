@@ -1,0 +1,43 @@
+{
+  "fitted": true,
+  "formula": "delta_adj ~ 1 + b_mean + b_mean^2 + age (ayri M/F)",
+  "feature_names": [
+    "intercept",
+    "b_mean",
+    "b_mean_sq",
+    "age"
+  ],
+  "coefficients": {
+    "intercept": 14.687589712426398,
+    "b_mean": -0.30187109888393426,
+    "b_mean_sq": 0.0014506177960078026,
+    "age": -0.14533124767863947
+  },
+  "by_gender": {
+    "M": {
+      "n_obs": 8391,
+      "r2": 0.07094815459396309,
+      "coefficients": {
+        "intercept": 16.349928823236947,
+        "b_mean": -0.29300595188974426,
+        "b_mean_sq": 0.001273467891089175,
+        "age": -0.23539057423048115
+      }
+    },
+    "F": {
+      "n_obs": 7635,
+      "r2": 0.056661156508361676,
+      "coefficients": {
+        "intercept": 13.275042653098629,
+        "b_mean": -0.3173625746810537,
+        "b_mean_sq": 0.001691500408407376,
+        "age": -0.06463766210438492
+      }
+    }
+  },
+  "r2": 0.06312355154582061,
+  "n_obs": 16026,
+  "n_meets": 75,
+  "fitted_at": "2026-12-10T08:10:19Z",
+  "use_unified_age_interp": true
+}

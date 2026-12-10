@@ -81,6 +81,7 @@ class SchemaFieldMapping:
     result_rank: str = "sira"
     result_heat: str = "seri"
     result_time_str: str = "derece"
+    result_entry_time: str = "giris_derecesi"
     result_time_sec: str = "derece_saniye"
     result_points: str = "puan"
     result_qualifying_baraj: str = "baraj"
@@ -210,6 +211,7 @@ class SwimmingSchemaAdapter:
         )
         heat_expr = f"y.{m.result_heat}" if m.result_heat in rs_cols else "NULL"
         file_expr = f"y.{m.result_source_file}" if m.result_source_file in rs_cols else "NULL"
+        entry_expr = f"y.{m.result_entry_time}" if m.result_entry_time in rs_cols else "NULL"
 
         cur.execute(
             f"""
@@ -229,6 +231,7 @@ class SwimmingSchemaAdapter:
                 y.{m.result_rank} AS rank_raw,
                 {heat_expr} AS heat_raw,
                 y.{m.result_time_str} AS time_raw,
+                {entry_expr} AS entry_time,
                 y.{m.result_time_sec} AS time_sec,
                 y.{m.result_points} AS fina_points,
                 {baraj_expr} AS baraj_raw,
@@ -258,6 +261,7 @@ class SwimmingSchemaAdapter:
             "rank_raw",
             "heat_raw",
             "time_raw",
+            "entry_time",
             "time_sec",
             "fina_points",
             "baraj_raw",
