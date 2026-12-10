@@ -2745,8 +2745,15 @@ class ClubAchievementEngine:
                     r_entry_sec = _parse_swim_time_sec(r_entry)
 
                     if r_exp is not None and r_exp > 0.0:
-                        # expected_sec zaten son 5 temiz yarış (tekrarsız giriş dahil) + seviye bazlı trendi içerir
-                        pred_sec: Optional[float] = r_exp
+                        # expected_sec zaten son 5 temiz yarış (tekrarsız giriş dahil) + seviye bazlı trendi içerir;
+                        # %50 etkin PB (entry < PB ise entry) harmanlamasıyla kanıtlanmış kapasiteye yaklaşır
+                        eff_pb = r_pb if (r_pb is not None and r_pb > 0.0) else None
+                        if r_entry_sec is not None and r_entry_sec >= 0.5 * r_sec:
+                            if eff_pb is None or r_entry_sec < eff_pb:
+                                eff_pb = r_entry_sec
+                        pred_sec: Optional[float] = (
+                            (0.50 * r_exp + 0.50 * eff_pb) if eff_pb is not None else r_exp
+                        )
                     else:
                         hist_pts_raw = prior_history_series.get((aid_int, meet_course, r_st, r_dist)) or []
                         hist_pts, ent_used = _augment_prior_with_entry(

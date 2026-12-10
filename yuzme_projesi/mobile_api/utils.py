@@ -23,7 +23,7 @@ STROKE_MAP = {
 
 def map_stroke(stil: Optional[str]) -> str:
     """Türkçe stil adını standart API enum değerine çevirir."""
-    if not stil:
+    if not isinstance(stil, str) or not stil.strip():
         return 'other'
     normalized = stil.strip().upper()
     return STROKE_MAP.get(normalized, 'other')
