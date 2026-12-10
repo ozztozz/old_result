@@ -174,6 +174,7 @@ class ModelC:
     """
 
     n_iter: int = 20
+    use_event_weights: bool = True
     beta_0_: float = 0.0
     beta_rtm_: float = 0.0
     sigma_eps_sq_: float = 0.18
@@ -194,9 +195,20 @@ class ModelC:
         if sub.empty:
             return pd.DataFrame(), pd.DataFrame()
 
-        # Her sporcu için başlangıç (ilk) z_perf ve merkezlenmiş zaman (dt_ath)
+        # Ana branş ağırlıklandırması: az denenen yan branşların (n=1 -> 0.35) ana branşları (n>=5 -> 1.0) bastırmasını azalt
+        if self.use_event_weights and "ev_key" in sub.columns:
+            ev_n = sub.groupby(["sporcu_id", "ev_key"])["ev_key"].transform("count").to_numpy(dtype=float)
+            w_obs = np.minimum(1.0, 0.35 + 0.65 * np.log1p(np.maximum(ev_n - 1.0, 0.0)) / np.log1p(4.0))
+        else:
+            w_obs = np.ones(len(sub), dtype=float)
+        sub["w_obs"] = w_obs
+
+        # Her sporcu için başlangıç (ilk) z_perf ve ağırlıklı merkezlenmiş zaman (dt_ath)
         sub = sub.sort_values("event_date").copy()
-        ath_tbar = sub.groupby("sporcu_id")["time_years"].transform("mean")
+        w_obs = sub["w_obs"].to_numpy(dtype=float)
+        sub["_wt"] = sub["time_years"].to_numpy(dtype=float) * w_obs
+        ath_w_sum_col = sub.groupby("sporcu_id")["w_obs"].transform("sum")
+        ath_tbar = sub.groupby("sporcu_id")["_wt"].transform("sum") / np.maximum(ath_w_sum_col, 1e-6)
         sub["dt_ath"] = sub["time_years"] - ath_tbar
         ath_z_first = sub.groupby("sporcu_id")["z_perf"].transform("first")
         sub["z_first_ath"] = ath_z_first
@@ -229,15 +241,16 @@ class ModelC:
         u_ath1 = np.zeros(n_ath, dtype=float)
         v_club1 = np.zeros(n_club, dtype=float)
         g_meet = np.zeros(n_meet, dtype=float)
-        self.beta_0_ = float(np.mean(y))
+        self.beta_0_ = float(np.average(y, weights=w_obs))
         beta_rtm = 0.0
 
-        # Önceden grup toplamları için paydalar
-        ath_cnt = np.bincount(ath_codes, minlength=n_ath).astype(float)
-        ath_dt2 = np.bincount(ath_codes, weights=dt_ath ** 2, minlength=n_ath)
-        meet_cnt = np.bincount(meet_codes, minlength=n_meet).astype(float)
+        # Önceden grup toplamları için paydalar (ana branş ağırlıklı)
+        ath_raw_cnt = np.bincount(ath_codes, minlength=n_ath).astype(int)
+        ath_cnt = np.bincount(ath_codes, weights=w_obs, minlength=n_ath)
+        ath_dt2 = np.bincount(ath_codes, weights=w_obs * (dt_ath ** 2), minlength=n_ath)
+        meet_cnt = np.bincount(meet_codes, weights=w_obs, minlength=n_meet)
         if n_club > 0:
-            club_dt2 = np.bincount(club_codes[club_mask], weights=dt_club[club_mask] ** 2, minlength=n_club)
+            club_dt2 = np.bincount(club_codes[club_mask], weights=w_obs[club_mask] * (dt_club[club_mask] ** 2), minlength=n_club)
         else:
             club_dt2 = np.array([], dtype=float)
 
@@ -253,27 +266,27 @@ class ModelC:
 
             # 1) Müsabaka/dönem rastgele etkisi (kapsam ve havuz farklarını emer)
             r_meet = y - self.beta_0_ - u_ath0[ath_codes] - (u_ath1[ath_codes] * dt_ath + rtm_term) - club_contrib
-            sum_m = np.bincount(meet_codes, weights=r_meet, minlength=n_meet)
+            sum_m = np.bincount(meet_codes, weights=w_obs * r_meet, minlength=n_meet)
             lam_m = s_eps / max(t_m, 1e-6)
             g_meet = sum_m / (meet_cnt + lam_m)
 
             # 2) Sporcu baz seviyesi (u_ath0)
             r_a0 = y - self.beta_0_ - g_meet[meet_codes] - (u_ath1[ath_codes] * dt_ath + rtm_term) - club_contrib
-            sum_a0 = np.bincount(ath_codes, weights=r_a0, minlength=n_ath)
+            sum_a0 = np.bincount(ath_codes, weights=w_obs * r_a0, minlength=n_ath)
             lam_a0 = s_eps / max(t_a0, 1e-6)
             u_ath0 = sum_a0 / (ath_cnt + lam_a0)
 
             # 2b) RTM & tavan düzeltme katsayısı: beta_rtm * (z_first * dt_ath)
             x_rtm = z_first * dt_ath
             r_rtm = y - self.beta_0_ - g_meet[meet_codes] - u_ath0[ath_codes] - club_contrib
-            denom_rtm = float(np.sum(x_rtm ** 2))
+            denom_rtm = float(np.sum(w_obs * (x_rtm ** 2)))
             if denom_rtm > 1.0:
-                beta_rtm = float(np.clip(np.sum(x_rtm * r_rtm) / denom_rtm, -1.0, 0.2))
+                beta_rtm = float(np.clip(np.sum(w_obs * x_rtm * r_rtm) / denom_rtm, -1.0, 0.2))
             rtm_term = beta_rtm * z_first * dt_ath
 
             # 3) Sporcu bireysel gelişim hızı (u_ath1) — başlangıç seviyesinden arındırılmış!
             r_a1 = y - self.beta_0_ - g_meet[meet_codes] - u_ath0[ath_codes] - rtm_term - club_contrib
-            sum_a1 = np.bincount(ath_codes, weights=r_a1 * dt_ath, minlength=n_ath)
+            sum_a1 = np.bincount(ath_codes, weights=w_obs * r_a1 * dt_ath, minlength=n_ath)
             lam_a1 = s_eps / max(t_a1, 1e-6)
             u_ath1 = sum_a1 / (ath_dt2 + lam_a1)
 
@@ -287,14 +300,14 @@ class ModelC:
                     - rtm_term[club_mask]
                     - u_ath1[ath_codes[club_mask]] * dt_ath[club_mask]
                 )
-                sum_c1 = np.bincount(club_codes[club_mask], weights=r_c1 * dt_club[club_mask], minlength=n_club)
+                sum_c1 = np.bincount(club_codes[club_mask], weights=w_obs[club_mask] * r_c1 * dt_club[club_mask], minlength=n_club)
                 lam_c1 = s_eps / max(t_c1, 1e-6)
                 v_club1 = sum_c1 / (club_dt2 + lam_c1)
 
             # 5) Varyans bileşenlerinin EM/Empirical Bayes güncellemesi
             club_contrib = np.where(club_codes >= 0, v_club1[np.maximum(club_codes, 0)] * dt_club, 0.0)
             eps = y - self.beta_0_ - g_meet[meet_codes] - u_ath0[ath_codes] - rtm_term - u_ath1[ath_codes] * dt_ath - club_contrib
-            s_eps = float(np.clip(np.mean(eps ** 2), 0.04, 1.5))
+            s_eps = float(np.clip(np.average(eps ** 2, weights=w_obs), 0.04, 1.5))
 
             se_a0_sq = s_eps / (ath_cnt + lam_a0)
             t_a0 = float(np.clip(np.mean(u_ath0 ** 2 + se_a0_sq), 0.05, 3.0))
@@ -331,7 +344,7 @@ class ModelC:
             "se_c": se_a1,
             "ci_low_c": u_ath1 - 1.96 * se_a1,
             "ci_high_c": u_ath1 + 1.96 * se_a1,
-            "n_obs": ath_cnt.astype(int),
+            "n_obs": ath_raw_cnt,
             "dt_info": ath_dt2,
         })
 

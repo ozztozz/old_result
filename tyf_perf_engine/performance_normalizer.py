@@ -50,12 +50,14 @@ class PerformanceNormalizer:
     min_scale: float = 0.04
     cell_models: Dict[Tuple[str, str, str], CellNormModel] = field(default_factory=dict)
     fallback_models: Dict[Tuple[str, str], Tuple[float, np.ndarray, float]] = field(default_factory=dict)
+    event_offsets: Dict[Tuple[str, str], float] = field(default_factory=dict)
     global_scale: float = 0.12
 
     def fit(self, train_df: pd.DataFrame) -> "PerformanceNormalizer":
-        """Yalnızca eğitim verisi üzerinden sürekli yaş normlarını öğrenir."""
+        """Yalnızca eğitim verisi üzerinden sürekli yaş normlarını ve branş seçilim ofsetlerini öğrenir."""
         self.cell_models.clear()
         self.fallback_models.clear()
+        self.event_offsets.clear()
 
         if train_df.empty:
             return self
@@ -116,6 +118,40 @@ class PerformanceNormalizer:
 
         if all_resids:
             self.global_scale = float(np.median(all_resids))
+
+        # Sporcu-içi branş seçilim denkleştirmesi (within-athlete event equating)
+        mu_tr, sig_tr = self.predict_expected_and_scale(agg_df)
+        eq_df = agg_df[["gender", "year", "sporcu_id", "ev_key"]].copy()
+        eq_df["z_raw"] = (agg_df["log_perf"].to_numpy(dtype=float) - mu_tr) / sig_tr
+        eq_df = eq_df.dropna(subset=["z_raw", "gender"])
+        if not eq_df.empty:
+            for g_lbl, g_sub in eq_df.groupby("gender"):
+                # Aynı yıl >= 2 farklı branş yüzen sporcular üzerinden bağlı graf denkleştirmesi
+                ev_cnt = g_sub.groupby(["year", "sporcu_id"])["ev_key"].transform("nunique")
+                multi = g_sub[ev_cnt >= 2].copy()
+                if len(multi) < 50 or multi["ev_key"].nunique() < 2:
+                    continue
+                ev_codes, ev_uniques = pd.factorize(multi["ev_key"], sort=False)
+                ay_codes, _ = pd.factorize(
+                    multi["year"].astype(str) + "_" + multi["sporcu_id"].astype(str), sort=False
+                )
+                z_arr = multi["z_raw"].to_numpy(dtype=float)
+                n_ev = len(ev_uniques)
+                n_ay = int(ay_codes.max()) + 1
+                ev_counts = np.bincount(ev_codes, minlength=n_ev).astype(float)
+                ay_counts = np.bincount(ay_codes, minlength=n_ay).astype(float)
+                offsets = np.zeros(n_ev, dtype=float)
+                for _ in range(12):
+                    ath_mean = np.bincount(ay_codes, weights=z_arr - offsets[ev_codes], minlength=n_ay) / np.maximum(ay_counts, 1.0)
+                    raw_off = -np.bincount(ev_codes, weights=z_arr - ath_mean[ay_codes], minlength=n_ev) / np.maximum(ev_counts, 1.0)
+                    # Küçük branşlarda aşırı sapmayı önlemek için EB çekilmesi + [-1.5, 1.5] kırpma
+                    offsets = np.clip(raw_off * (ev_counts / (ev_counts + 50.0)), -1.5, 1.5)
+                    # Gözlem ağırlıklı ortalama ofseti 0'da tut
+                    w_mean = float(np.sum(offsets * ev_counts) / np.maximum(np.sum(ev_counts), 1.0))
+                    offsets -= w_mean
+                for idx_e, ev_k in enumerate(ev_uniques):
+                    self.event_offsets[(str(g_lbl), str(ev_k))] = float(offsets[idx_e])
+
         return self
 
     def predict_expected_and_scale(self, df: pd.DataFrame) -> Tuple[np.ndarray, np.ndarray]:
@@ -144,10 +180,19 @@ class PerformanceNormalizer:
         return mu, sigma
 
     def transform(self, df: pd.DataFrame) -> pd.DataFrame:
-        """DataFrame'e `expected_log_perf`, `norm_scale` ve `z_perf` sütunlarını ekler."""
+        """DataFrame'e `expected_log_perf`, `norm_scale` ve `z_perf` (seçilim düzeltmeli) sütunlarını ekler."""
         out = df.copy()
         mu, sigma = self.predict_expected_and_scale(out)
         out["expected_log_perf"] = mu
         out["norm_scale"] = sigma
-        out["z_perf"] = (out["log_perf"] - mu) / sigma
+        z_raw = (out["log_perf"] - mu) / sigma
+        if self.event_offsets and "gender" in out.columns and "ev_key" in out.columns:
+            offs = np.array(
+                [self.event_offsets.get((str(g), str(e)), 0.0) for g, e in zip(out["gender"], out["ev_key"])],
+                dtype=float,
+            )
+            out["z_perf_raw"] = z_raw
+            out["z_perf"] = z_raw + offs
+        else:
+            out["z_perf"] = z_raw
         return out

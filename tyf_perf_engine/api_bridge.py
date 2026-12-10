@@ -87,8 +87,48 @@ def _load_athlete_map(out_dir_str: str) -> Dict[int, Dict[str, Any]]:
             "n_events": int(r["n_events"]),
             "score_b": round(float(r["score_b"]), 4) if pd.notna(r.get("score_b")) else None,
             "score_c": round(float(r["score_c"]), 4) if pd.notna(r.get("score_c")) else None,
+            "coach_summary": {
+                "level_percentile": round(float(r["level_percentile"]), 1) if pd.notna(r.get("level_percentile")) else None,
+                "level_tier": r.get("level_tier") if pd.notna(r.get("level_tier")) else None,
+                "peer_dev_percentile": round(float(r["peer_dev_percentile"]), 1) if pd.notna(r.get("peer_dev_percentile")) else None,
+                "latest_quarter": r.get("latest_quarter") if pd.notna(r.get("latest_quarter")) else None,
+                "tier_jumped": bool(r["tier_jumped"]) if pd.notna(r.get("tier_jumped")) else False,
+                "tier_change_label": r.get("tier_change_label") if pd.notna(r.get("tier_change_label")) else "",
+                "latest_adj_delta_z": round(float(r["latest_adj_delta_z"]), 4) if pd.notna(r.get("latest_adj_delta_z")) else None,
+            },
         }
     return records
+
+
+@lru_cache(maxsize=2)
+def _load_quarterly_map(out_dir_str: str) -> Dict[int, List[Dict[str, Any]]]:
+    path = Path(out_dir_str) / "athlete_quarterly_development.csv"
+    if not path.is_file():
+        return {}
+    df = pd.read_csv(path)
+    records: Dict[int, List[Dict[str, Any]]] = {}
+    for _, r in df.iterrows():
+        aid = int(r["sporcu_id"])
+        records.setdefault(aid, []).append({
+            "quarter": str(r["quarter"]),
+            "n_races": int(r["n_races"]),
+            "level_z": round(float(r["level_z"]), 3),
+            "best_z": round(float(r["best_z"]), 3),
+            "index_50": round(float(r["index_50"]), 1),
+            "level_percentile": round(float(r["level_percentile"]), 1),
+            "level_tier": str(r["level_tier"]),
+            "delta_z": round(float(r["delta_z"]), 3) if pd.notna(r.get("delta_z")) else None,
+            "adj_delta_z": round(float(r["adj_delta_z"]), 3) if pd.notna(r.get("adj_delta_z")) else None,
+            "cum_delta_z": round(float(r["cum_delta_z"]), 3) if pd.notna(r.get("cum_delta_z")) else None,
+            "tier_jumped": bool(r["tier_jumped"]) if pd.notna(r.get("tier_jumped")) else False,
+            "tier_change_label": str(r["tier_change_label"]) if pd.notna(r.get("tier_change_label")) else "",
+        })
+    return records
+
+
+def get_athlete_quarterly_trend(athlete_id: int, out_dir: Path | str = _DEFAULT_OUT_DIR) -> List[Dict[str, Any]]:
+    """Sporcunun 3'er aylık dönemlik seviye, dilim, dilim atlama ve gelişim serisini döner."""
+    return _load_quarterly_map(str(Path(out_dir).resolve())).get(int(athlete_id), [])
 
 
 def get_club_development(club_id: int, out_dir: Path | str = _DEFAULT_OUT_DIR) -> Optional[Dict[str, Any]]:
