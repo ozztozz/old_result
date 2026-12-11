@@ -80,6 +80,10 @@ class EngineConfig:
     min_z_prior_races: int = 3
     z_lookback_races: int = 5
     z_threshold: float = 1.5
+    prediction_recency_days: int = 365
+    prediction_min_fresh_races: int = 3
+    # Tahmin ile giriş derecesi arasındaki göreli fark bu eşiği aşarsa tahmin üretilmez
+    prediction_entry_conflict_pct: float = 30.0
     mad_outlier_multiplier: float = 4.0
     wilson_z: float = WILSON_Z_DEFAULT
     eb_shrinkage_k: float = EB_SHRINKAGE_K_DEFAULT
@@ -1220,15 +1224,23 @@ def _augment_prior_with_entry(
     entry_sec: Optional[float],
     actual_sec: Optional[float],
     meet_date: Optional[date],
+    recency_days: Optional[int] = None,
 ) -> Tuple[List[Tuple[date, float]], bool]:
     """DB geçmişinde olmayan geçerli giriş derecesini tekrarsız yapay gözlem olarak ekler."""
     pts = list(prior_points)
     if entry_sec is None or entry_sec <= 0.0:
         return pts, False
     if pts:
-        vals = [p[1] for p in pts]
-        if entry_sec < 0.70 * min(vals) or entry_sec > 1.40 * max(vals):
-            return pts, False
+        # Giriş derecesini yalnızca taze (veya recency_days verilmemişse tüm) geçmişle kıyasla;
+        # çok eski/hatalı PB'ler geçerli güncel giriş derecesini reddetmemelidir.
+        if meet_date is not None and recency_days is not None:
+            ref_pts = [p for p in pts if (meet_date - p[0]).days <= recency_days]
+        else:
+            ref_pts = pts
+        if ref_pts:
+            vals = [p[1] for p in ref_pts]
+            if entry_sec < 0.70 * min(vals) or entry_sec > 1.40 * max(vals):
+                return pts, False
         if any(abs(s - entry_sec) <= 0.15 for _, s in pts):
             return pts, False
     elif actual_sec is not None and entry_sec < 0.5 * actual_sec:
@@ -2747,37 +2759,66 @@ class ClubAchievementEngine:
                     r_entry = str(_raw_entry).strip() if (pd.notna(_raw_entry) and str(_raw_entry).strip().lower() not in ("", "nan", "none")) else None
                     r_entry_sec = _parse_swim_time_sec(r_entry)
 
-                    if r_exp is not None and r_exp > 0.0:
-                        # expected_sec zaten son 5 temiz yarış (tekrarsız giriş dahil) + seviye bazlı trendi içerir;
-                        # %50 etkin PB (entry < PB ise entry) harmanlamasıyla kanıtlanmış kapasiteye yaklaşır
-                        eff_pb = r_pb if (r_pb is not None and r_pb > 0.0) else None
-                        if r_entry_sec is not None and r_entry_sec >= 0.5 * r_sec:
+                    hist_pts_raw = prior_history_series.get((aid_int, meet_course, r_st, r_dist)) or []
+                    if meet_date is not None:
+                        fresh_pts = [
+                            (d, s)
+                            for d, s in hist_pts_raw
+                            if (meet_date - d).days <= self.cfg.prediction_recency_days
+                        ]
+                    else:
+                        fresh_pts = list(hist_pts_raw)
+                    fresh_pb = min((s for _, s in fresh_pts), default=None)
+                    has_valid_entry = (
+                        r_entry_sec is not None
+                        and 0.0 < r_entry_sec < 3600.0
+                        and r_entry_sec >= 0.5 * r_sec
+                    )
+
+                    pred_sec: Optional[float] = None
+                    prediction_confidence = "insufficient"
+
+                    if len(fresh_pts) >= self.cfg.prediction_min_fresh_races and r_exp is not None and r_exp > 0.0:
+                        # Yeterli ve taze (<=365g) geçmiş var: expected_sec + taze etkin PB harmanlaması
+                        eff_pb = fresh_pb
+                        if has_valid_entry and r_entry_sec is not None:
                             if eff_pb is None or r_entry_sec < eff_pb:
                                 eff_pb = r_entry_sec
-                        pred_sec: Optional[float] = (
-                            (0.50 * r_exp + 0.50 * eff_pb) if eff_pb is not None else r_exp
-                        )
-                    else:
-                        hist_pts_raw = prior_history_series.get((aid_int, meet_course, r_st, r_dist)) or []
-                        hist_pts, ent_used = _augment_prior_with_entry(
-                            hist_pts_raw, r_entry_sec, r_sec, meet_date
-                        )
-                        if ent_used and (r_pb is None or (r_entry_sec is not None and r_entry_sec < r_pb)):
-                            base_ref = r_entry_sec
-                            ref_date: Optional[date] = max(d for d, _ in hist_pts) if hist_pts else None
-                        elif r_pb is not None and r_pb > 0.0:
-                            base_ref = r_pb
-                            ref_date = max(d for d, _ in hist_pts_raw) if hist_pts_raw else None
-                        elif r_entry_sec is not None and r_entry_sec >= 0.5 * r_sec:
-                            base_ref = r_entry_sec
-                            ref_date = None
+                        pred_sec = (0.50 * r_exp + 0.50 * eff_pb) if eff_pb is not None else r_exp
+                        prediction_confidence = "high"
+                    elif fresh_pts or has_valid_entry:
+                        # Taze geçmiş seyrek (1-2 yarış) veya yok: taze veriyi/giriş derecesini baz al,
+                        # 1 yıldan eski DB kayıtlarını kesinlikle tahmin bazı yapma.
+                        if fresh_pts:
+                            hist_pts, ent_used = _augment_prior_with_entry(
+                                fresh_pts,
+                                r_entry_sec,
+                                r_sec,
+                                meet_date,
+                                recency_days=self.cfg.prediction_recency_days,
+                            )
+                            if ent_used and (fresh_pb is None or (r_entry_sec is not None and r_entry_sec < fresh_pb)):
+                                base_ref = r_entry_sec
+                                ref_date: Optional[date] = max(d for d, _ in hist_pts) if hist_pts else None
+                            elif fresh_pb is not None and fresh_pb > 0.0:
+                                base_ref = fresh_pb
+                                ref_date = max(d for d, _ in fresh_pts)
+                            elif has_valid_entry:
+                                base_ref = r_entry_sec
+                                ref_date = None
+                            else:
+                                base_ref = None
+                                ref_date = None
+                            prediction_confidence = "medium" if (len(fresh_pts) >= 2 or has_valid_entry) else "low"
                         else:
-                            base_ref = None
+                            # Taze geçmiş yok, ancak geçerli giriş derecesi var
+                            base_ref = r_entry_sec
                             ref_date = None
+                            prediction_confidence = "low"
 
                         pred_sec = base_ref
                         if base_ref is not None and base_ref > 0.0:
-                            if ref_date is not None and meet_date > ref_date:
+                            if ref_date is not None and meet_date is not None and meet_date > ref_date:
                                 dt_years = max(0.02, min(1.0, (meet_date - ref_date).days / 365.25))
                             else:
                                 dt_years = 0.25  # Tarih eşleşmezse muhafazakâr ~3 ay varsayımı
@@ -2797,6 +2838,21 @@ class ClubAchievementEngine:
                             annual_imp_rate = max(-0.03, min(0.15, base_annual_rate + ath_dev * 0.08))
                             pred_sec = base_ref * math.exp(-annual_imp_rate * dt_years)
 
+                    # Giriş derecesi çatışma kapısı: tahmin, geçerli giriş derecesinden çok uzaksa
+                    # (veri tutarsızlığı işareti) tahmin üretme.
+                    prediction_suppressed_reason: Optional[str] = None
+                    if (
+                        pred_sec is not None
+                        and pred_sec > 0.0
+                        and r_entry_sec is not None
+                        and 0.0 < r_entry_sec < 3600.0
+                        and abs(pred_sec - r_entry_sec) / r_entry_sec * 100.0
+                        >= self.cfg.prediction_entry_conflict_pct
+                    ):
+                        pred_sec = None
+                        prediction_confidence = "insufficient"
+                        prediction_suppressed_reason = "entry_conflict"
+
                     d_sec = round(r_sec - pred_sec, 2) if pred_sec is not None else None
                     d_pct = round(((pred_sec - r_sec) / pred_sec) * 100.0, 2) if pred_sec is not None else None
                     r_z = round(float(r_row.z_score), 2) if pd.notna(getattr(r_row, "z_score", None)) else None
@@ -2806,6 +2862,8 @@ class ClubAchievementEngine:
                         "entry_time": r_entry,
                         "actual_time": _format_swim_time(r_sec),
                         "predicted_time": _format_swim_time(pred_sec) if (pred_sec is not None and pred_sec > 0.0) else None,
+                        "prediction_confidence": prediction_confidence,
+                        "prediction_suppressed_reason": prediction_suppressed_reason,
                         "prev_pb_time": _format_swim_time(r_pb) if (r_pb is not None and r_pb > 0.0) else None,
                         "delta_sec": d_sec,
                         "delta_pct": d_pct,
