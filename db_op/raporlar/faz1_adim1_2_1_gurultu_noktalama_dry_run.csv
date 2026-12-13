@@ -1,0 +1,11 @@
+﻿id,mevcut_kulup_adi,yeni_kulup_adi,islem,hedef_id,ys_cnt,sp_cnt,tr_cnt
+11781,13 Bayanlar: 10:17.13; 13 Erkekler:,13 Bayanlar: 10:17.13; 13 Erkekler,ISIM_GUNCELLE,,17,1,0
+11787,15 Bayanlar: 18:51.50; 15 Erkekler:,15 Bayanlar: 18:51.50; 15 Erkekler,ISIM_GUNCELLE,,1,1,0
+11788,17 Bayanlar: 18:40.00; 17 Erkekler:,17 Bayanlar: 18:40.00; 17 Erkekler,ISIM_GUNCELLE,,1,1,0
+11876,"""Yalova Geleneksel Eğitim Ve K",Yalova Geleneksel Eğitim Ve K,ISIM_GUNCELLE,,16,0,0
+11877,"""Olimpik Dolphin S.K.""",Olimpik Dolphin S.K.,ISIM_GUNCELLE,,7,0,0
+15090,"PK ,,Barakuda""",PK Barakuda,ISIM_GUNCELLE,,3,1,0
+15616,"Viranşehir 75. Yıl Ortaokulu ,",Viranşehir 75. Yıl Ortaokulu,ISIM_GUNCELLE,,4,0,0
+15773,"Özel Türk Ortaokulu , Konak ,","Özel Türk Ortaokulu , Konak",ISIM_GUNCELLE,,2,0,0
+19002,Hasim Iscan llkokulu+,Hasim Iscan llkokulu,ISIM_GUNCELLE,,6,0,0
+26101,)Antalya Toplum Koleji,Antalya Toplum Koleji,BIRLESTIR_MEVCUT_ILE,943,0,0,2

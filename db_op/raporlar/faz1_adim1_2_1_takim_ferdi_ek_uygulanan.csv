@@ -1,0 +1,212 @@
+﻿id,kategori,onceki_kulup_adi,yeni_kulup_adi,islem,hedef_id,aktarilan_ys,aktarilan_sp,aktarilan_tr
+2642,ONEK,Fr Ted Çorum Koleji Ortaokulu,Ted Çorum Koleji Ortaokulu,GUNCELLENDI,,9,0,1
+6520,SONEK_EKAB,Yenimahalle Halk Eğitimi Merkezi(A),Yenimahalle Halk Eğitimi Merkezi,GUNCELLENDI,,7,0,1
+11864,ONEK,Tk. Tan İzmir Yolu,Tan İzmir Yolu,BIRLESTIRILDI,11868,14,3,1
+11867,ONEK,Tk. Kavram Temel Lisesi,Kavram Temel Lisesi,GUNCELLENDI,,32,7,0
+11870,ONEK,Tk. Özel Çakır Eğt,Özel Çakır Eğt,GUNCELLENDI,,13,4,0
+11878,ONEK,Tk.Emine Örnek Eğt.Kur.,Emine Örnek Eğt.Kur.,GUNCELLENDI,,64,3,0
+11884,ONEK,Tk.Peyami Safa O.O.,Peyami Safa O.O.,GUNCELLENDI,,29,8,0
+11885,ONEK,Tk.Şahinkaya Koleji,Şahinkaya Koleji,BIRLESTIRILDI,15162,25,3,0
+11886,ONEK,Tk.Mudanya Özel Bahçeşehir O.O.,Mudanya Özel Bahçeşehir O.O.,GUNCELLENDI,,16,1,0
+11892,ONEK,Tk.Özel Karaman Sınav Koleji,Özel Karaman Sınav Koleji,GUNCELLENDI,,16,4,0
+11896,ONEK,Tk.Özel Bursa Emine Örnek Eğt.Krm.,Özel Bursa Emine Örnek Eğt.Krm.,GUNCELLENDI,,48,1,1
+11898,ONEK,Tk.Zafer O.O.,Zafer O.O.,GUNCELLENDI,,12,0,0
+11903,ONEK,Tk.Çakır Eğitim Eğt.Krm.,Çakır Eğitim Eğt.Krm.,GUNCELLENDI,,27,6,6
+11921,ONEK,Tk.Şehit Piy.Onb.Orhan Tezcan İ.O.,Şehit Piy.Onb.Orhan Tezcan İ.O.,GUNCELLENDI,,59,2,1
+11924,ONEK,Tk.Emir-Koop İ.O.,Emir-Koop İ.O.,GUNCELLENDI,,21,3,1
+11925,ONEK,Tk.Çağdaş Öncü Okulları,Çağdaş Öncü Okulları,BIRLESTIRILDI,11873,43,18,0
+11966,ONEK,Tk.Özlcüe Sınav İ.O.,Özlcüe Sınav İ.O.,GUNCELLENDI,,24,3,0
+11969,ONEK,Tk.Nilüfer Bld. Bursa Rotary İ.O.,Nilüfer Bld. Bursa Rotary İ.O.,GUNCELLENDI,,26,3,0
+11970,ONEK,Tk.Şahin Yılmaz İ.O.,Şahin Yılmaz İ.O.,GUNCELLENDI,,16,6,2
+11971,ONEK,Tk.Demirci Sınav İ.O.,Demirci Sınav İ.O.,GUNCELLENDI,,33,2,1
+11975,ONEK,Tk.Kükürtlü Tic.San.Od.İ.O.,Kükürtlü Tic.San.Od.İ.O.,GUNCELLENDI,,35,2,1
+11978,ONEK,Tk.Alirızabey İ.O.,Alirızabey İ.O.,GUNCELLENDI,,24,1,0
+11979,ONEK,Tk.İstiklal İ.O.,İstiklal İ.O.,BIRLESTIRILDI,11997,14,2,0
+11980,ONEK,Tk.Ziya Gökalp İ.O.,Ziya Gökalp İ.O.,BIRLESTIRILDI,11950,11,0,0
+11982,ONEK,Tk.Hüsnü Züber İ.O.,Hüsnü Züber İ.O.,GUNCELLENDI,,18,1,0
+11990,ONEK,Tk.Fethiye Şehit Öğretmen Şekip Akın İ.O.,Fethiye Şehit Öğretmen Şekip Akın İ.O.,GUNCELLENDI,,7,1,0
+11991,ONEK,Tk.Ali Hadi Türkay İ.O.,Ali Hadi Türkay İ.O.,GUNCELLENDI,,20,4,1
+11994,ONEK,Tk.Özel Bilfen Bursa İ.O.,Özel Bilfen Bursa İ.O.,GUNCELLENDI,,16,3,0
+12007,ONEK,Tk.Mkp Sınav Koleji,Mkp Sınav Koleji,GUNCELLENDI,,22,2,0
+12009,ONEK,Tk.İsmail Hakkı Bursevi A.İ.H.L,İsmail Hakkı Bursevi A.İ.H.L,GUNCELLENDI,,8,5,2
+12011,ONEK,Tk. İTÜ Geliştirme Vakfı Okulları İzmir,İTÜ Geliştirme Vakfı Okulları İzmir,GUNCELLENDI,,55,1,0
+12014,ONEK,Tk. Mithatpaşa O.O,Mithatpaşa O.O,GUNCELLENDI,,29,6,0
+12016,ONEK,Tk.Özel Büyük O.O.,Özel Büyük O.O.,GUNCELLENDI,,32,7,1
+12017,ONEK,Tk. Bilfen Antalya Koleji,Bilfen Antalya Koleji,GUNCELLENDI,,16,3,0
+12018,ONEK,Tk. Toki O.O.,Toki O.O.,GUNCELLENDI,,16,2,1
+12019,ONEK,Tk. Özel Kırdar Bilgiören O.O.,Özel Kırdar Bilgiören O.O.,GUNCELLENDI,,12,3,2
+12023,ONEK,Tk. Merkez Cevatpaşa O.O,Merkez Cevatpaşa O.O,GUNCELLENDI,,27,3,1
+12039,ONEK,Tk. Lüleburgaz Özel Doğa Koleji,Lüleburgaz Özel Doğa Koleji,GUNCELLENDI,,6,1,0
+12122,ONEK,(TK MA) D. D. Emsan İlkokulu,D. D. Emsan İlkokulu,GUNCELLENDI,,41,2,0
+12124,ONEK,(TK K) Bilnet Ortaokulu,Bilnet Ortaokulu,BIRLESTIRILDI,12136,7,4,0
+12129,ONEK,(TK MA) Ted Denizli İlkokulu,Ted Denizli İlkokulu,GUNCELLENDI,,8,1,0
+12130,ONEK,(TK K) Çağdaş Enderun Okulları,Çağdaş Enderun Okulları,GUNCELLENDI,,8,4,0
+12133,ONEK,(TK K) Özel Dönence Eğitim,Özel Dönence Eğitim,GUNCELLENDI,,2,1,0
+12134,ONEK,(TK K) Abalıoğlu Yem Sanayi,Abalıoğlu Yem Sanayi,GUNCELLENDI,,1,1,0
+12682,ONEK,TK Ted Samsun Koleji,Ted Samsun Koleji,BIRLESTIRILDI,26035,84,23,0
+12683,ONEK,TK Bahçeşehir Koleji Atakum Ka,Bahçeşehir Koleji Atakum Ka,GUNCELLENDI,,37,8,0
+12684,ONEK,TK 19 Mayıs Lisesi,19 Mayıs Lisesi,GUNCELLENDI,,12,5,0
+12685,ONEK,TK Samsun Yeşilkent Anadolu Li,Samsun Yeşilkent Anadolu Li,GUNCELLENDI,,29,8,1
+12687,ONEK,TK Özel Samsun Armada Anadolu,Özel Samsun Armada Anadolu,GUNCELLENDI,,16,3,0
+12701,ONEK,TK Huriye Süer Anadolu Lisesi,Huriye Süer Anadolu Lisesi,BIRLESTIRILDI,26042,12,6,0
+12766,ONEK,Tk Özel Mektebim Anadolu Lises,Özel Mektebim Anadolu Lises,GUNCELLENDI,,18,2,0
+12767,ONEK,Tk. Akçaabat İMKB Anadolu Lise,Akçaabat İMKB Anadolu Lise,GUNCELLENDI,,43,6,0
+12769,ONEK,TK Tevfik Serdar Anadolu Lises,Tevfik Serdar Anadolu Lises,GUNCELLENDI,,19,1,0
+12770,ONEK,Tk 15tşal,Trabzon 15 Temmuz Şehitleri Anadolu Lisesi,BIRLESTIRILDI,10011,16,4,0
+12773,ONEK,Tk Trabzon Spor Lisesi,Trabzon Spor Lisesi,BIRLESTIRILDI,23314,15,3,0
+12774,ONEK,Tk Affan Kitapçıoğlu Anadolu L,Affan Kitapçıoğlu Anadolu L,GUNCELLENDI,,6,2,0
+12781,ONEK,Tk.Bedri Rahmi Eyüboğlu Orta O,Bedri Rahmi Eyüboğlu Orta O,GUNCELLENDI,,22,2,2
+12788,ONEK,Tk.Yol Iş Sendikası Ortaokulu,Yol Iş Sendikası Ortaokulu,BIRLESTIRILDI,12784,29,1,0
+12790,ONEK,Tk.Mimar Sinan Orta Okulu,Mimar Sinan Orta Okulu,GUNCELLENDI,,22,0,0
+12794,ONEK,Tk.Çukurçayır Ortaokulu,Çukurçayır Ortaokulu,GUNCELLENDI,,23,6,0
+12800,ONEK,Tk Özel İpekyolu Ortaokulu,Özel İpekyolu Ortaokulu,BIRLESTIRILDI,12796,16,0,0
+12803,ONEK,Tk M. Akif Ersoy Ortaokulu,M. Akif Ersoy Ortaokulu,GUNCELLENDI,,25,2,0
+12812,ONEK,Tk Özel Net Orta Okulu,Özel Net Orta Okulu,GUNCELLENDI,,16,0,0
+12819,ONEK,Tk.Yeşiltepe İlk.Ögretim,Yeşiltepe İlk.Ögretim,GUNCELLENDI,,52,13,4
+12821,ONEK,Tk.Hasan Tahsin Kırali İlkokulu,Hasan Tahsin Kırali İlkokulu,GUNCELLENDI,,81,8,0
+12839,ONEK,Tk.Candan Koleji,Candan Koleji,BIRLESTIRILDI,12832,8,2,0
+12851,ONEK,Tk.Ozel Kocaelı Bılgılı Kultur,Ozel Kocaelı Bılgılı Kultur,GUNCELLENDI,,1,0,0
+15613,ONEK,TK.Adapazarı Özel Enka Ortaokulu,Adapazarı Özel Enka Ortaokulu,GUNCELLENDI,,131,2,0
+15614,ONEK,"TK.Özel Bilfen Çamlica O.O.,İstanbul","Özel Bilfen Çamlica O.O.,İstanbul",GUNCELLENDI,,16,0,0
+15617,ONEK,"TK.Murat Atılgan Oo.,Odunpazarı, Eskişehir","Murat Atılgan Oo.,Odunpazarı, Eskişehir",GUNCELLENDI,,19,0,0
+15618,ONEK,TK.Adana Güzelyalı O.O.,Adana Güzelyalı O.O.,GUNCELLENDI,,40,1,1
+15620,ONEK,"TK.Ar-El Koleji, İstanbul","Ar-El Koleji, İstanbul",GUNCELLENDI,,16,1,0
+15621,ONEK,"TK.Ted Ankara Koleji Vakfi Özel O.O.,Ankara","Ted Ankara Koleji Vakfi Özel O.O.,Ankara",GUNCELLENDI,,40,1,0
+15622,ONEK,"TK.Ted Trabzon Özel O.O.,Ortahisar,Trabzon","Ted Trabzon Özel O.O.,Ortahisar,Trabzon",GUNCELLENDI,,16,0,0
+15623,ONEK,TK.Istanbul Terakki Vakfi Okullari,Istanbul Terakki Vakfi Okullari,GUNCELLENDI,,19,1,0
+15624,ONEK,"TK.Erciyes Oo.,Melikgazi,Kayseri","Erciyes Oo.,Melikgazi,Kayseri",GUNCELLENDI,,39,1,0
+15625,ONEK,"TK.Özel Yöntem Okulu,Elazığ","Özel Yöntem Okulu,Elazığ",GUNCELLENDI,,19,1,0
+15626,ONEK,TK.KKTC Yakin Doğu İlkokulu,KKTC Yakin Doğu İlkokulu,GUNCELLENDI,,73,11,0
+15627,ONEK,"TK.Melahat Ünügür O.O.,Odunpazarı, Eskişehir","Melahat Ünügür O.O.,Odunpazarı, Eskişehir",GUNCELLENDI,,20,0,0
+15628,ONEK,TK.Fmv Özel Ayazağa Işik Ortaokulu İstanbul,Fmv Özel Ayazağa Işik Ortaokulu İstanbul,GUNCELLENDI,,10,0,0
+15631,ONEK,"TK. TED Adana Özel O.O.,Adana","TED Adana Özel O.O.,Adana",GUNCELLENDI,,13,3,1
+15632,ONEK,"TK.Özel Anabilim O.O., Ümraniye,İstanbul","Özel Anabilim O.O., Ümraniye,İstanbul",GUNCELLENDI,,12,0,0
+15638,ONEK,"TK. Fmv Özel Ispartakule Işik O.O.,İstanbul","Fmv Özel Ispartakule Işik O.O.,İstanbul",GUNCELLENDI,,10,0,0
+15646,ONEK,"TK.Özel Çekmeköy Modafen Ortaokulu , İstanbul","Özel Çekmeköy Modafen Ortaokulu , İstanbul",GUNCELLENDI,,2,0,0
+15789,SONEK_TK_FER,Burdur Bahçeşehir Koleji(Tk),Burdur Bahçeşehir Koleji,GUNCELLENDI,,10,4,0
+15800,SONEK_TK_FER,Şehit Akif Altay Ortaokulu(Fer,Şehit Akif Altay Ortaokulu,GUNCELLENDI,,3,2,0
+15808,SONEK_TK_FER,Şeker Ortaokulu(Ferdi),Şeker Ortaokulu,GUNCELLENDI,,4,0,0
+15840,SONEK_TK_FER,Ankara Zafer Koleji (Tk),Ankara Zafer Koleji,GUNCELLENDI,,24,2,0
+15844,SONEK_TK_FER,Ted Samsun Koleji Ortaokulu (T,Ted Samsun Koleji Ortaokulu,GUNCELLENDI,,33,4,0
+15845,SONEK_TK_FER,23 Nisan O.O. (Tk),23 Nisan O.O.,BIRLESTIRILDI,16043,19,5,1
+15849,SONEK_TK_FER,Ordu Durugöl Ortaokulu (Tk),Ordu Durugöl Ortaokulu,GUNCELLENDI,,3,2,0
+15851,SONEK_TK_FER,Tokat Bahçeşehir Okullari (Tk),Tokat Bahçeşehir Okullari,GUNCELLENDI,,27,7,0
+15859,SONEK_TK_FER,Giresun Kanuni O.O (Tk),Giresun Kanuni O.O,GUNCELLENDI,,19,2,2
+15860,SONEK_TK_FER,Çorum Özel Pinar Ortaokulu (Tk,Çorum Özel Pinar Ortaokulu,GUNCELLENDI,,18,5,0
+15876,ONEK,Tk Antalya- İstek Özel Antalya,Antalya- İstek Özel Antalya,GUNCELLENDI,,40,0,0
+15877,ONEK,Fr Trabzon Özel Bahçeşehir Ort,Trabzon Özel Bahçeşehir Ort,GUNCELLENDI,,4,0,0
+15878,ONEK,Fr Adapazarı Özel Şahin Ortaok,Adapazarı Özel Şahin Ortaok,GUNCELLENDI,,4,0,0
+15879,ONEK,FR GİRESUN/Bulancak yalıköy şe,GİRESUN/Bulancak yalıköy şe,GUNCELLENDI,,5,2,0
+15880,ONEK,Fr Gaziantep-Ted Gaziantep Kol,Gaziantep-Ted Gaziantep Kol,GUNCELLENDI,,3,0,0
+15882,ONEK,FR YALOVA -Özel Yalova Uğur Or,YALOVA -Özel Yalova Uğur Or,GUNCELLENDI,,4,0,0
+15883,ONEK,Tk İstanbul - Anabilim Eğitim,İstanbul - Anabilim Eğitim,GUNCELLENDI,,71,2,0
+15884,ONEK,Fr Kktc Amerikan Future Colleg,Kktc Amerikan Future Colleg,GUNCELLENDI,,4,0,0
+15885,ONEK,Tk Bursa-Ted Bursa Koleji,Bursa-Ted Bursa Koleji,GUNCELLENDI,,20,1,0
+15886,ONEK,Tk Fmv Özel Ayazağa Işık Ortao,Fmv Özel Ayazağa Işık Ortao,GUNCELLENDI,,21,0,0
+15888,ONEK,Tk Sevinç Ortaokulu D.Bakır,Sevinç Ortaokulu D.Bakır,GUNCELLENDI,,32,5,0
+15889,ONEK,Fr Özel Kocaeli Ted Ortaokulu,Özel Kocaeli Ted Ortaokulu,GUNCELLENDI,,3,0,0
+15890,ONEK,Tk İstanbul İstek Barış Ortaok,İstanbul İstek Barış Ortaok,GUNCELLENDI,,16,1,1
+15891,ONEK,Fr Özel Pınar Ortaokulu Çorum,Özel Pınar Ortaokulu Çorum,GUNCELLENDI,,1,0,0
+15892,ONEK,Fr Trabzon Özel Candan Orta Ok,Trabzon Özel Candan Orta Ok,GUNCELLENDI,,4,0,0
+15893,ONEK,FR Özel Konya Nesibe Aydın Ort,Özel Konya Nesibe Aydın Ort,GUNCELLENDI,,3,0,0
+15894,ONEK,Tk İzmir Bornova Bahçeşehir Ko,İzmir Bornova Bahçeşehir Ko,GUNCELLENDI,,19,1,1
+15895,ONEK,Fr İzmir Karşıyaka Özel Takev,İzmir Karşıyaka Özel Takev,GUNCELLENDI,,3,0,0
+15896,ONEK,Fr Denizli-Özel Denizli Sınav,Denizli-Özel Denizli Sınav,GUNCELLENDI,,3,0,0
+15897,ONEK,Fr İzmir Mev Koleji O .O,İzmir Mev Koleji O .O,GUNCELLENDI,,2,0,0
+15898,ONEK,Fr Erzincan Doğa Koleji,Erzincan Doğa Koleji,BIRLESTIRILDI,15924,2,0,0
+15899,ONEK,Fr Ankara - Metod Koleji Ortao,Ankara - Metod Koleji Ortao,GUNCELLENDI,,3,0,0
+15900,ONEK,Fr İstanbul-Özel Camlıca Bahce,İstanbul-Özel Camlıca Bahce,GUNCELLENDI,,1,0,0
+15901,ONEK,Fr Trabzon Özel Düşünür Orta O,Trabzon Özel Düşünür Orta O,GUNCELLENDI,,3,0,0
+15902,ONEK,Tk Samsun Gülsüm Sami Kefeli,Samsun Gülsüm Sami Kefeli,GUNCELLENDI,,32,0,0
+15903,ONEK,Fr Sakarya-Özel Neva Ortaokulu,Sakarya-Özel Neva Ortaokulu,GUNCELLENDI,,1,0,0
+15904,ONEK,Fr Ordu-Durugöl Ortaokulu,Ordu-Durugöl Ortaokulu,BIRLESTIRILDI,16040,1,0,0
+15905,ONEK,Fr Gaziantep Özel Sanko Ortaok,Gaziantep Özel Sanko Ortaok,GUNCELLENDI,,2,0,0
+15906,ONEK,Fr İzmir Özel Bahçeşehir O .O,İzmir Özel Bahçeşehir O .O,GUNCELLENDI,,1,0,0
+15907,ONEK,Fr Bartın Özel Amerikan Kültür,Bartın Özel Amerikan Kültür,GUNCELLENDI,,1,0,0
+15908,ONEK,Fr Manisa Cemal Ergün Ortaokul,Manisa Cemal Ergün Ortaokul,GUNCELLENDI,,4,1,0
+15909,ONEK,Fr k.Maraş Osman Gazi O .O,k.Maraş Osman Gazi O .O,GUNCELLENDI,,1,0,0
+15910,ONEK,Fr Sakarya - Özel Ada Anka Ort,Sakarya - Özel Ada Anka Ort,GUNCELLENDI,,2,0,0
+15911,ONEK,FR Özel Üsküdar SEV O.O,Özel Üsküdar SEV O.O,GUNCELLENDI,,1,0,0
+15912,ONEK,Fr Erzincan Açı Orta Okulu,Erzincan Açı Orta Okulu,GUNCELLENDI,,1,1,0
+15913,ONEK,Fr Trabzon Özel Ted Orta Okulu,Trabzon Özel Ted Orta Okulu,BIRLESTIRILDI,15875,1,0,0
+15914,ONEK,Fr Adana Mektebim Koleji,Adana Mektebim Koleji,GUNCELLENDI,,1,0,0
+15915,ONEK,Fr K.Maraş 100. Yıl O.O,K.Maraş 100. Yıl O.O,GUNCELLENDI,,1,1,0
+16081,SONEK_TK_FER,İstanbul Özel Üsküdar Sev O.O(FERDİ),İstanbul Özel Üsküdar Sev O.O,GUNCELLENDI,,1,0,0
+16082,SONEK_TK_FER,Ted Kocaeli Özel Ortaokulu(FERDİ),Ted Kocaeli Özel Ortaokulu,BIRLESTIRILDI,5962,7,0,0
+16084,SONEK_TK_FER,Eskişehir Orhangazi O.O(ferdi),Eskişehir Orhangazi O.O,GUNCELLENDI,,1,0,0
+16085,SONEK_TK_FER,Özel Teksen Ortaokulu(FERDİ),Özel Teksen Ortaokulu,BIRLESTIRILDI,25794,4,0,0
+16093,SONEK_TK_FER,Düzce-Mustafa Kemal Ortaokulu(FERDİ),Düzce-Mustafa Kemal Ortaokulu,GUNCELLENDI,,2,0,0
+16094,SONEK_TK_FER,Çaycuma Koleji(FERDİ),Çaycuma Koleji,GUNCELLENDI,,2,0,0
+16098,SONEK_TK_FER,Özel Tekirdağ Meriç Ortaokulu(FERDİ),Özel Tekirdağ Meriç Ortaokulu,GUNCELLENDI,,4,0,0
+16099,SONEK_TK_FER,Sultantepe O.O (Ferdi),Sultantepe O.O,GUNCELLENDI,,4,0,0
+16100,SONEK_TK_FER,İzmirözel İzmir Yönder Okulu(T,İzmirözel İzmir Yönder Okulu,GUNCELLENDI,,25,5,0
+16101,SONEK_TK_FER,Özel Germiyan O.O (Ferdi),Özel Germiyan O.O,GUNCELLENDI,,7,0,0
+16103,SONEK_TK_FER,Edirne-Ismail Güner Ortaokulu(FERDİ),Edirne-Ismail Güner Ortaokulu,GUNCELLENDI,,3,0,0
+16104,SONEK_TK_FER,Sakarya Mithatpaşa O.O(FERDİ),Sakarya Mithatpaşa O.O,GUNCELLENDI,,3,1,1
+16105,SONEK_TK_FER,Bilecik Edebali O.O(FERDİ),Bilecik Edebali O.O,GUNCELLENDI,,6,2,2
+16108,SONEK_TK_FER,Düzce-Ismetpaşa Ortaokulu(FERDİ),Düzce-Ismetpaşa Ortaokulu,GUNCELLENDI,,4,1,0
+16109,SONEK_TK_FER,Ted Zonguldak Koleji(FERDİ),Ted Zonguldak Koleji,GUNCELLENDI,,4,0,0
+16112,SONEK_TK_FER,Bartın Cumhuriyet O.O. (Ferdi,Bartın Cumhuriyet O.O.,GUNCELLENDI,,3,1,0
+16116,SONEK_TK_FER,Safranbolu Kanuni Ortaokulu(FERDİ),Safranbolu Kanuni Ortaokulu,BIRLESTIRILDI,24075,5,1,0
+16117,SONEK_TK_FER,Kardelen Ortaokulu YALOVA(FERDİ),Kardelen Ortaokulu YALOVA,GUNCELLENDI,,1,0,0
+16119,SONEK_TK_FER,Hasan Şadoğlu O.O (FERDİ),Hasan Şadoğlu O.O,GUNCELLENDI,,2,0,0
+16123,SONEK_TK_FER,Özel Esenyurt Fİnal O.O(ferdi),Özel Esenyurt Fİnal O.O,GUNCELLENDI,,1,0,0
+16124,SONEK_TK_FER,Bursa Özel İnegöl Ortaokulu(FERDİ),Bursa Özel İnegöl Ortaokulu,BIRLESTIRILDI,16162,3,1,0
+16125,SONEK_TK_FER,Kırklareli Lüleburgaz Mektebim O.O (FERDİ),Kırklareli Lüleburgaz Mektebim O.O,GUNCELLENDI,,1,1,0
+16129,SONEK_TK_FER,İstanbul-Özel Okan Ortaokulu(FERDİ),İstanbul-Özel Okan Ortaokulu,GUNCELLENDI,,1,0,0
+16130,SONEK_TK_FER,SAKARYA SAÜ VAKFI KOLEJi(FERDİ),SAKARYA SAÜ VAKFI KOLEJi,GUNCELLENDI,,1,0,0
+16132,SONEK_TK_FER,Saffet Çam Ortaokulu YALOVA(FERDİ),Saffet Çam Ortaokulu YALOVA,GUNCELLENDI,,1,0,0
+16133,SONEK_TK_FER,Bilecik Murat Hüdavendigar O.O(FERDİ),Bilecik Murat Hüdavendigar O.O,GUNCELLENDI,,1,0,0
+16409,ONEK,Tk. Ted Ankara Koleji V. Ö. L.,Ted Ankara Koleji V. Ö. L.,GUNCELLENDI,,159,0,0
+16411,ONEK,Tk. Özel Bahçeşehir Anadolu Li,Özel Bahçeşehir Anadolu Li,GUNCELLENDI,,17,3,3
+16416,ONEK,TK Ted Samsun Koleji Özel Lisesi,Ted Samsun Koleji Özel Lisesi,GUNCELLENDI,,33,1,0
+16417,ONEK,Tk. Özel Ted Çorum Anadolu Lis,Özel Ted Çorum Anadolu Lis,GUNCELLENDI,,16,6,0
+16420,ONEK,TK. Özel tekden Fen Lisesi,Özel tekden Fen Lisesi,GUNCELLENDI,,20,6,0
+16421,ONEK,TK. Özel Ayışığı Anadolu Lises,Özel Ayışığı Anadolu Lises,GUNCELLENDI,,14,6,0
+16422,ONEK,Tk. Sinop Anadolu Lisesi,Sinop Anadolu Lisesi,GUNCELLENDI,,66,14,0
+16424,ONEK,Tk. Ted Kayseri Koleji Vakfı Ö,Ted Kayseri Koleji Vakfı Ö,GUNCELLENDI,,20,5,0
+16426,ONEK,Tk. Özel Ada Anadolu Lisesi,Özel Ada Anadolu Lisesi,GUNCELLENDI,,22,2,0
+16429,ONEK,Tk. Özel Bilgi Anadolu Lisesi,Özel Bilgi Anadolu Lisesi,GUNCELLENDI,,13,4,0
+16431,ONEK,TK. Özel Diyarbakır Bahçeşehir,Özel Diyarbakır Bahçeşehir,GUNCELLENDI,,12,4,2
+16432,ONEK,Tk Giresun Keşap Fen Lisesi,Giresun Keşap Fen Lisesi,BIRLESTIRILDI,23312,5,3,0
+16494,ONEK,Tk. İstanbul Özel Çevre Koleji,İstanbul Özel Çevre Koleji,GUNCELLENDI,,46,0,0
+16496,ONEK,Tk. Arel Koleji,Arel Koleji,GUNCELLENDI,,16,0,0
+16497,ONEK,Tk. Özel Rota Anadolu Ve Fen L,Özel Rota Anadolu Ve Fen L,GUNCELLENDI,,69,6,3
+16499,ONEK,Tk. Özel Kdz.Ereğli Doğa Fen,Özel Kdz.Ereğli Doğa Fen,GUNCELLENDI,,18,6,3
+16502,ONEK,Tk.Özel Gelişim Okulları,Özel Gelişim Okulları,GUNCELLENDI,,22,4,0
+16503,ONEK,Tk. Özel Edirne Sınav Temel Li,Özel Edirne Sınav Temel Li,GUNCELLENDI,,34,3,0
+16505,SONEK_TK_FER,Davut Fırıncıoğlu A.L. ( Ferdi,Davut Fırıncıoğlu A.L.,GUNCELLENDI,,4,1,0
+16506,ONEK,TK. Özel Karabük Final Anadolu,Özel Karabük Final Anadolu,GUNCELLENDI,,36,10,1
+16508,ONEK,Tk. Sakarya Doğa Koleji,Sakarya Doğa Koleji,BIRLESTIRILDI,16500,15,1,0
+16512,ONEK,Tk. Nesibe Aydın Anadolu Lises,Nesibe Aydın Anadolu Lises,GUNCELLENDI,,24,1,0
+16513,ONEK,Tk.Fatih Fen Lisesi,Fatih Fen Lisesi,BIRLESTIRILDI,16532,20,3,0
+16514,ONEK,Tk. Özel Balıkesir Açı Anadol,Özel Balıkesir Açı Anadol,GUNCELLENDI,,15,6,3
+16516,ONEK,Tk. Fatih Sultan Mehmet A.L.,Fatih Sultan Mehmet A.L.,GUNCELLENDI,,18,4,1
+16517,ONEK,Tk. Hatice Erdem Mesleki Ve Te,Hatice Erdem Mesleki Ve Te,GUNCELLENDI,,18,6,0
+16529,SONEK_TK_FER,Fatih Sultan Mehmet A.L. ( Fer,Fatih Sultan Mehmet A.L.,BIRLESTIRILDI,16516,4,0,0
+16577,ONEK,Tk Özel Seçkin Koleji,Özel Seçkin Koleji,GUNCELLENDI,,71,4,0
+21931,SONEK_EKAB,Haskoy Cumhuriyet İlkokulu (E),Haskoy Cumhuriyet İlkokulu,BIRLESTIRILDI,21818,9,0,0
+25563,SONEK_EKAB,Anafartalar İlkokulu (A),Anafartalar İlkokulu,BIRLESTIRILDI,269,1,1,1
+25577,SONEK_EKAB,Atatürk İlkokulu (A),Atatürk İlkokulu,BIRLESTIRILDI,1055,5,3,3
+25578,SONEK_EKAB,Atatürk İlkokulu (B),Atatürk İlkokulu,BIRLESTIRILDI,1055,9,0,0
+25591,SONEK_EKAB,Barbaros Hayrettin Paşa İlkokulu (A),Barbaros Hayrettin Paşa İlkokulu,BIRLESTIRILDI,1396,2,0,0
+25595,SONEK_EKAB,Biga Cumhuriyet Ortaokulu (A),Biga Cumhuriyet Ortaokulu,BIRLESTIRILDI,1530,3,0,0
+25617,SONEK_EKAB,Diyarbakırlı Ekrem Ergün İlkokulu (A),Diyarbakırlı Ekrem Ergün İlkokulu,BIRLESTIRILDI,273,3,0,0
+25637,SONEK_EKAB,Gazi Süleyman Paşa İlkokulu (B),Gazi Süleyman Paşa İlkokulu,BIRLESTIRILDI,2698,4,1,1
+25640,SONEK_EKAB,Gelibolu 75.Yıl Cumhuriyet İlkokulu (A),Gelibolu 75.Yıl Cumhuriyet İlkokulu,BIRLESTIRILDI,2772,6,0,0
+25647,SONEK_EKAB,Hüseyin Akif Terzioğlu İlkokulu (B),Hüseyin Akif Terzioğlu İlkokulu,BIRLESTIRILDI,3128,18,1,1
+25667,SONEK_EKAB,Kepez Atatürk İlkokulu (A),Kepez Atatürk İlkokulu,BIRLESTIRILDI,3903,5,1,1
+25745,SONEK_EKAB,Ted Çanakkale Koleji (B),Ted Çanakkale Koleji,BIRLESTIRILDI,5984,11,1,1
+25747,SONEK_EKAB,Tevfik Emin Başarır İlkokulu (B),Tevfik Emin Başarır İlkokulu,BIRLESTIRILDI,6051,9,0,0
+25748,SONEK_EKAB,Toki Hasan Tahsin Günay İlkokulu (A),Toki Hasan Tahsin Günay İlkokulu,BIRLESTIRILDI,6103,3,0,0
+25755,SONEK_EKAB,Vali Fahrettin Akkutlu İlkokulu (B),Vali Fahrettin Akkutlu İlkokulu,BIRLESTIRILDI,6359,5,1,1
+25764,SONEK_EKAB,Çanakkale Ticaret Borsası İlkokulu (B),Çanakkale Ticaret Borsası İlkokulu,BIRLESTIRILDI,6753,12,2,2
+25765,SONEK_EKAB,Çanakkale Özel Bahçeşehir Koleji (B),Çanakkale Özel Bahçeşehir Koleji,BIRLESTIRILDI,6757,6,3,3
+25766,SONEK_EKAB,Çanakkale Özel İlkokulu (B),Çanakkale Özel İlkokulu,BIRLESTIRILDI,6760,3,0,0
+25784,SONEK_EKAB,Özel Gelibolu Akademi Kültür Ortaokulu (B),Özel Gelibolu Akademi Kültür Ortaokulu,BIRLESTIRILDI,7531,2,0,0
+25787,SONEK_EKAB,Özel İstek 1915 Çanakkale Okulları (A),Özel İstek 1915 Çanakkale Okulları,BIRLESTIRILDI,7611,14,4,4
+25788,SONEK_EKAB,Özel İstek 1915 Çanakkale Okulları (B),Özel İstek 1915 Çanakkale Okulları,BIRLESTIRILDI,7611,3,0,0
+25797,SONEK_EKAB,Özel Çanakkale Akademi Ortaokulu (A),Özel Çanakkale Akademi Ortaokulu,BIRLESTIRILDI,8096,3,0,0
+25798,SONEK_EKAB,Özel Çanakkale Akademi Ortaokulu (B),Özel Çanakkale Akademi Ortaokulu,BIRLESTIRILDI,8096,1,1,1
+25799,SONEK_EKAB,Özel Çanakkale Form On Sekiz Mart İlkokulu (A),Özel Çanakkale Form On Sekiz Mart İlkokulu,BIRLESTIRILDI,8102,15,6,6
+25802,SONEK_EKAB,Özlem Kayalı İlkokulu (B),Özlem Kayalı İlkokulu,BIRLESTIRILDI,8227,27,3,3

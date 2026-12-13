@@ -1,0 +1,78 @@
+﻿id,onceki_kulup_adi,yeni_kulup_adi,islem,hedef_id,aktarilan_ys,aktarilan_sp,aktarilan_tr
+10527,(T) Çeaş Anadolu Lisesi,Çeaş Anadolu Lisesi,GUNCELLENDI,,14,3,0
+10528,(T) Özel Gündoğdu Koleji,Özel Gündoğdu Koleji,GUNCELLENDI,,17,1,0
+10529,(T) Sungurbey Anadolu Lisesi,Sungurbey Anadolu Lisesi,GUNCELLENDI,,22,7,0
+10534,(T) Hacı Ahmet Atıl Anadolu Lisesi,Hacı Ahmet Atıl Anadolu Lisesi,GUNCELLENDI,,12,2,0
+10538,(T) Adana Anadolu Lisesi,Adana Anadolu Lisesi,GUNCELLENDI,,36,10,0
+10573,(T) Ted Adana Koleji,Ted Adana Koleji,GUNCELLENDI,,130,25,0
+10574,(T) Özel Erkan Koleji,Özel Erkan Koleji,GUNCELLENDI,,29,12,0
+10593,(T) Vakıfbank Ortaokulu,Vakıfbank Ortaokulu,GUNCELLENDI,,35,3,0
+10596,(T) Şehit Mehmet Fatih Ongun Ortaokulu,Şehit Mehmet Fatih Ongun Ortaokulu,GUNCELLENDI,,18,6,0
+10604,(T) Özel Adana Gündoğdu Koleji Ortaokulu,Özel Adana Gündoğdu Koleji Ortaokulu,GUNCELLENDI,,18,1,0
+10610,(T) Şehit Mehmet Fatih Ongun,Şehit Mehmet Fatih Ongun,GUNCELLENDI,,1,0,0
+10614,(T) Çukurova Imkb Ilkokulu,Çukurova Imkb Ilkokulu,GUNCELLENDI,,16,0,0
+10616,(T) Özel Adana Gündoğdu Koleji Ilkokulu,Özel Adana Gündoğdu Koleji Ilkokulu,GUNCELLENDI,,11,3,0
+10620,(T) Petrol Ofisi İlkokulu,Petrol Ofisi İlkokulu,GUNCELLENDI,,37,0,0
+10625,(T) Özel Mektebim Çukurova Bilfen Ilkokulu,Özel Mektebim Çukurova Bilfen Ilkokulu,GUNCELLENDI,,7,0,0
+12719,(E)Bahçe Şehir Koleji,Bahçe Şehir Koleji,GUNCELLENDI,,9,4,0
+15991,(B) Antalya İstek Özel Antalya Yeditepe Ortaokulu,Antalya İstek Özel Antalya Yeditepe Ortaokulu,GUNCELLENDI,,16,0,0
+15994,(B) Samsun TED Samsun Koleji Özel Ortaokulu,Samsun TED Samsun Koleji Özel Ortaokulu,GUNCELLENDI,,14,0,0
+15995,(B) Trabzon Beşirli İmkb Ortaokulu,Trabzon Beşirli İmkb Ortaokulu,GUNCELLENDI,,19,0,0
+15997,(B) İzmir MEV Koleji Özel Güzelbahçe Ortaokulu,İzmir MEV Koleji Özel Güzelbahçe Ortaokulu,GUNCELLENDI,,39,3,0
+16003,(E) Konya Özel Diltaş Ortaokulu,Konya Özel Diltaş Ortaokulu,GUNCELLENDI,,19,2,0
+16005,(E) Kayseri Erciyes Ortaokulu,Kayseri Erciyes Ortaokulu,BIRLESTIRILDI,15560,32,0,0
+16006,(E) Hatay İskenderun Özel Doğa Ortaokulu,Hatay İskenderun Özel Doğa Ortaokulu,GUNCELLENDI,,7,3,0
+16010,(B) Konya Özel Konya Esentepe Ortaokulu,Konya Özel Konya Esentepe Ortaokulu,GUNCELLENDI,,8,3,0
+16012,(B) İstanbul Özel Bilfen Çamlıca Ortaokulu,İstanbul Özel Bilfen Çamlıca Ortaokulu,GUNCELLENDI,,10,0,0
+16014,(E) Antalya İstek Özel Antalya Yeditepe,Antalya İstek Özel Antalya Yeditepe,GUNCELLENDI,,43,0,0
+16017,(B) Niğde ODTÜ Geliştirme Vakfı Özel Niğde,Niğde ODTÜ Geliştirme Vakfı Özel Niğde,GUNCELLENDI,,3,1,0
+16020,(E) Hatay İskenderun Özel Doğa,Hatay İskenderun Özel Doğa,GUNCELLENDI,,1,1,0
+16022,(B) Konya Özel Konya Esentepe,Konya Özel Konya Esentepe,GUNCELLENDI,,3,1,0
+16455,(K)Sema Yazar Anadolu Lisesi,Sema Yazar Anadolu Lisesi,BIRLESTIRILDI,25918,34,3,0
+16458,(K)Özel Ismet Karaokur Simya Anadolu Lisesi,Özel Ismet Karaokur Simya Anadolu Lisesi,GUNCELLENDI,,14,1,0
+16460,(K)Atayurt Fen Liessi,Atayurt Fen Liessi,GUNCELLENDI,,14,3,0
+16461,(K) Doğuş Koleji,Doğuş Koleji,GUNCELLENDI,,14,4,0
+16464,(E)Özel Mektebim Anadolu Lisesi,Özel Mektebim Anadolu Lisesi,GUNCELLENDI,,22,2,0
+16467,(E)Özel Kayseri Osb Mesleki ve Teknik Anadolu,Özel Kayseri Osb Mesleki ve Teknik Anadolu,GUNCELLENDI,,23,5,0
+16468,(E)Eşkişehir Özel Şehir Koleji,Eşkişehir Özel Şehir Koleji,GUNCELLENDI,,20,3,0
+16470,(E)Özel Genç Simya Temel Lisesi,Özel Genç Simya Temel Lisesi,GUNCELLENDI,,14,3,0
+16471,(E) Tek Kampüs Okulları,Tek Kampüs Okulları,GUNCELLENDI,,5,2,0
+16472,(E)Malatya Anadolu Lisesi,Malatya Anadolu Lisesi,GUNCELLENDI,,13,3,0
+16473,(E)Ted Özel Ege Anadolu Lisesi,Ted Özel Ege Anadolu Lisesi,GUNCELLENDI,,47,11,0
+16474,(E)Prof.Dr.Ilhan Kılıçözlü Fen Lisesi,Prof.Dr.Ilhan Kılıçözlü Fen Lisesi,GUNCELLENDI,,14,5,0
+16493,(K)Özel Ismet Karaokur Simya Anadolu,Özel Ismet Karaokur Simya Anadolu,GUNCELLENDI,,2,0,0
+16544,(T)Diyarbakır,Diyarbakır,BIRLESTIRILDI,15832,1,1,1
+23290,(K) Istanbul Özel İstanbul Saint Joseph Fransız,Istanbul Özel İstanbul Saint Joseph Fransız,GUNCELLENDI,,28,3,2
+23292,(K) İstanbul Özel Notre Dame de Sion Fransız,İstanbul Özel Notre Dame de Sion Fransız,GUNCELLENDI,,26,3,2
+23295,(K) Istanbul Üsküdar Amerikan Lisesi,Istanbul Üsküdar Amerikan Lisesi,GUNCELLENDI,,20,0,0
+23297,(K) İstanbul Istek Özel Atanur Oğuz Anadolu,İstanbul Istek Özel Atanur Oğuz Anadolu,GUNCELLENDI,,24,4,0
+23298,(K) Ordu Özel Ordu Final Anadolu Lisesi,Ordu Özel Ordu Final Anadolu Lisesi,GUNCELLENDI,,10,3,0
+23299,(K) İzmir Özel Ege Lisesi,İzmir Özel Ege Lisesi,GUNCELLENDI,,22,1,0
+23302,(K) Gaziantep Özel Sanko Koleji,Gaziantep Özel Sanko Koleji,GUNCELLENDI,,24,4,0
+23303,(K) Eskişehir MAT-FKB Özel Gelişim Fen Lisesi,Eskişehir MAT-FKB Özel Gelişim Fen Lisesi,GUNCELLENDI,,7,0,3
+23304,(K) K.K.T.C. Yakın Doğu Koleji,K.K.T.C. Yakın Doğu Koleji,GUNCELLENDI,,26,0,0
+23305,(K) Izmir Gaziemir Uğur Anadolu Lisesi,Izmir Gaziemir Uğur Anadolu Lisesi,GUNCELLENDI,,14,1,0
+23306,(K) Eskişehir MAT-FKB Özel Gelişim Fen,Eskişehir MAT-FKB Özel Gelişim Fen,GUNCELLENDI,,15,4,5
+23307,(E) Mersin TED Mersin Koleji Özel Lisesi,Mersin TED Mersin Koleji Özel Lisesi,GUNCELLENDI,,41,0,0
+23308,(E) Istanbul Özel Anabilim Anadolu Lisesi,Istanbul Özel Anabilim Anadolu Lisesi,GUNCELLENDI,,25,1,0
+23310,(E) Istanbul Özel Üsküdar Amerikan Lisesi,Istanbul Özel Üsküdar Amerikan Lisesi,GUNCELLENDI,,16,2,3
+23311,(E) Istanbul Özel Çekmeköy Modafen Koleji,Istanbul Özel Çekmeköy Modafen Koleji,GUNCELLENDI,,26,0,1
+23313,(E) İzmir Özel Izmir Anadolu Lisesi,İzmir Özel Izmir Anadolu Lisesi,GUNCELLENDI,,22,2,1
+23314,(E) Trabzon Spor Lisesi,Trabzon Spor Lisesi,GUNCELLENDI,,26,2,0
+23315,(E) Trabzon Özel Trabzon Mektebim Anadolu,Trabzon Özel Trabzon Mektebim Anadolu,GUNCELLENDI,,23,1,2
+23316,(E) Istanbul Özel Arel Anadolu Lisesi,Istanbul Özel Arel Anadolu Lisesi,GUNCELLENDI,,23,1,0
+23317,(E) Istanbul Özel Sev Lisesi,Istanbul Özel Sev Lisesi,GUNCELLENDI,,28,0,0
+23318,(E) Bursa Özel Kavram Temel Lisesi,Bursa Özel Kavram Temel Lisesi,GUNCELLENDI,,25,2,1
+23319,(E) K.K.T.C Türk Maarif Koleji,K.K.T.C Türk Maarif Koleji,GUNCELLENDI,,25,5,0
+23321,(E) Istanbul Özel Sezin Lisesi,Istanbul Özel Sezin Lisesi,GUNCELLENDI,,46,3,0
+23322,(E) İstanbul Özel Amerikan Robert Lisesi,İstanbul Özel Amerikan Robert Lisesi,GUNCELLENDI,,23,0,0
+23323,(E) Kayseri Sema Yazar Anadolu Lisesi,Kayseri Sema Yazar Anadolu Lisesi,GUNCELLENDI,,16,1,0
+23324,(K) Ankara Ted Ankara Koleji Vakfı Özel,Ankara Ted Ankara Koleji Vakfı Özel,GUNCELLENDI,,33,4,0
+23343,(E) Istanbul Özel Üsküdar Amerikan,Istanbul Özel Üsküdar Amerikan,GUNCELLENDI,,10,4,3
+23351,(K) Ankara Ted Ankara Koleji,Ankara Ted Ankara Koleji,GUNCELLENDI,,4,0,0
+23357,(K) Izmir Gaziemir Uğur Anadolu,Izmir Gaziemir Uğur Anadolu,GUNCELLENDI,,1,0,0
+23361,(E) Istanbul Özel Anabilim Anadolu,Istanbul Özel Anabilim Anadolu,GUNCELLENDI,,2,0,0
+23363,(E) Bursa Özel Kavram Temel,Bursa Özel Kavram Temel,GUNCELLENDI,,2,1,1
+23365,(E) Istanbul Özel Çekmeköy,Istanbul Özel Çekmeköy,GUNCELLENDI,,2,1,1
+23367,(E) İzmir Özel Izmir Anadolu,İzmir Özel Izmir Anadolu,GUNCELLENDI,,2,1,1
+23369,(E) Istanbul Özel Arel Anadolu,Istanbul Özel Arel Anadolu,GUNCELLENDI,,1,0,0

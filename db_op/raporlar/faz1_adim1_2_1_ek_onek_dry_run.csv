@@ -1,0 +1,144 @@
+﻿id,mevcut_kulup_adi,yeni_kulup_adi,islem,hedef_id,ys_cnt,sp_cnt,tr_cnt
+2642,Fr Ted Çorum Koleji Ortaokulu,Ted Çorum Koleji Ortaokulu,ISIM_GUNCELLE,,9,0,1
+11864,Tk. Tan İzmir Yolu,Tan İzmir Yolu,BIRLESTIR_MEVCUT_ILE,11868,14,3,1
+11867,Tk. Kavram Temel Lisesi,Kavram Temel Lisesi,ISIM_GUNCELLE,,32,7,0
+11870,Tk. Özel Çakır Eğt,Özel Çakır Eğt,ISIM_GUNCELLE,,13,4,0
+11878,Tk.Emine Örnek Eğt.Kur.,Emine Örnek Eğt.Kur.,ISIM_GUNCELLE,,64,3,0
+11884,Tk.Peyami Safa O.O.,Peyami Safa O.O.,ISIM_GUNCELLE,,29,8,0
+11885,Tk.Şahinkaya Koleji,Şahinkaya Koleji,BIRLESTIR_MEVCUT_ILE,15162,25,3,0
+11886,Tk.Mudanya Özel Bahçeşehir O.O.,Mudanya Özel Bahçeşehir O.O.,ISIM_GUNCELLE,,16,1,0
+11892,Tk.Özel Karaman Sınav Koleji,Özel Karaman Sınav Koleji,ISIM_GUNCELLE,,16,4,0
+11896,Tk.Özel Bursa Emine Örnek Eğt.Krm.,Özel Bursa Emine Örnek Eğt.Krm.,ISIM_GUNCELLE,,48,1,1
+11898,Tk.Zafer O.O.,Zafer O.O.,ISIM_GUNCELLE,,12,0,0
+11903,Tk.Çakır Eğitim Eğt.Krm.,Çakır Eğitim Eğt.Krm.,ISIM_GUNCELLE,,27,6,6
+11921,Tk.Şehit Piy.Onb.Orhan Tezcan İ.O.,Şehit Piy.Onb.Orhan Tezcan İ.O.,ISIM_GUNCELLE,,59,2,1
+11924,Tk.Emir-Koop İ.O.,Emir-Koop İ.O.,ISIM_GUNCELLE,,21,3,1
+11925,Tk.Çağdaş Öncü Okulları,Çağdaş Öncü Okulları,BIRLESTIR_MEVCUT_ILE,11873,43,18,0
+11966,Tk.Özlcüe Sınav İ.O.,Özlcüe Sınav İ.O.,ISIM_GUNCELLE,,24,3,0
+11969,Tk.Nilüfer Bld. Bursa Rotary İ.O.,Nilüfer Bld. Bursa Rotary İ.O.,ISIM_GUNCELLE,,26,3,0
+11970,Tk.Şahin Yılmaz İ.O.,Şahin Yılmaz İ.O.,ISIM_GUNCELLE,,16,6,2
+11971,Tk.Demirci Sınav İ.O.,Demirci Sınav İ.O.,ISIM_GUNCELLE,,33,2,1
+11975,Tk.Kükürtlü Tic.San.Od.İ.O.,Kükürtlü Tic.San.Od.İ.O.,ISIM_GUNCELLE,,35,2,1
+11978,Tk.Alirızabey İ.O.,Alirızabey İ.O.,ISIM_GUNCELLE,,24,1,0
+11979,Tk.İstiklal İ.O.,İstiklal İ.O.,BIRLESTIR_MEVCUT_ILE,11997,14,2,0
+11980,Tk.Ziya Gökalp İ.O.,Ziya Gökalp İ.O.,BIRLESTIR_MEVCUT_ILE,11950,11,0,0
+11982,Tk.Hüsnü Züber İ.O.,Hüsnü Züber İ.O.,ISIM_GUNCELLE,,18,1,0
+11990,Tk.Fethiye Şehit Öğretmen Şekip Akın İ.O.,Fethiye Şehit Öğretmen Şekip Akın İ.O.,ISIM_GUNCELLE,,7,1,0
+11991,Tk.Ali Hadi Türkay İ.O.,Ali Hadi Türkay İ.O.,ISIM_GUNCELLE,,20,4,1
+11994,Tk.Özel Bilfen Bursa İ.O.,Özel Bilfen Bursa İ.O.,ISIM_GUNCELLE,,16,3,0
+12007,Tk.Mkp Sınav Koleji,Mkp Sınav Koleji,ISIM_GUNCELLE,,22,2,0
+12009,Tk.İsmail Hakkı Bursevi A.İ.H.L,İsmail Hakkı Bursevi A.İ.H.L,ISIM_GUNCELLE,,8,5,2
+12011,Tk. İTÜ Geliştirme Vakfı Okulları İzmir,İTÜ Geliştirme Vakfı Okulları İzmir,ISIM_GUNCELLE,,55,1,0
+12014,Tk. Mithatpaşa O.O,Mithatpaşa O.O,ISIM_GUNCELLE,,29,6,0
+12016,Tk.Özel Büyük O.O.,Özel Büyük O.O.,ISIM_GUNCELLE,,32,7,1
+12017,Tk. Bilfen Antalya Koleji,Bilfen Antalya Koleji,ISIM_GUNCELLE,,16,3,0
+12018,Tk. Toki O.O.,Toki O.O.,ISIM_GUNCELLE,,16,2,1
+12019,Tk. Özel Kırdar Bilgiören O.O.,Özel Kırdar Bilgiören O.O.,ISIM_GUNCELLE,,12,3,2
+12023,Tk. Merkez Cevatpaşa O.O,Merkez Cevatpaşa O.O,ISIM_GUNCELLE,,27,3,1
+12039,Tk. Lüleburgaz Özel Doğa Koleji,Lüleburgaz Özel Doğa Koleji,ISIM_GUNCELLE,,6,1,0
+12122,(TK MA) D. D. Emsan İlkokulu,D. D. Emsan İlkokulu,ISIM_GUNCELLE,,41,2,0
+12129,(TK MA) Ted Denizli İlkokulu,Ted Denizli İlkokulu,ISIM_GUNCELLE,,8,1,0
+12682,TK Ted Samsun Koleji,Ted Samsun Koleji,BIRLESTIR_MEVCUT_ILE,26035,84,23,0
+12683,TK Bahçeşehir Koleji Atakum Ka,Bahçeşehir Koleji Atakum Ka,ISIM_GUNCELLE,,37,8,0
+12684,TK 19 Mayıs Lisesi,19 Mayıs Lisesi,ISIM_GUNCELLE,,12,5,0
+12685,TK Samsun Yeşilkent Anadolu Li,Samsun Yeşilkent Anadolu Li,ISIM_GUNCELLE,,29,8,1
+12687,TK Özel Samsun Armada Anadolu,Özel Samsun Armada Anadolu,ISIM_GUNCELLE,,16,3,0
+12701,TK Huriye Süer Anadolu Lisesi,Huriye Süer Anadolu Lisesi,BIRLESTIR_MEVCUT_ILE,26042,12,6,0
+12766,Tk Özel Mektebim Anadolu Lises,Özel Mektebim Anadolu Lises,ISIM_GUNCELLE,,18,2,0
+12767,Tk. Akçaabat İMKB Anadolu Lise,Akçaabat İMKB Anadolu Lise,ISIM_GUNCELLE,,43,6,0
+12769,TK Tevfik Serdar Anadolu Lises,Tevfik Serdar Anadolu Lises,ISIM_GUNCELLE,,19,1,0
+12770,Tk 15tşal,15tşal,ISIM_GUNCELLE,,16,4,0
+12773,Tk Trabzon Spor Lisesi,Trabzon Spor Lisesi,BIRLESTIR_MEVCUT_ILE,23314,15,3,0
+12774,Tk Affan Kitapçıoğlu Anadolu L,Affan Kitapçıoğlu Anadolu L,ISIM_GUNCELLE,,6,2,0
+12781,Tk.Bedri Rahmi Eyüboğlu Orta O,Bedri Rahmi Eyüboğlu Orta O,ISIM_GUNCELLE,,22,2,2
+12788,Tk.Yol Iş Sendikası Ortaokulu,Yol Iş Sendikası Ortaokulu,BIRLESTIR_MEVCUT_ILE,12784,29,1,0
+12790,Tk.Mimar Sinan Orta Okulu,Mimar Sinan Orta Okulu,ISIM_GUNCELLE,,22,0,0
+12794,Tk.Çukurçayır Ortaokulu,Çukurçayır Ortaokulu,ISIM_GUNCELLE,,23,6,0
+12800,Tk Özel İpekyolu Ortaokulu,Özel İpekyolu Ortaokulu,BIRLESTIR_MEVCUT_ILE,12796,16,0,0
+12803,Tk M. Akif Ersoy Ortaokulu,M. Akif Ersoy Ortaokulu,ISIM_GUNCELLE,,25,2,0
+12812,Tk Özel Net Orta Okulu,Özel Net Orta Okulu,ISIM_GUNCELLE,,16,0,0
+12819,Tk.Yeşiltepe İlk.Ögretim,Yeşiltepe İlk.Ögretim,ISIM_GUNCELLE,,52,13,4
+12821,Tk.Hasan Tahsin Kırali İlkokulu,Hasan Tahsin Kırali İlkokulu,ISIM_GUNCELLE,,81,8,0
+12839,Tk.Candan Koleji,Candan Koleji,BIRLESTIR_MEVCUT_ILE,12832,8,2,0
+12851,Tk.Ozel Kocaelı Bılgılı Kultur,Ozel Kocaelı Bılgılı Kultur,ISIM_GUNCELLE,,1,0,0
+15613,TK.Adapazarı Özel Enka Ortaokulu,Adapazarı Özel Enka Ortaokulu,ISIM_GUNCELLE,,131,2,0
+15614,"TK.Özel Bilfen Çamlica O.O.,İstanbul","Özel Bilfen Çamlica O.O.,İstanbul",ISIM_GUNCELLE,,16,0,0
+15617,"TK.Murat Atılgan Oo.,Odunpazarı, Eskişehir","Murat Atılgan Oo.,Odunpazarı, Eskişehir",ISIM_GUNCELLE,,19,0,0
+15618,TK.Adana Güzelyalı O.O.,Adana Güzelyalı O.O.,ISIM_GUNCELLE,,40,1,1
+15620,"TK.Ar-El Koleji, İstanbul","Ar-El Koleji, İstanbul",ISIM_GUNCELLE,,16,1,0
+15621,"TK.Ted Ankara Koleji Vakfi Özel O.O.,Ankara","Ted Ankara Koleji Vakfi Özel O.O.,Ankara",ISIM_GUNCELLE,,40,1,0
+15622,"TK.Ted Trabzon Özel O.O.,Ortahisar,Trabzon","Ted Trabzon Özel O.O.,Ortahisar,Trabzon",ISIM_GUNCELLE,,16,0,0
+15623,TK.Istanbul Terakki Vakfi Okullari,Istanbul Terakki Vakfi Okullari,ISIM_GUNCELLE,,19,1,0
+15624,"TK.Erciyes Oo.,Melikgazi,Kayseri","Erciyes Oo.,Melikgazi,Kayseri",ISIM_GUNCELLE,,39,1,0
+15625,"TK.Özel Yöntem Okulu,Elazığ","Özel Yöntem Okulu,Elazığ",ISIM_GUNCELLE,,19,1,0
+15626,TK.KKTC Yakin Doğu İlkokulu,KKTC Yakin Doğu İlkokulu,ISIM_GUNCELLE,,73,11,0
+15627,"TK.Melahat Ünügür O.O.,Odunpazarı, Eskişehir","Melahat Ünügür O.O.,Odunpazarı, Eskişehir",ISIM_GUNCELLE,,20,0,0
+15628,TK.Fmv Özel Ayazağa Işik Ortaokulu İstanbul,Fmv Özel Ayazağa Işik Ortaokulu İstanbul,ISIM_GUNCELLE,,10,0,0
+15631,"TK. TED Adana Özel O.O.,Adana","TED Adana Özel O.O.,Adana",ISIM_GUNCELLE,,13,3,1
+15632,"TK.Özel Anabilim O.O., Ümraniye,İstanbul","Özel Anabilim O.O., Ümraniye,İstanbul",ISIM_GUNCELLE,,12,0,0
+15638,"TK. Fmv Özel Ispartakule Işik O.O.,İstanbul","Fmv Özel Ispartakule Işik O.O.,İstanbul",ISIM_GUNCELLE,,10,0,0
+15646,"TK.Özel Çekmeköy Modafen Ortaokulu , İstanbul","Özel Çekmeköy Modafen Ortaokulu , İstanbul",ISIM_GUNCELLE,,2,0,0
+15876,Tk Antalya- İstek Özel Antalya,Antalya- İstek Özel Antalya,ISIM_GUNCELLE,,40,0,0
+15877,Fr Trabzon Özel Bahçeşehir Ort,Trabzon Özel Bahçeşehir Ort,ISIM_GUNCELLE,,4,0,0
+15878,Fr Adapazarı Özel Şahin Ortaok,Adapazarı Özel Şahin Ortaok,ISIM_GUNCELLE,,4,0,0
+15879,FR GİRESUN/Bulancak yalıköy şe,GİRESUN/Bulancak yalıköy şe,ISIM_GUNCELLE,,5,2,0
+15880,Fr Gaziantep-Ted Gaziantep Kol,Gaziantep-Ted Gaziantep Kol,ISIM_GUNCELLE,,3,0,0
+15882,FR YALOVA -Özel Yalova Uğur Or,YALOVA -Özel Yalova Uğur Or,ISIM_GUNCELLE,,4,0,0
+15883,Tk İstanbul - Anabilim Eğitim,İstanbul - Anabilim Eğitim,ISIM_GUNCELLE,,71,2,0
+15884,Fr Kktc Amerikan Future Colleg,Kktc Amerikan Future Colleg,ISIM_GUNCELLE,,4,0,0
+15885,Tk Bursa-Ted Bursa Koleji,Bursa-Ted Bursa Koleji,ISIM_GUNCELLE,,20,1,0
+15886,Tk Fmv Özel Ayazağa Işık Ortao,Fmv Özel Ayazağa Işık Ortao,ISIM_GUNCELLE,,21,0,0
+15888,Tk Sevinç Ortaokulu D.Bakır,Sevinç Ortaokulu D.Bakır,ISIM_GUNCELLE,,32,5,0
+15889,Fr Özel Kocaeli Ted Ortaokulu,Özel Kocaeli Ted Ortaokulu,ISIM_GUNCELLE,,3,0,0
+15890,Tk İstanbul İstek Barış Ortaok,İstanbul İstek Barış Ortaok,ISIM_GUNCELLE,,16,1,1
+15891,Fr Özel Pınar Ortaokulu Çorum,Özel Pınar Ortaokulu Çorum,ISIM_GUNCELLE,,1,0,0
+15892,Fr Trabzon Özel Candan Orta Ok,Trabzon Özel Candan Orta Ok,ISIM_GUNCELLE,,4,0,0
+15893,FR Özel Konya Nesibe Aydın Ort,Özel Konya Nesibe Aydın Ort,ISIM_GUNCELLE,,3,0,0
+15894,Tk İzmir Bornova Bahçeşehir Ko,İzmir Bornova Bahçeşehir Ko,ISIM_GUNCELLE,,19,1,1
+15895,Fr İzmir Karşıyaka Özel Takev,İzmir Karşıyaka Özel Takev,ISIM_GUNCELLE,,3,0,0
+15896,Fr Denizli-Özel Denizli Sınav,Denizli-Özel Denizli Sınav,ISIM_GUNCELLE,,3,0,0
+15897,Fr İzmir Mev Koleji O .O,İzmir Mev Koleji O .O,ISIM_GUNCELLE,,2,0,0
+15898,Fr Erzincan Doğa Koleji,Erzincan Doğa Koleji,BIRLESTIR_MEVCUT_ILE,15924,2,0,0
+15899,Fr Ankara - Metod Koleji Ortao,Ankara - Metod Koleji Ortao,ISIM_GUNCELLE,,3,0,0
+15900,Fr İstanbul-Özel Camlıca Bahce,İstanbul-Özel Camlıca Bahce,ISIM_GUNCELLE,,1,0,0
+15901,Fr Trabzon Özel Düşünür Orta O,Trabzon Özel Düşünür Orta O,ISIM_GUNCELLE,,3,0,0
+15902,Tk Samsun Gülsüm Sami Kefeli,Samsun Gülsüm Sami Kefeli,ISIM_GUNCELLE,,32,0,0
+15903,Fr Sakarya-Özel Neva Ortaokulu,Sakarya-Özel Neva Ortaokulu,ISIM_GUNCELLE,,1,0,0
+15904,Fr Ordu-Durugöl Ortaokulu,Ordu-Durugöl Ortaokulu,BIRLESTIR_MEVCUT_ILE,16040,1,0,0
+15905,Fr Gaziantep Özel Sanko Ortaok,Gaziantep Özel Sanko Ortaok,ISIM_GUNCELLE,,2,0,0
+15906,Fr İzmir Özel Bahçeşehir O .O,İzmir Özel Bahçeşehir O .O,ISIM_GUNCELLE,,1,0,0
+15907,Fr Bartın Özel Amerikan Kültür,Bartın Özel Amerikan Kültür,ISIM_GUNCELLE,,1,0,0
+15908,Fr Manisa Cemal Ergün Ortaokul,Manisa Cemal Ergün Ortaokul,ISIM_GUNCELLE,,4,1,0
+15909,Fr k.Maraş Osman Gazi O .O,k.Maraş Osman Gazi O .O,ISIM_GUNCELLE,,1,0,0
+15910,Fr Sakarya - Özel Ada Anka Ort,Sakarya - Özel Ada Anka Ort,ISIM_GUNCELLE,,2,0,0
+15911,FR Özel Üsküdar SEV O.O,Özel Üsküdar SEV O.O,ISIM_GUNCELLE,,1,0,0
+15912,Fr Erzincan Açı Orta Okulu,Erzincan Açı Orta Okulu,ISIM_GUNCELLE,,1,1,0
+15913,Fr Trabzon Özel Ted Orta Okulu,Trabzon Özel Ted Orta Okulu,BIRLESTIR_MEVCUT_ILE,15875,1,0,0
+15914,Fr Adana Mektebim Koleji,Adana Mektebim Koleji,ISIM_GUNCELLE,,1,0,0
+15915,Fr K.Maraş 100. Yıl O.O,K.Maraş 100. Yıl O.O,ISIM_GUNCELLE,,1,1,0
+16409,Tk. Ted Ankara Koleji V. Ö. L.,Ted Ankara Koleji V. Ö. L.,ISIM_GUNCELLE,,159,0,0
+16411,Tk. Özel Bahçeşehir Anadolu Li,Özel Bahçeşehir Anadolu Li,ISIM_GUNCELLE,,17,3,3
+16416,TK Ted Samsun Koleji Özel Lisesi,Ted Samsun Koleji Özel Lisesi,ISIM_GUNCELLE,,33,1,0
+16417,Tk. Özel Ted Çorum Anadolu Lis,Özel Ted Çorum Anadolu Lis,ISIM_GUNCELLE,,16,6,0
+16420,TK. Özel tekden Fen Lisesi,Özel tekden Fen Lisesi,ISIM_GUNCELLE,,20,6,0
+16421,TK. Özel Ayışığı Anadolu Lises,Özel Ayışığı Anadolu Lises,ISIM_GUNCELLE,,14,6,0
+16422,Tk. Sinop Anadolu Lisesi,Sinop Anadolu Lisesi,ISIM_GUNCELLE,,66,14,0
+16424,Tk. Ted Kayseri Koleji Vakfı Ö,Ted Kayseri Koleji Vakfı Ö,ISIM_GUNCELLE,,20,5,0
+16426,Tk. Özel Ada Anadolu Lisesi,Özel Ada Anadolu Lisesi,ISIM_GUNCELLE,,22,2,0
+16429,Tk. Özel Bilgi Anadolu Lisesi,Özel Bilgi Anadolu Lisesi,ISIM_GUNCELLE,,13,4,0
+16431,TK. Özel Diyarbakır Bahçeşehir,Özel Diyarbakır Bahçeşehir,ISIM_GUNCELLE,,12,4,2
+16432,Tk Giresun Keşap Fen Lisesi,Giresun Keşap Fen Lisesi,BIRLESTIR_MEVCUT_ILE,23312,5,3,0
+16494,Tk. İstanbul Özel Çevre Koleji,İstanbul Özel Çevre Koleji,ISIM_GUNCELLE,,46,0,0
+16496,Tk. Arel Koleji,Arel Koleji,ISIM_GUNCELLE,,16,0,0
+16497,Tk. Özel Rota Anadolu Ve Fen L,Özel Rota Anadolu Ve Fen L,ISIM_GUNCELLE,,69,6,3
+16499,Tk. Özel Kdz.Ereğli Doğa Fen,Özel Kdz.Ereğli Doğa Fen,ISIM_GUNCELLE,,18,6,3
+16502,Tk.Özel Gelişim Okulları,Özel Gelişim Okulları,ISIM_GUNCELLE,,22,4,0
+16503,Tk. Özel Edirne Sınav Temel Li,Özel Edirne Sınav Temel Li,ISIM_GUNCELLE,,34,3,0
+16506,TK. Özel Karabük Final Anadolu,Özel Karabük Final Anadolu,ISIM_GUNCELLE,,36,10,1
+16508,Tk. Sakarya Doğa Koleji,Sakarya Doğa Koleji,BIRLESTIR_MEVCUT_ILE,16500,15,1,0
+16512,Tk. Nesibe Aydın Anadolu Lises,Nesibe Aydın Anadolu Lises,ISIM_GUNCELLE,,24,1,0
+16513,Tk.Fatih Fen Lisesi,Fatih Fen Lisesi,BIRLESTIR_MEVCUT_ILE,16532,20,3,0
+16514,Tk. Özel Balıkesir Açı Anadol,Özel Balıkesir Açı Anadol,ISIM_GUNCELLE,,15,6,3
+16516,Tk. Fatih Sultan Mehmet A.L.,Fatih Sultan Mehmet A.L.,ISIM_GUNCELLE,,18,4,1
+16517,Tk. Hatice Erdem Mesleki Ve Te,Hatice Erdem Mesleki Ve Te,ISIM_GUNCELLE,,18,6,0
+16577,Tk Özel Seçkin Koleji,Özel Seçkin Koleji,ISIM_GUNCELLE,,71,4,0
