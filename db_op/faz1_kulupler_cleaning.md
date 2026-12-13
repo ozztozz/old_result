@@ -1,7 +1,29 @@
 # Faz 1: Kulüpler (`kulupler`) Alan Bazlı Temizlik Talimatı
 
 > **Ana Plan:** [databese_cleaning.md](file:///c:/Users/ozz/Desktop/old_result/db_op/databese_cleaning.md)  
-> **Tablo:** `kulupler` (`10.262` kayıt, `17` sütun)
+> **Tablo:** `kulupler` (başlangıç `10.262` → güncel **`10.085`** kayıt, `17` sütun)
+
+## 0. Adım İlerleme Takibi (Checklist)
+
+- [x] **1.1** — Referanssız `11` çöp kulüp silindi (`faz1_adim1_1_referanssiz_kulupler_uygulanan.csv`)
+- [x] **1.2.1 (Gürültü/Noktalama)** — Onaylı `7` kayıt güncellendi/birleştirildi (`faz1_adim1_2_1_gurultu_noktalama_uygulanan.csv`)
+- [x] **1.2.1 (`( TK )` Ön Eki)** — `306` kayıt temizlendi/birleştirildi (`faz1_adim1_2_1_tk_onek_uygulanan.csv`)
+- [x] **1.2.1 (`(T)/(E)/(K)/(B)` Ön Eki)** — `77` kayıt temizlendi/birleştirildi (`faz1_adim1_2_1_grup_onek_uygulanan.csv`)
+- [x] **1.2.1 (Ek Takım/Ferdi Ön & Son Ekleri + `15tşal`)** — `211` kayıt temizlendi/birleştirildi (`faz1_adim1_2_1_takim_ferdi_ek_uygulanan.csv`)
+- [x] **1.2.2.a (`llkokul` → `İlkokul`)** — `338` kayıt uygulandı (`faz1_adim1_2_2_a_llkokul_uygulanan.csv`)
+- [x] **1.2.2.b (Tamamı küçük harf)** — `15` kayıt uygulandı (`faz1_adim1_2_2_b_kucuk_harf_uygulanan.csv`)
+- [x] **1.2.2.c (Küçük `ı` başlangıçlı)** — `82` kayıt uygulandı (`faz1_adim1_2_2_c_kucuk_i_uygulanan.csv`)
+- [x] **1.2.2.d (`I` → `İ` başlangıçlı)** — `1.186` kayıt uygulandı (`faz1_adim1_2_2_d_buyuk_i_uygulanan.csv`)
+- [ ] **1.2.2.e (Tamamı BÜYÜK harfli kulüpler)** ← **KALDIĞIMIZ YER (Sıradaki adım: dry-run CSV)**
+- [ ] **1.2.2.f (Bitişik kelimeler / eksik boşluklar)**
+- [ ] **1.2.3 (Yazım hataları & kısaltmalar)**
+- [ ] **1.2.4 (Mükerrer kulüp birleştirme)**
+- [ ] **1.2.5 (Maskeli kulüpler — dry-run bekliyor)**
+- [ ] **1.2.6 (Sahte / parsing hatası kayıtlar — dry-run alındı: `faz1_adim1_2_6_sahte_kulupler_dry_run.csv`)**
+- [ ] **1.2.7 (ANALİG / İl Karması — dry-run alındı: `faz1_adim1_2_7_analig_il_karmasi_dry_run.csv`)**
+- [ ] **1.2.8 (Ferdi / Unattached)**
+- [ ] **1.2.9 (Yabancı kulüpler)**
+- [ ] **1.3 – 1.12 (Diğer kulüp sütunları: `okul_mu`, `il`, `adres`, `telefon`, `web_sitesi`, `google_maps_url`, `instagram`, `facebook`, `enlem`, `boylam`, sayaçlar)**
 
 ---
 

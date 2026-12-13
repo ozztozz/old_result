@@ -26,7 +26,21 @@
 
 ---
 
-## 2. Veritabanı Mevcut Durum Özeti
+## 2. Güncel İlerleme Durumu ve Kaldığımız Yer
+
+> **Son Güncelleme:** `2026-12-13` | **Aktif Çalışma DB:** `db_op/yuzme_work.db` (`db_op/yuzme_work.db.gz` üzerinden açılır) | **Mevcut `kulupler` Sayısı:** `10.085` *(başlangıç: `10.262`)*
+
+- **Aktif Faz:** Faz 1 (`kulupler`)
+- **Tamamlananlar:**
+  - [x] **1.1:** Referanssız `11` çöp kulüp silindi (`10.262` → `10.251`)
+  - [x] **1.2.1:** Tırnak/noktalama (`7`), `( TK )` (`306`), `(T)/(E)/(K)/(B)` (`77`), `(TK MA)/(TK K)/Tk./Fr ` + sonda `(Tk)/(Ferdi)/(E)/(A)/(B)` + `Tk 15tşal` (`211`) temizlendi/birleştirildi
+  - [x] **1.2.2.a–d:** `llkokul` (`338`), tamamı küçük harf (`15`), `ı`-başlangıç (`82`), `I`-başlangıç→`İ` (`1.186`) uygulandı
+- **Kaldığımız Yer (Sıradaki Adım):**
+  - [ ] **Adım 1.2.2.e — Tamamı BÜYÜK harfli kulüpler (`~1.013` kayıt)** için `--dry-run` CSV raporu hazırlanıp incelenecek.
+
+---
+
+## 3. Veritabanı Mevcut Durum Özeti (Başlangıç)
 
 | Tablo | Kayıt Sayısı | Sütun Sayısı | Ayrıntılı Alt Talimat Dosyası |
 | :--- | :---: | :---: | :--- |
