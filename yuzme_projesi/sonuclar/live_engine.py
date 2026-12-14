@@ -1036,18 +1036,68 @@ def clean_and_expand_club_name(name: str) -> str:
 
     name = clean_club_name_tags(name)
     name = re.sub(r"\s+", " ", name.strip())
+    if not name or "*" in name:
+        return name
+
+    tr_w = r"[A-Za-zÇĞİÖŞÜçğıöşü]"
+    tr_wb = r"[A-Za-zÇĞİÖŞÜçğıöşü.]"
+
     expansions = [
-        (r"\bB\.B\.(?:\s*S\.?K\.?)?(?=\s|$|[-/,)])|\bB\.B\s*S\.?K\b\.?", "Büyükşehir Belediyesi Spor Kulübü"),
-        (r"\bB\.B\.(?=\s|$|[-/,)])|\bB\.B\b", "Büyükşehir Belediyesi"),
+        # İl / ilçe kısaltmaları (kulüp adı içi)
+        (rf"(?<!{tr_w})Esk\.\s*", "Eskişehir "),
+        (rf"(?<!{tr_w})[ÇC]\.Kale(?=\s|$|[-,/)])", "Çanakkale"),
+
+        # Büyükşehir / Belediye
+        (rf"(?<!{tr_wb})B\.[ŞS]\.B\.?\s*", "Büyükşehir Belediyesi "),
+        (rf"(?<!{tr_wb})B\.Ş\.B\.?\s*S\.?K\.?\s*", "Büyükşehir Belediyesi Spor Kulübü "),
+        (rf"(?<!{tr_wb})B\.B\.?\s*", "Büyükşehir "),
         (r"\bBŞB\b\.?", "Büyükşehir Belediyesi"),
-        (r"\bGSK\b\.?", "Gençlik Ve Spor Kulübü"),
-        (r"\bG\.S\.K\b\.?", "Gençlik Ve Spor Kulübü"),
-        (r"\bSK\b\.?", "Spor Kulübü"),
-        (r"\bS\.K\b\.?", "Spor Kulübü"),
-        (r"\bK\.(?=\s|$|[-/,)])|\bK\b", "Kulübü"),
+
+        # Yüzme İhtisas / İhtisas
+        (rf"(?<!{tr_w})Y\.[İI]\.S\.K\.?\s*", "Yüzme İhtisas Spor Kulübü "),
+        (rf"(?<!{tr_w})Y\.[İI]\.K\.?\s*", "Yüzme İhtisas Kulübü "),
+
+        # Üniversite (Y.K. öncesinde ki Ünv.Y.K. ayrılsın)
+        (rf"(?<!{tr_w})(?:[ÜU]niv|[ÜU]nv|[ÜU]ni|[ÜU]n)\.\s*", "Üniversitesi "),
+        (rf"(?<!{tr_w})(?:[ÜU]niv|[ÜU]nv|[ÜU]ni)(?=\s|$|[-,/)])", "Üniversitesi"),
+
+        # Yüzme Kulübü & Yüzme İhtisas
+        (rf"(?<!{tr_wb})Y\.K\.?\s*", "Yüzme Kulübü "),
+        (rf"(?<!{tr_w})(?:Y[İI]\.|Y\.[İI]\.)\s*", "Yüzme İhtisas "),
+        (rf"(?<!{tr_w})(?:Y[İI]|Y\.[İI])(?=\s|$|[-,/)])", "Yüzme İhtisas"),
+        (rf"(?<!{tr_w})Y\.[İI]h\.?\s*", "Yüzme İhtisas "),
+        (rf"(?<!{tr_w})Y[üu]z\.\s*(?:[İI]ht|[İI]h)\.?\s*", "Yüzme İhtisas "),
+        (rf"(?<!{tr_w})(?:[İI]ht|[İI]h)\.\s*", "İhtisas "),
+        (rf"(?<!{tr_w})(?:[İI]ht|[İI]h)(?=\s|$|[-,/)])", "İhtisas"),
+
+        # Gençlik / Vakfı / Eğitim
+        (rf"(?<!{tr_w})Gen[çc]\.\s*", "Gençlik "),
+        (rf"(?<!{tr_w})Vak\.\s*", "Vakfı "),
+        (rf"(?<!{tr_w})E[ğg]t\.\s*", "Eğitim "),
+
+        # GSK / Spor Kulübü / Kulübü
+        (r"\bG\.?S\.?K\.?(?=\s|$|[-,/)])", "Gençlik Ve Spor Kulübü"),
+        (rf"(?<!{tr_wb})(?:S\.K\.|S\.\s+K\.|S\s+K\.|Sk\.|S\.k\.?)\s*", "Spor Kulübü "),
+        (rf"(?<!{tr_wb})(?:SK|S\.K)(?=\s|$|[-,/)])", "Spor Kulübü"),
+        (rf"(?<!{tr_w})Klb\.?\s*", "Kulübü "),
+        (rf"(?<!{tr_wb})K\.?(?=\s|$|[-,/)])", "Kulübü"),
+
+        # Okul kısaltmaları
+        (rf"(?<!{tr_w})(?:[ÖO]z\.O\.?|[ÖO]zel O\.?)(?=\s|$|[-,/)])", "Özel Okulu"),
+        (rf"(?<!{tr_w})[ÖO]z\.\s*", "Özel "),
+        (rf"(?<!{tr_w})And\.\s*Lis(?:esi|\.)\s*", "Anadolu Lisesi "),
+        (rf"(?<!{tr_wb})(?:A\.L\.?|ANDL)(?=\s|$|[-,/)])", "Anadolu Lisesi"),
+        (rf"(?<!{tr_w})And\.\s*", "Anadolu "),
+        (rf"(?<!{tr_w})Lis\.(?=\s|$|[-,/)])", "Lisesi"),
+        (rf"(?<!{tr_wb})[İI]\.H\.O\.O\.?(?=\s|$|[-,/)])", "İmam Hatip Ortaokulu"),
+        (rf"(?<!{tr_wb})[İI]\.[ÖO]\.O\.?(?=\s|$|[-,/)])", "İlköğretim Okulu"),
+        (rf"(?<!{tr_wb})[İI]\.O\.?(?=\s|$|[-,/)])", "İlkokulu"),
+        (rf"(?<!{tr_wb})(?:O\.Okulu|O\s*\.O\.?|OO)(?=\s|$|[-,/)])", "Ortaokulu"),
     ]
     for pat, rep in expansions:
         name = re.sub(pat, rep, name, flags=re.IGNORECASE)
+    name = re.sub(r"\bEğitim\s+Eğitim\b", "Eğitim", name, flags=re.IGNORECASE)
+    name = re.sub(r"\s+([,)])", r"\1", name)
     return format_club_display_name(re.sub(r"\s+", " ", name.strip()))
 
 
