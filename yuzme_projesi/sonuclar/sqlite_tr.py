@@ -213,9 +213,205 @@ def safe_club_stem(name: str) -> str:
     s = re.sub(r"[.\-,/()]+", " ", s)
     s = re.sub(r"(spor|sporlari|yuzme|genclik)(kulub[ui]?|klub[ui]?|ihtisas)", r"\1 \2", s)
     s = re.sub(r"\s+", " ", s).strip()
-    s = re.sub(r"\bbelediye\s+spor\b", "belediyespor", s)
+    s = re.sub(r"\bbelediye(?:si)?\s+spor\b", "belediyespor", s)
     for w in ("genclik", "ve", "spor", "kulubu", "kulubi", "kulub", "klubu", "kulup", "dernegi", "dernek", "sk", "gsk", "ysk"):
         s = re.sub(r"\b" + w + r"\b", "", s)
     return re.sub(r"\s+", " ", s).strip()
+
+
+# Tamamı büyük kalması gereken kulüp/kurum kısaltmaları ve özel kodlar
+_CLUB_UPPER_ACRONYMS = {
+    "ABC", "ANKÜN", "FB", "GS", "BJK", "TDİ", "TDİ.", "T.D.İ.", "TYK",
+    "İYİK", "İ.Y.İ.K.", "EYİK", "AYSİ", "A.Y.S.İ", "AYİK", "ATDSK", "BSYK",
+    "ASSK", "SASFİT", "HSSK", "İSSK", "İ.S.S.K.", "İBBSK", "THOM", "TOHM", "SEM",
+    "SK", "SK.", "S.K.", "S.K", "GSK", "G.S.K.", "G.S.K", "BBSK", "BSK", "DSK", "YSK",
+    "YK", "Y.K.", "Yİ", "Yİ.", "Y.İ.", "Y.İ", "Y.İ.K.", "Y.İ.K", "Y.İ.S.K.", "O.S.K.",
+    "İK", "İK.", "SS", "SS.",
+    "GSİM", "G.S.İ.M.", "GSGM", "DSİ", "DSİ.", "İTÜ", "GVO", "İDV", "TED", "FMV",
+    "ODTÜ", "OMÜ", "O.M.Ü", "OMÜSAS", "SAS", "KKTC", "K.K.T.C",
+    "TSYD", "T.S.Y.D.", "TEDAŞ", "T.E.D.A.Ş.", "BUSKİ", "TOKİ", "TOBB",
+    "MTSO", "MTAL", "MTL", "M.T.A.L", "M.T.A.L.", "AİHL", "A.İ.H.L.", "İHL", "İHO", "İ.H.O.",
+    "İO", "İ.O.", "İ.Ö.O.", "İ.Ö.O", "O.O.", "O.O", "Ö.O.", "A.L.", "A.L",
+    "E.K.", "TD", "YİBO", "PEV", "YKM", "TCK", "TYF", "MHK", "SC", "WPSC", "PYA",
+    "İBB", "İMKB", "İTO", "İ.T.O.", "İELEV", "SEV", "S.E.V.", "OSB", "BTSO",
+    "BŞB", "B.Ş.B.", "VKV", "V.K.V", "V.K.V.", "ECA", "E.C.A", "U.A.E", "JUG", "LFG",
+    "II", "II.", "III", "III.", "IV", "IV.",
+}
+
+_CLUB_UPPER_ACRONYM_FOLD_MAP = {tr_lower(a): a for a in _CLUB_UPPER_ACRONYMS}
+_CLUB_UPPER_ACRONYM_FOLD_MAP.update({
+    "itu": "İTÜ",
+    "itü": "İTÜ",
+    "idv": "İDV",
+    "imkb": "İMKB",
+    "ito": "İTO",
+    "ibb": "İBB",
+    "ibbsk": "İBBSK",
+    "iyik": "İYİK",
+    "ielev": "İELEV",
+    "odtu": "ODTÜ",
+    "gsim": "GSİM",
+    "dsi": "DSİ",
+    "dsı": "DSİ",
+    "tdi": "TDİ",
+    "io": "İO",
+    "i.s.s.k.": "İ.S.S.K.",
+})
+
+# ASCII 'I' harfinin Türkçe 'İ' karşılığı olduğu yaygın kulüp/okul kelimeleri
+_ASCII_DOT_I_CLUB_WORDS = {
+    "IST": "İst",
+    "IST.": "İst.",
+    "ISTANBUL": "İstanbul",
+    "IZMIR": "İzmir",
+    "IZMIT": "İzmit",
+    "ISKENDERUN": "İskenderun",
+    "INEGOL": "İnegöl",
+    "IZNIK": "İznik",
+    "ILKOKUL": "İlkokul",
+    "ILKOKULU": "İlkokulu",
+    "ILKOGRETIM": "İlköğretim",
+    "UNIVERSITE": "Üniversite",
+    "UNIVERSITESI": "Üniversitesi",
+    "LISESI": "Lisesi",
+    "KOLEJI": "Koleji",
+    "FERDI": "Ferdi",
+    "IHTISAS": "İhtisas",
+    "IHT": "İht",
+    "IHT.": "İht.",
+    "IMAM": "İmam",
+    "HATIP": "Hatip",
+    "EDIRNE": "Edirne",
+    "DENIZLI": "Denizli",
+    "MARMARIS": "Marmaris",
+    "GIRESUN": "Giresun",
+    "MERSIN": "Mersin",
+    "KAYSERI": "Kayseri",
+    "KOCAELI": "Kocaeli",
+    "GAZIANTEP": "Gaziantep",
+    "ESKISEHIR": "Eskişehir",
+    "BALIKESIR": "Balıkesir",
+    "DIYARBAKIR": "Diyarbakır",
+    "KIRSEHIR": "Kırşehir",
+    "NEVSEHIR": "Nevşehir",
+    "NIGDE": "Niğde",
+    "SIIRT": "Siirt",
+    "SINOP": "Sinop",
+    "SIVAS": "Sivas",
+    "KILIS": "Kilis",
+    "BITLIS": "Bitlis",
+    "BILECIK": "Bilecik",
+    "BINGOL": "Bingöl",
+    "ARTVIN": "Artvin",
+    "ERZINCAN": "Erzincan",
+    "RIZE": "Rize",
+    "TEKIRDAG": "Tekirdağ",
+    "ANABILIM": "Anabilim",
+    "BILGE": "Bilge",
+    "VALI": "Vali",
+    "SEHIT": "Şehit",
+    "SEHIR": "Şehir",
+    "BUYUKSEHIR": "Büyükşehir",
+    "BELEDIYESI": "Belediyesi",
+    "BELEDIYE": "Belediye",
+    "DERNEGI": "Derneği",
+    "GENCLIK": "Gençlik",
+    "YUZME": "Yüzme",
+    "KULUBU": "Kulübü",
+}
+
+
+def _tr_capitalize_token(word: str) -> str:
+    if not word:
+        return word
+    up = tr_upper(word)
+    if word in _ASCII_DOT_I_CLUB_WORDS:
+        return _ASCII_DOT_I_CLUB_WORDS[word]
+    if word in _CLUB_UPPER_ACRONYMS:
+        return word
+    low = tr_lower(word)
+    if low in _CLUB_UPPER_ACRONYM_FOLD_MAP:
+        return _CLUB_UPPER_ACRONYM_FOLD_MAP[low]
+    if up in _CLUB_UPPER_ACRONYMS:
+        return up
+    # 'llkokul' OCR/yazım bozulması koruması
+    if low.startswith("llkokul"):
+        return "İlkokul" + low[len("llkokul"):]
+    chars = list(low)
+    for idx, ch in enumerate(chars):
+        if ch.isalpha():
+            chars[idx] = tr_upper(ch)
+            break
+    return "".join(chars)
+
+
+def _format_club_segment(seg: str) -> str:
+    if not seg:
+        return seg
+    if seg in _ASCII_DOT_I_CLUB_WORDS:
+        return _ASCII_DOT_I_CLUB_WORDS[seg]
+    if seg in _CLUB_UPPER_ACRONYMS:
+        return seg
+    low = tr_lower(seg)
+    if low in _CLUB_UPPER_ACRONYM_FOLD_MAP:
+        return _CLUB_UPPER_ACRONYM_FOLD_MAP[low]
+
+    # Zaten düzgün Karma (Title/Mixed) yazılmış kelimeleri bozma (örn. Boğaziçi, 105-th),
+    # yalnızca llkokul ve baştaki ASCII I->İ (Istanbul->İstanbul, Ilkokulu->İlkokulu) düzeltmesini uygula.
+    letters = [c for c in seg if c.isalpha()]
+    if letters and not all(c.isupper() for c in letters) and not all(c.islower() for c in letters):
+        if low.startswith("llkokul"):
+            return "İlkokul" + seg[len("llkokul"):]
+        up_ascii = seg.upper()
+        if up_ascii in _ASCII_DOT_I_CLUB_WORDS and seg[0] == "I":
+            return _ASCII_DOT_I_CLUB_WORDS[up_ascii]
+        return seg
+
+    if "." in seg:
+        parts = seg.split(".")
+        out_parts = []
+        for i, p in enumerate(parts):
+            if p == "":
+                out_parts.append("")
+                continue
+            has_dot = (i < len(parts) - 1)
+            with_dot = p + "." if has_dot else p
+            if with_dot in _ASCII_DOT_I_CLUB_WORDS:
+                val = _ASCII_DOT_I_CLUB_WORDS[with_dot]
+                out_parts.append(val[:-1] if (has_dot and val.endswith(".")) else val)
+            elif with_dot in _CLUB_UPPER_ACRONYMS or p in _CLUB_UPPER_ACRONYMS:
+                out_parts.append(p)
+            elif tr_lower(with_dot) in _CLUB_UPPER_ACRONYM_FOLD_MAP:
+                val = _CLUB_UPPER_ACRONYM_FOLD_MAP[tr_lower(with_dot)]
+                out_parts.append(val[:-1] if (has_dot and val.endswith(".")) else val)
+            else:
+                out_parts.append(_tr_capitalize_token(p))
+        return ".".join(out_parts)
+
+    return _tr_capitalize_token(seg)
+
+
+def format_club_display_name(name: str) -> str:
+    """
+    Yeni kulüp kaydı oluşturulurken tamamı BÜYÜK veya tamamı küçük harfli kulüp/okul
+    isimlerini kısaltmaları (GSİM, DSİ, TED, FMV, İTÜ, ODTÜ, SK vb.) ve maskeli (*)
+    kayıtları koruyarak Türkçe Title Case biçimine dönüştürür.
+    """
+    if not name:
+        return ""
+    s = unicodedata.normalize("NFC", str(name)).replace("I\u0307", "İ").replace("\u0307", "")
+    s = re.sub(r"\s+", " ", s).strip()
+    if not s or "*" in s:
+        return s
+
+    parts = re.split(r"(\s+|[-/()])", s)
+    out = []
+    for part in parts:
+        if not part or re.fullmatch(r"\s+|[-/()]", part):
+            out.append(part)
+        else:
+            out.append(_format_club_segment(part))
+    return re.sub(r"\s+", " ", "".join(out)).strip()
+
 
 

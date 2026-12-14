@@ -1658,3 +1658,27 @@ class KulupIlTests(TestCase):
         self.assertFalse(created_away)
         self.assertEqual(matched_away.id, matched.id)
 
+        # Tamamı BÜYÜK harf gelen mevcut kulüp DB'deki Title Case kulüple eşleşmeli (yeni açmamalı)
+        matched_caps, created_caps = get_or_resolve_canonical_club("DENİZLİ BÜYÜKŞEHİR BELEDİYESPOR KULÜBÜ", il="Denizli")
+        self.assertFalse(created_caps)
+        self.assertEqual(matched_caps.id, matched.id)
+
+        # Yeni oluşturulan kulüp/okul kayıtları artık tamamı BÜYÜK harf kaydedilmemeli; kısaltmalar korunmalı
+        new_school, cr_sch = get_or_resolve_canonical_club("12 HAZİRAN ANADOLU LİSESİ", is_school=True, il="Amasya")
+        self.assertTrue(cr_sch)
+        self.assertEqual(new_school.kulup_adi, "12 Haziran Anadolu Lisesi")
+
+        new_club, cr_cl = get_or_resolve_canonical_club("TED ANKARA KOLEJİ S.K.", il="Ankara")
+        self.assertTrue(cr_cl)
+        self.assertEqual(new_club.kulup_adi, "TED Ankara Koleji Spor Kulübü")
+
+        new_gsim, cr_gs = get_or_resolve_canonical_club("ANKARA GSİM", il="Ankara")
+        self.assertTrue(cr_gs)
+        self.assertEqual(new_gsim.kulup_adi, "Ankara GSİM")
+
+        new_ferdi, cr_fr = get_or_resolve_canonical_club("", il="Ankara")
+        self.assertTrue(cr_fr)
+        self.assertEqual(new_ferdi.kulup_adi, "Ferdi")
+        self.assertIsNone(new_ferdi.il)
+
+

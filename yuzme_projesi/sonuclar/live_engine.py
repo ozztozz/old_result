@@ -1032,21 +1032,23 @@ def _time_to_seconds(time_str: Optional[str]) -> Optional[float]:
 def clean_and_expand_club_name(name: str) -> str:
     if not name:
         return ""
+    from .sqlite_tr import format_club_display_name
+
     name = clean_club_name_tags(name)
     name = re.sub(r"\s+", " ", name.strip())
     expansions = [
-        (r"\bB\.B\.?\s*S\.?K\.?\b", "BÜYÜKŞEHİR BELEDİYESİ SPOR KULÜBÜ"),
-        (r"\bB\.B\.?\b", "BÜYÜKŞEHİR BELEDİYESİ"),
-        (r"\bBŞB\b", "BÜYÜKŞEHİR BELEDİYESİ"),
-        (r"\bGSK\b", "GENÇLİK VE SPOR KULÜBÜ"),
-        (r"\bG\.S\.K\.?\b", "GENÇLİK VE SPOR KULÜBÜ"),
-        (r"\bSK\b", "SPOR KULÜBÜ"),
-        (r"\bS\.K\.?\b", "SPOR KULÜBÜ"),
-        (r"\bK\.?\b", "KULÜBÜ"),
+        (r"\bB\.B\.(?:\s*S\.?K\.?)?(?=\s|$|[-/,)])|\bB\.B\s*S\.?K\b\.?", "Büyükşehir Belediyesi Spor Kulübü"),
+        (r"\bB\.B\.(?=\s|$|[-/,)])|\bB\.B\b", "Büyükşehir Belediyesi"),
+        (r"\bBŞB\b\.?", "Büyükşehir Belediyesi"),
+        (r"\bGSK\b\.?", "Gençlik Ve Spor Kulübü"),
+        (r"\bG\.S\.K\b\.?", "Gençlik Ve Spor Kulübü"),
+        (r"\bSK\b\.?", "Spor Kulübü"),
+        (r"\bS\.K\b\.?", "Spor Kulübü"),
+        (r"\bK\.(?=\s|$|[-/,)])|\bK\b", "Kulübü"),
     ]
     for pat, rep in expansions:
         name = re.sub(pat, rep, name, flags=re.IGNORECASE)
-    return re.sub(r"\s+", " ", name.strip())
+    return format_club_display_name(re.sub(r"\s+", " ", name.strip()))
 
 
 def get_or_resolve_canonical_club(
@@ -1054,11 +1056,11 @@ def get_or_resolve_canonical_club(
     is_school: bool = False,
     il: Optional[str] = None,
 ) -> Tuple[Kulup, bool]:
-    from .sqlite_tr import is_ferdi_club, normalize_il_adi, safe_club_stem
+    from .sqlite_tr import format_club_display_name, is_ferdi_club, normalize_il_adi, safe_club_stem
 
-    c_name = clean_club_name_tags(raw_club_name) if raw_club_name else "FERDİ"
+    c_name = clean_club_name_tags(raw_club_name) if raw_club_name else "Ferdi"
     if not c_name:
-        c_name = "FERDİ"
+        c_name = "Ferdi"
     c_name = re.sub(r"\s+", " ", c_name)
     is_school_flag = 1 if (is_school or is_school_team(c_name)) else 0
     norm_il = "" if is_ferdi_club(c_name) else (normalize_il_adi(il) if il else "")
@@ -1097,8 +1099,13 @@ def get_or_resolve_canonical_club(
                         matched.save(update_fields=["il"])
                     return matched, False
 
+    display_name = format_club_display_name(clean_name or c_name) or "Ferdi"
+    existing_ci = Kulup.objects.filter(kulup_adi__iexact=display_name).first()
+    if existing_ci:
+        return existing_ci, False
+
     club = Kulup.objects.create(
-        kulup_adi=clean_name or c_name,
+        kulup_adi=display_name,
         il=norm_il or None,
         okul_mu=is_school_flag,
     )

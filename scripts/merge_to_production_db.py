@@ -34,7 +34,7 @@ from yuzme_projesi.sonuclar.ml_parser.db_validator import (
     STYLE_DISTANCE_MIN_SECONDS,
     normalize_tr,
 )
-from yuzme_projesi.sonuclar.sqlite_tr import normalize_il_adi
+from yuzme_projesi.sonuclar.sqlite_tr import format_club_display_name, normalize_il_adi
 
 SERVER_DB = BASE_DIR / "database" / "yuzme_veritabani_server.db"
 MERGED_DB = BASE_DIR / "database" / "yuzme_veritabani_merged.db"
@@ -190,9 +190,10 @@ def main() -> int:
             return None
         if n in club_by_norm:
             return club_by_norm[n]
+        display_kname = format_club_display_name(kname.strip())[:255]
         cur.execute(
             "INSERT INTO kulupler (kulup_adi, toplam_sporcu_sayisi, toplam_yaris_sayisi, okul_mu, il) VALUES (?, 0, 0, ?, ?)",
-            (kname.strip()[:255], _is_school(kname), sehir),
+            (display_kname, _is_school(display_kname), sehir),
         )
         new_id = cur.lastrowid
         club_by_norm[n] = new_id

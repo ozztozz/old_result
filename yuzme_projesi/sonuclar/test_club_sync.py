@@ -251,3 +251,50 @@ def test_bare_province_team_does_not_override_real_club():
     assert stats["club_changed"] == 0
     assert sp.birincil_kulup_id == c_club.id
     assert sp.aktif_kulup().id == c_club.id
+
+
+def test_get_or_resolve_canonical_club_never_creates_all_caps_and_matches_existing():
+    from sonuclar.live_engine import get_or_resolve_canonical_club
+    from sonuclar.models import Kulup
+    from sonuclar.sqlite_tr import format_club_display_name
+
+    # 1. Doğrudan format_club_display_name kontrolleri
+    assert format_club_display_name("TRABZONSPOR YÜZME KULÜBÜ DERNEĞİ") == "Trabzonspor Yüzme Kulübü Derneği"
+    assert format_club_display_name("12 HAZİRAN ANADOLU LİSESİ") == "12 Haziran Anadolu Lisesi"
+    assert format_club_display_name("AMASYA LISESI") == "Amasya Lisesi"
+    assert format_club_display_name("IST. FMV IŞIK SPOR KULÜBÜ") == "İst. FMV Işık Spor Kulübü"
+    assert format_club_display_name("ISPARTA YÜZME İHTİSAS") == "Isparta Yüzme İhtisas"
+    assert format_club_display_name("ANKARA GSİM") == "Ankara GSİM"
+    assert format_club_display_name("FB") == "FB"
+    assert format_club_display_name("TDİ") == "TDİ"
+    assert format_club_display_name("*e i*su *E*") == "*e i*su *E*"
+
+    # 2. Mevcut Title Case kulübe BÜYÜK harf geldiğinde yeni açmadan eşleşmeli
+    existing = Kulup.objects.create(kulup_adi="Denizli Büyükşehir Belediyespor Kulübü", il="Denizli", okul_mu=0)
+    matched, created = get_or_resolve_canonical_club("DENİZLİ BÜYÜKŞEHİR BELEDİYESİ S.K.", il="Denizli")
+    assert created is False
+    assert matched.id == existing.id
+
+    # 3. Yeni açılan okul/kulüp kayıtları Title Case olmalı, kısaltmalar korunmalı
+    new_school, cr_sch = get_or_resolve_canonical_club("12 HAZİRAN ANADOLU LİSESİ", is_school=True, il="Amasya")
+    assert cr_sch is True
+    assert new_school.kulup_adi == "12 Haziran Anadolu Lisesi"
+
+    new_club, cr_cl = get_or_resolve_canonical_club("TED ANKARA KOLEJİ S.K.", il="Ankara")
+    assert cr_cl is True
+    assert new_club.kulup_adi == "TED Ankara Koleji Spor Kulübü"
+
+    new_gsim, cr_gs = get_or_resolve_canonical_club("ANKARA GSİM", il="Ankara")
+    assert cr_gs is True
+    assert new_gsim.kulup_adi == "Ankara GSİM"
+
+    new_ferdi, cr_fr = get_or_resolve_canonical_club("", il="Ankara")
+    assert cr_fr is True
+    assert new_ferdi.kulup_adi == "Ferdi"
+    assert new_ferdi.il is None
+
+    # Mevcut 'Ferdi' varken 'FERDİ' veya 'FERDI' gelirse yeni açmamalı
+    again_ferdi, cr_fr2 = get_or_resolve_canonical_club("FERDİ", il="İstanbul")
+    assert cr_fr2 is False
+    assert again_ferdi.id == new_ferdi.id
+
