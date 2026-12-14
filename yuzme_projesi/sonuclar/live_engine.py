@@ -1122,6 +1122,96 @@ def clean_and_expand_club_name(name: str) -> str:
     return format_club_display_name(re.sub(r"\s+", " ", name.strip()))
 
 
+_CITY_TAG_ABBR_MAP = {
+    "ist": "İstanbul",
+    "ank": "Ankara",
+    "izm": "İzmir",
+    "ant": "Antalya",
+    "bur": "Bursa",
+    "ada": "Adana",
+    "esk": "Eskişehir",
+    "koc": "Kocaeli",
+    "sam": "Samsun",
+    "mer": "Mersin",
+    "kon": "Konya",
+    "kay": "Kayseri",
+    "gaz": "Gaziantep",
+    "den": "Denizli",
+    "edi": "Edirne",
+    "tra": "Trabzon",
+    "mug": "Muğla",
+}
+
+_CITY_TAG_FULL_SET = {
+    "adana", "adiyaman", "afyonkarahisar", "afyon", "agri", "aksaray", "amasya", "ankara",
+    "antalya", "ardahan", "artvin", "aydin", "balikesir", "bartin", "batman", "bayburt",
+    "bilecik", "bingol", "bitlis", "bolu", "burdur", "bursa", "canakkale", "cankiri",
+    "corum", "denizli", "diyarbakir", "duzce", "edirne", "elazig", "erzincan", "erzurum",
+    "eskisehir", "gaziantep", "giresun", "gumushane", "hakkari", "hatay", "igdir",
+    "isparta", "istanbul", "izmir", "kahramanmaras", "karabuk", "karaman", "kars",
+    "kastamonu", "kayseri", "kirikkale", "kirklareli", "kirsehir", "kilis", "kocaeli",
+    "konya", "kutahya", "malatya", "manisa", "mardin", "mersin", "mugla", "mus",
+    "nevsehir", "nigde", "ordu", "osmaniye", "rize", "sakarya", "samsun", "siirt",
+    "sinop", "sivas", "sanliurfa", "sirnak", "tekirdag", "tokat", "trabzon", "tunceli",
+    "usak", "van", "yalova", "yozgat", "zonguldak", "izmit", "kibris", "kktc",
+}
+
+_GENERIC_MULTI_CITY_STEMS = {
+    "yuzme", "yuzme ihtisas", "genclik", "genclik merkezi", "buyuksehir belediye",
+    "buyuksehir belediyespor", "belediye", "belediyespor", "yurdum", "dsi",
+    "yildizlar", "olimpik", "olimpik yuzme", "olimpik kulaclar", "elit",
+    "akademi", "rota", "atlantis", "aslan", "kumsal", "mavi kulvar",
+    "su sporlari", "maraton", "performans", "spor", "universitesi",
+    "gsim", "gsgm", "sahin", "lotus", "akdeniz", "kurtulus", "imer", "gazi",
+    "kale", "saglik", "turkuaz", "bolge", "boss",
+}
+
+
+def _extract_city_tag_for_lookup(name: str) -> Optional[Tuple[str, str]]:
+    """
+    Kulüp başındaki/sonundaki açık il kısaltması veya ayraçlı il etiketini
+    yalnızca mevcut ana kulüp eşleştirmesi için ayırır: (kalan_ad, il_adi).
+    """
+    from .sqlite_tr import normalize_il_adi, tr_fold
+
+    s = (name or "").strip()
+    if not s or "*" in s:
+        return None
+    nf = tr_fold(s)
+    if any(w in nf for w in ("gsim", "g.s.i.m", "gsgm", "dsi", "karmasi", "tohm", "thom", "ferdi")):
+        return None
+
+    # 1. Başta kısaltma ("İst. Enka") veya ayraçlı il ("İstanbul - Enka")
+    m = re.match(r"^([A-Za-zÇĞİÖŞÜçğıöşü]{2,15}\.?)\s*(?:[-/,]|\s)\s*(.+)$", s)
+    if m:
+        first_raw, rest = m.group(1), m.group(2).strip()
+        fc = tr_fold(first_raw.rstrip("."))
+        is_abbr = first_raw.endswith(".") and fc in _CITY_TAG_ABBR_MAP
+        is_sep = bool(re.match(r"^[A-Za-zÇĞİÖŞÜçğıöşü]{2,15}\.?\s*[-/,]", s))
+        if (is_abbr or is_sep) and (fc in _CITY_TAG_ABBR_MAP or fc in _CITY_TAG_FULL_SET) and len(rest) >= 3:
+            city = _CITY_TAG_ABBR_MAP.get(fc) or normalize_il_adi(first_raw.rstrip("."))
+            return rest, city
+
+    # 2. Sonda ayraçlı il/kısaltma ("Enka Spor - İstanbul", "Slam - İzmir")
+    m = re.match(r"^(.+?)\s*[-/,]\s*([A-Za-zÇĞİÖŞÜçğıöşü]{2,15}\.?)$", s)
+    if m:
+        rest, last_raw = m.group(1).strip(), m.group(2)
+        lc = tr_fold(last_raw.rstrip("."))
+        if (lc in _CITY_TAG_ABBR_MAP or lc in _CITY_TAG_FULL_SET) and len(rest) >= 3:
+            city = _CITY_TAG_ABBR_MAP.get(lc) or normalize_il_adi(last_raw.rstrip("."))
+            return rest, city
+
+    # 3. Sonda boşluk/nokta ile ayrılmış kısaltma/il ("FMV Işık Spor Kulübü İst.")
+    m = re.match(r"^(.+?)\s+([A-Za-zÇĞİÖŞÜçğıöşü]{2,15}\.?)$", s)
+    if m:
+        rest, last_raw = m.group(1).strip(), m.group(2)
+        lc = tr_fold(last_raw.rstrip("."))
+        if last_raw.endswith(".") and lc in _CITY_TAG_ABBR_MAP and len(rest) >= 3:
+            return rest, _CITY_TAG_ABBR_MAP[lc]
+
+    return None
+
+
 def get_or_resolve_canonical_club(
     raw_club_name: str,
     is_school: bool = False,
@@ -1169,6 +1259,35 @@ def get_or_resolve_canonical_club(
                         matched.il = norm_il
                         matched.save(update_fields=["il"])
                     return matched, False
+
+        # 1.2.3.c: İl eki/kısaltması ('İst. Enka', 'Enka Spor - İstanbul', 'Slam - İzmir') kaldırıldığında
+        # mevcut ve ili uyumlu bir ana kulüple eşleşiyorsa yeni mükerrer kulüp açma.
+        city_tag = _extract_city_tag_for_lookup(clean_name or c_name)
+        if city_tag:
+            stripped_raw, tag_il = city_tag
+            stripped_clean = clean_and_expand_club_name(stripped_raw)
+            exact_stripped = Kulup.objects.filter(okul_mu=0, kulup_adi__iexact=stripped_clean).first()
+            if exact_stripped:
+                if (
+                    not exact_stripped.il
+                    or not tag_il
+                    or exact_stripped.il.lower() == tag_il.lower()
+                ):
+                    return exact_stripped, False
+            stripped_stem = safe_club_stem(stripped_clean or stripped_raw)
+            if (
+                stripped_stem
+                and len(stripped_stem) >= 4
+                and not stripped_stem.isdigit()
+                and stripped_stem not in _GENERIC_MULTI_CITY_STEMS
+            ):
+                tag_stem_matches = [
+                    k for k in Kulup.objects.filter(okul_mu=0).order_by("-toplam_yaris_sayisi", "id")
+                    if safe_club_stem(k.kulup_adi) == stripped_stem
+                    and (not k.il or not tag_il or k.il.lower() == tag_il.lower())
+                ]
+                if len(tag_stem_matches) == 1:
+                    return tag_stem_matches[0], False
 
     display_name = format_club_display_name(clean_name or c_name) or "Ferdi"
     existing_ci = Kulup.objects.filter(kulup_adi__iexact=display_name).first()

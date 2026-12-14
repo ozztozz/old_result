@@ -298,3 +298,19 @@ def test_get_or_resolve_canonical_club_never_creates_all_caps_and_matches_existi
     assert cr_fr2 is False
     assert again_ferdi.id == new_ferdi.id
 
+    # 4. 1.2.3.c il eki/kısaltması eşleştirmesi ('İst. Enka', 'Enka Spor - İstanbul')
+    enka = Kulup.objects.create(kulup_adi="ENKA Spor Kulübü", il="İstanbul", okul_mu=0)
+    m_ist_enka, cr_ie = get_or_resolve_canonical_club("İst. Enka", il="Samsun")
+    assert cr_ie is False
+    assert m_ist_enka.id == enka.id
+
+    m_sep_enka, cr_se = get_or_resolve_canonical_club("Enka Spor - İstanbul", il="İstanbul")
+    assert cr_se is False
+    assert m_sep_enka.id == enka.id
+
+    # İl kurumu veya resmi il unvanlı jenerik kulüpler yanlışlıkla kırpılmamalı
+    adana_yz, cr_ay = get_or_resolve_canonical_club("Adana Yüzme Spor Kulübü", il="Adana")
+    assert cr_ay is True
+    assert adana_yz.kulup_adi == "Adana Yüzme Spor Kulübü"
+
+
