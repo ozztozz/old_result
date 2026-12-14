@@ -18,14 +18,17 @@
 ### 2.2. `sporcu_adi` (Sporcu / Takım Adı)
 - **Mevcut Durum:** `NULL=0`, **`empty=5`**, `75.797` tekil değer. İlk taramada gözlemlenen sorunlar:
   - Sayısal çöp `Takım` kayıtları: `'7.00'`, `'5.00'`, `'3.00'`, `'1.00'`, `'2.00'`, `'4.00'`, `'6.00'`, `'8.00'`
-  - İsim ön ekleri: `'D.07 Pourrashıdı ALİBEİGLOU'`
+  - İsim ön ekleri: `'D.07 Pourrashıdı ALİBEİGLOU'`, **`td.` ön ekli (`4` kayıt)** ve **`disk.` ön ekli (`46` kayıt, ör. `157766: disk.Kaan BEBEK`)**
+  - Bitişik isim-soyisim / ön ek kaynaklı doğrulanmış mükerrer örnekler *(Faz 2 birleştirmede kesin dahil edilecek)*:
+    - **`Kaan GÜNDÜZTEPE` (`31997`):** `149105 ('KAANGUNDUZTEPE')` ve `149153 ('td.KAANGUNDUZTEPE')` aynı sporcudur *(ek not: `1668149` ve `1830891` `event_id=27` içinde aynı yarışın mükerrer satırlarıdır)*.
+    - **`Esma MURAT` (`32169`):** `149260 ('ESMAMURAT')` aynı sporcudur *(ek not: `1805680` ve `1669591` `event_id=20` içinde aynı yarışın mükerrer satırlarıdır)*.
   - Türkçe `İ/I/ı/i` casing hataları (`Aren Athletıcs Spor Kulübü`, `Pourrashıdı`) ve `1` mojibake kaydı
   - `9.083` adet `Maskeli sporcu (...)` kaydı
 - **Alt Adımlar:**
   1. **Boş & Sayısal Çöp Kayıtlar:** `sporcu_adi = ''` olan 5 satırı ve `1.00`–`8.00` gibi sayısal çöp kayıtları `yaris_sonuclari.ham_satir` üzerinden incele; kurtarılamayan çöp kayıtları sil.
-  2. **Ön Ek, Sembol ve Whitespace Temizliği:** `D.07` gibi doğum yılı ön eklerini ayıklayıp `dogum_yili` boşsa oraya yaz; parantez/noktalama artıkları ve çoklu boşlukları temizle.
-  3. **Türkçe Karakter & Casing Standardizasyonu:** Mojibake ve `İ/ı` hatalarını düzelt, isim-soyisim biçimini tek standarda çek.
-  4. **Mükerrer Sporcu Birleştirme (Deduplication):** `(norm_ad, dogum_yili, cinsiyet)` üzerinde tespit edilen `196+` grubu (`436+` satır) ve `dogum_yili=NULL` olan eşleşmeleri birleştir. `Maskeli sporcu` kayıtları için yanlış birleştirmeyi önleyen katı kural uygula.
+  2. **Ön Ek, Sembol ve Whitespace Temizliği:** `D.07` gibi doğum yılı ön eklerini ayıklayıp `dogum_yili` boşsa oraya yaz; `td.` (`4` kayıt) ve `disk.` (`46` kayıt — Faz 3'te ilgili sonuçlara DSQ/EXH durumu işlendikten sonra/birlikte) ön eklerini, parantez/noktalama artıklarını ve çoklu boşlukları temizle.
+  3. **Türkçe Karakter & Casing Standardizasyonu:** Mojibake ve `İ/ı` hatalarını düzelt, isim-soyisim biçimini tek standarda çek; bitişik `ADSOYAD` (`KAANGUNDUZTEPE`, `ESMAMURAT` vb.) kayıtlarını boşluklu biçime ayırıp eşleştir.
+  4. **Mükerrer Sporcu Birleştirme (Deduplication):** `(norm_ad, dogum_yili, cinsiyet)` üzerinde tespit edilen `196+` grubu (`436+` satır), boşluksuz/ön-ekli eşleşmeler (`Kaan GÜNDÜZTEPE` ↔ `149105`/`149153`, `Esma MURAT` ↔ `149260`, `disk.Kaan BEBEK` `157766` ↔ `21024 Kaan BEBEK` gibi yaş-doğum yılı kayması kontrolüyle) ve `dogum_yili=NULL` olan eşleşmeleri birleştir. `Maskeli sporcu` kayıtları için yanlış birleştirmeyi önleyen katı kural uygula.
 
 ---
 

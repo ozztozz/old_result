@@ -1,7 +1,7 @@
 # Faz 1: Kulüpler (`kulupler`) Alan Bazlı Temizlik Talimatı
 
 > **Ana Plan:** [databese_cleaning.md](file:///c:/Users/ozz/Desktop/old_result/db_op/databese_cleaning.md)  
-> **Tablo:** `kulupler` (başlangıç `10.262` → güncel **`10.085`** kayıt, `17` sütun)
+> **Tablo:** `kulupler` (başlangıç `10.262` → güncel **`9.302`** kayıt, `17` sütun)
 
 ## 0. Adım İlerleme Takibi (Checklist)
 
@@ -14,12 +14,24 @@
 - [x] **1.2.2.b (Tamamı küçük harf)** — `15` kayıt uygulandı (`faz1_adim1_2_2_b_kucuk_harf_uygulanan.csv`)
 - [x] **1.2.2.c (Küçük `ı` başlangıçlı)** — `82` kayıt uygulandı (`faz1_adim1_2_2_c_kucuk_i_uygulanan.csv`)
 - [x] **1.2.2.d (`I` → `İ` başlangıçlı)** — `1.186` kayıt uygulandı (`faz1_adim1_2_2_d_buyuk_i_uygulanan.csv`)
-- [ ] **1.2.2.e (Tamamı BÜYÜK harfli kulüpler)** ← **KALDIĞIMIZ YER (Sıradaki adım: dry-run CSV)**
-- [ ] **1.2.2.f (Bitişik kelimeler / eksik boşluklar)**
-- [ ] **1.2.3 (Yazım hataları & kısaltmalar)**
+- [x] **1.2.6.a (ÖNCELİKLİ — Kulüp adlarında yarış skoru / derece kayması)** — `232` kulüp / `293` sonuç kurtarıldı, `6` yeni okul-kulüp açıldı, `4` referanssız sahte sporcu silindi (`faz1_adim1_2_6_a_skor_kaymasi_uygulanan.csv`)
+- [x] **1.2.2.e (Tamamı BÜYÜK harfli kulüpler)** — `679` kayıt işlendi (`678` Türkçe Title Case + `1` birleştirme; `238` korunan/özel kayıt hariç tutuldu; `faz1_adim1_2_2_e_buyuk_harf_uygulanan.csv`)
+- [x] **1.2.2.f (Bitişik kelimeler / eksik boşluklar)** — `370` kayıt işlendi (`329` güncelleme + `41` birleştirme; farklı illerdeki `3` okul il etiketiyle ayrıldı; `faz1_adim1_2_2_f_bitisik_kelime_uygulanan.csv`)
+- [x] **1.2.3.a.1 (OCR yazım hataları & `ue`/`oe` & `ı→i`)** — `186` kayıt işlendi (`169` güncelleme + `17` birleştirme; `faz1_adim1_2_3_a_1_ocr_yazim_uygulanan.csv`)
+- [x] **1.2.3.a.2 (Genel Türkçe karakter kurtarma — 3 katman)** — `940` kayıt işlendi (`795` güncelleme + `145` birleştirme; `faz1_adim1_2_3_a_2_turkce_karakter_uygulanan.csv`)
+- [x] **1.2.3.b.1 (İhtisas, Üniversite, `S.K.`/`K.`/`Klb.`, Okul, `B.Ş.B.`/`B.B.`, `Esk.`/`Ç.Kale`, `Genç.`/`Vak.`/`Eğt.` kısaltmaları)** — `677` kayıt işlendi (`604` güncelleme + `66` birleştirme + `7` ana; farklı illerdeki `14` okul il etiketiyle ayrıldı; `faz1_adim1_2_3_b_1_ihtisas_uni_uygulanan.csv`)
+- [x] **1.2.3.b.2 (Kalan kısaltmalar: `G.S.K.`/`GSK`, `S.S.K.`, `Y.S.K.`, `G.H.S.K`, `B.Şehir`, `Bld.`/`Bel.`/`Beld.`, `Hiz.`, `Glş.`, `Kol.`, `Şht.`, `M.T.A.L.`/`A.İ.H.L.`/`İ.H.O.`, `K.Maraş`/`D.Bakır`/`T.Dağ`/`Y.Mahalle` + kalan `S.K.`)** — `159` kayıt işlendi (`138` güncelleme + `20` birleştirme + `1` ana; `faz1_adim1_2_3_b_2_kalan_kisaltmalar_uygulanan.csv`)
+- [x] **1.2.3.c (Başta/sonda yer alan il adı & il kısaltmalarının kaldırılıp ana kulüple eşleştirilmesi)** — Doğrulanmış `96` kayıt ana kulüplerle birleştirildi (`faz1_adim1_2_3_c_il_eki_temizle_uygulanan.csv`)
+- [x] **1.2.3.d (Noktalı ve noktasız kısaltma kullanan kulüplerin tespiti, birleştirilmesi & canlı tarama kontrolü)** — `56` kayıt işlendi (`46` güncelleme + `9` birleştirme + `1` ana; `faz1_adim1_2_3_d_noktali_kisaltma_uygulanan.csv`) + `safe_club_stem()` / `clean_and_expand_club_name()` canlı motora eklendi
+- [x] **1.2.4.a (Katman A — Tam normalizasyon eşleşmesi)** — `20` çift birleştirildi + `5` hedef ad düzeltildi (`faz1_adim1_2_4_a_tam_normalizasyon_uygulanan.csv`)
+- [x] **1.2.4.b (Katman B — Ortak iletişim bilgisi)** — Doğrulanmış `56` çift birleştirildi (`faz1_adim1_2_4_b_ortak_iletisim_uygulanan.csv`)
+- [x] **1.2.4.c (Katman C — `safe_club_stem` kök eşleşmesi)** — `86` çift birleştirildi (`5` Gordion + `3` Kobaş Sakarya düzeltmesi dahil; `faz1_adim1_2_4_c_kok_eslesme_uygulanan.csv`)
+- [ ] **1.2.4.d (Katman D — Yüksek benzerlik: %90+ bulanık benzerlik; farklı kulüp elemeleriyle)** ← **KALDIĞIMIZ YER**
+- [ ] **1.2.3.c (Başta/sonda yer alan il adı & il kısaltmalarının kaldırılıp ana kulüple eşleştirilmesi: `İst. Enka`, `İst. FMV Işık` vb.)**
+- [ ] **1.2.3.d (Noktalı ve noktasız kısaltma kullanan kulüplerin tespiti, birleştirilmesi & canlı tarama kontrolü: `U.A.E`↔`UAE`, `K.K.T.C.`↔`KKTC`, `V.A.M.O.S.`↔`Vamos` vb.)**
 - [ ] **1.2.4 (Mükerrer kulüp birleştirme)**
 - [ ] **1.2.5 (Maskeli kulüpler — dry-run bekliyor)**
-- [ ] **1.2.6 (Sahte / parsing hatası kayıtlar — dry-run alındı: `faz1_adim1_2_6_sahte_kulupler_dry_run.csv`)**
+- [ ] **1.2.6.b (Diğer sahte / parsing hatası kayıtlar: baraj metni, e-posta, DSQ kuralı, soyad/doğum yılı kayması, protokol unvanları)**
 - [ ] **1.2.7 (ANALİG / İl Karması — dry-run alındı: `faz1_adim1_2_7_analig_il_karmasi_dry_run.csv`)**
 - [ ] **1.2.8 (Ferdi / Unattached)**
 - [ ] **1.2.9 (Yabancı kulüpler)**
@@ -55,44 +67,69 @@
     - Kısa kodlu/maskeli bozukluklar: `10195 ('s y')`, `10196 ('* ky')`, `18843 ('Sa')`, `26171..26265` maske artıkları.
   - **Korunacak Kısa Gerçek Kulüpler:** `FB` (801), `GS` (443), `TDİ` (1119), `TYK` (63), `ABC` (20), `Van` (89), `U.A.E` (3), `JUG` (10), `LFG` (16) gibi kısa ama geçerli kulüp/ülke kodları **kesinlikle silinmez**.
   - **Türkçe `İ/I/ı/i` & `llkokulu` casing:** `Istanbul`, `Izmir`, `Itü`, `Idv`, `ılker`, `llkokulu`, ALL CAPS / all lowercase.
-  - **Yazım hataları & kısaltmalar:** `kulibu`, `klübü`, `kulubü`, `kulubu`, `iikoul`, `oklulu`, `S.K.`/`Sk.`/`SK`, `B.B.S.K`/`Bbsk`, `G.S.İ.M.`/`GSİM`, `İYİK`/`İ.Y.İ.K.`.
+  - **Yazım hataları & kısaltmalar:** `kulibu`, `klübü`, `kulubü`, `kulubu`, `iikoul`, `oklulu`, `İH.`/`İHT.` (`İhtisas`), `Yİ.`/`Y.İ.`/`Y.İ.K.` (`Yüzme İhtisas`), `ÜNİ.`/`ÜNİV.`/`ÜNV.` (`Üniversitesi`), `S.K.`/`Sk.`/`SK` (`Spor Kulübü`), `B.B.S.K`/`Bbsk`, `G.S.İ.M.`/`GSİM`, `İYİK`/`İ.Y.İ.K.`.
 - **Alt Adımlar:**
   1. **Adım 1.2.1 — Gürültü, Tırnak, Parantez Ekleri ve Çöp Kayıt Temizliği:**
      - Baş/son tırnakları (`"`, `'`, `,,`), baştaki `)` ve sondaki `+` işaretlerini temizle.
      - `( TK )` / `(Tk)` / `(TK)` ve `(T)` ön eklerini kaldır; `(A)`, `(B)`, `(E)` gibi takım/cinsiyet ayrım eklerinin kaldırılıp birleştirilmesi kararını netleştir.
      - Temizleme sonrası mevcut başka bir kulüp adıyla çakışan kayıtları otomatik olarak ana kulüple birleştir (FK aktarımı + silme).
      - `11781, 11787, 11788` gibi baraj metni satırları ile `26171..26265` maske artıklarının temizleme/silme kararını uygula (`ham_satir` referansıyla).
-  2. **Adım 1.2.2 — Türkçe Karakter, `İ/I/ı/i`, `llkokulu` ve Casing Düzeltmesi:**
+  2. **Adım 1.2.2 — Türkçe Karakter, `İ/I/ı/i`, `llkokulu` ve Casing Düzeltmesi (`[x]` Tamamlandı):**
      - *Analiz Bulguları (`faz1_adim1_2_2_turkce_analiz.py`, `*` hariç `10.208` kulüp):*
        - Mojibake (`Ã`, `Å`, `Ä`, `\ufffd`): **`0`** kayıt *(temiz)*.
-       - **1.2.2.a — `llkokul` / `Illkokul` (`l`/`İ` karışıklığı):** **`352`** kayıt *(ör. `Ergenekon llkokulu`, `T.E.Kllkokulu`, `Tegmen Kalmazllkokulu`, `Sehit Abdulhamit Bilgen Illkokulu`)*.
-       - **1.2.2.b — Tamamı küçük harfli kulüpler:** **`21`** kayıt *(ör. `altın horoz gençlik ve spor kulubü derneği`)*.
-       - **1.2.2.c — Küçük `ı` ile başlayan kelimeler (`ısparta`, `ımkb`, `ışık` vb.):** **`80`** kayıt.
-       - **1.2.2.d — Başında `I` olup `İ` olması gereken kelimeler (`Istanbul`, `Izmir`, `Ilkokulu`, `Itü`, `Idv` vb.):** **`829`** kayıt.
-       - **1.2.2.e — Tamamı BÜYÜK harfli kulüpler:** **`1.013`** kayıt *(kısaltmalar `FB`, `GS`, `ABC`, `ANKÜN` korunarak Türkçe Title Case'e çevrilecek)*.
-       - **1.2.2.f — Bitişik Kelimeler / Eksik Boşluklar (`SevimOner`, `CukurambarSinav`, `EmreTunca`, `DoguOrtaokulu` vb.):** Küçük harften hemen sonra büyük harf (`[a-zçğıöşü][A-ZÇĞİÖŞÜ]`) ile bitişik yazılmış kelimelerin ayrılması.
-     - *Çözüm:* Her alt grup tekil olarak dry-run CSV ile doğrulanıp uygulanır; çakışanlar `merge_club` ile birleştirilir.
-  3. **Adım 1.2.3 — Yazım Hataları (Typos) ve Kısaltma Standardizasyonu:**
-     - *Taslak Testi:* Kelime frekans analizi çıkarıp düşük frekanslı/bozuk yazımlı kelimeleri (`kulibu`, `klübü`, `kulubü`, `kulubu`, `iikoul`, `lkokul`, `ortokul`, `beledye`, bitişik kelimeler vb.) listele.
-     - *Çözüm:* Doğrulanmış kelime değiştirme sözlüğü ve kısaltma standardı (`Kulübü`, `İlkokulu`, `Ortaokulu`, `Lisesi`, `SK`, `GSK`, `BBSK`, `GSİM` vb.) uygula.
-  4. **Adım 1.2.4 — Mükerrer Kulüp İsimlerinin Birleştirilmesi (Deduplication):**
-     - *Taslak Testi:* Temizlenmiş `kulup_adi` üzerinde (a) tam normalizasyon eşleşmesi, (b) aynı `telefon`/`instagram`/`web_sitesi`/`adres` paylaşan kulüpler, (c) yüksek bulanık benzerlik (≥ %90) adaylarını listele.
-     - *Çözüm:* Onaylı grupları tek ana kulüpte birleştir; birleştirme sırasında diğer alanlardaki (`adres`, `telefon`, `web_sitesi` vb.) dolu verileri kaybetmeden ana kayda aktar.
+       - **1.2.2.a — `llkokul` / `Illkokul` (`l`/`İ` karışıklığı):** `338` kayıt uygulandı (`faz1_adim1_2_2_a_llkokul_uygulanan.csv`).
+       - **1.2.2.b — Tamamı küçük harfli kulüpler:** `15` kayıt uygulandı (`faz1_adim1_2_2_b_kucuk_harf_uygulanan.csv`).
+       - **1.2.2.c — Küçük `ı` ile başlayan kelimeler (`ısparta`, `ımkb`, `ışık` vb.):** `82` kayıt uygulandı (`faz1_adim1_2_2_c_kucuk_i_uygulanan.csv`).
+       - **1.2.2.d — Başında `I` olup `İ` olması gereken kelimeler (`Istanbul`, `Izmir`, `Ilkokulu`, `Itü`, `Idv` vb.):** `1.186` kayıt uygulandı (`faz1_adim1_2_2_d_buyuk_i_uygulanan.csv`).
+       - **1.2.2.e — Tamamı BÜYÜK harfli kulüpler:** `679` kayıt işlendi (`678` Türkçe Title Case + `1` birleştirme `14668→16496`; `238` korunan/özel kayıt hariç tutuldu; `faz1_adim1_2_2_e_buyuk_harf_uygulanan.csv`).
+       - **1.2.2.f — Bitişik Kelimeler / Eksik Boşluklar (`SevimOner`, `CukurambarSinav`, `EmreTunca`, `DoguOrtaokulu`, `YENIBOSNADOGUSANAYIILKOKULU` vb.):** `370` kayıt işlendi (`329` güncelleme + `41` birleştirme; farklı illerdeki `3` okul il etiketiyle ayrıldı; `faz1_adim1_2_2_f_bitisik_kelime_uygulanan.csv`).
+  3. **Adım 1.2.3 — Yazım Hataları (Typos) ve Kısaltma / Açılım Standardizasyonu:**
+     - **a) Yazım Hataları ve Genel Türkçe Karakter Kurtarma (`[x]` Tamamlandı — `1.2.3.a.1` & `1.2.3.a.2`):**
+       - **1.2.3.a.1 (OCR / `ue`-`oe` / `ı→i` Hataları):** `186` kayıt (`169` güncelleme + `17` birleştirme: `Kulubi`/`Klubu`/`Kulibu`/`Kuluebue`, `lkokulu`/`Ortakulu`/`Lısesı`/`Kolejı`/`Yuezme`/`Ihitsas` vb.; farklı illerdeki `3` okul il etiketiyle ayrıldı; `faz1_adim1_2_3_a_1_ocr_yazim_uygulanan.csv`).
+       - **1.2.3.a.2 (3 Katmanlı Genel Türkçe Karakter Kurtarma):** `940` kayıt (`795` güncelleme + `145` birleştirme — Katman 1 kulüp öz-sözlüğü `784`, Katman 2 yardımcı DB `33`, Katman 3 düşük frekanslı `93`, Katman 4 morfoloji `30`; farklı illerdeki `4` okul il etiketiyle ayrıldı; `faz1_adim1_2_3_a_2_turkce_karakter_uygulanan.csv`). *(Not: `20544: 'Fmv Ozelisik Okulları'` bitişik yazımı sonraki adımda ayrılacak.)*
+     - **b) Kısaltma ve Kesik Kelime Açılımları / Standardizasyonu (Sıradaki Adım):**
+         - **İhtisas kısaltmaları:** `İH`, `İH.`, `İh`, `İh.`, `İHT`, `İHT.`, `İht`, `İht.` → **`İhtisas`** *(örn. `ANKARA YÜZME İH.` → `Ankara Yüzme İhtisas`, `BURSA YÜZME İHT.` → `Bursa Yüzme İhtisas`)*.
+         - **Yüzme İhtisas kısaltmaları:** `Yİ`, `Yİ.`, `Y.İ`, `Y.İ.` → **`Yüzme İhtisas`** *(örn. `REYHAN Yİ.` → `Reyhan Yüzme İhtisas`)*; `Y.İ.K`, `Y.İ.K.`, `İK.` → **`Yüzme İhtisas Kulübü` / `İhtisas Kulübü`**; `Y.İ.S.K.` → **`Yüzme İhtisas Spor Kulübü`**.
+         - **Üniversite kısaltmaları:** `ÜNİ`, `ÜNİ.`, `Üni`, `Üni.`, `ÜNİV.`, `Üniv.`, `ÜNV.`, `Ünv.`, `ÜN.` → **`Üniversitesi`** *(örn. `BAŞKENT ÜNİ. ADANA` → `Başkent Üniversitesi Adana`, `19 MAYIS ÜNİ.` → `19 Mayıs Üniversitesi`)*.
+         - **Kulüp / Spor / Belediye / Okul kısaltmaları:** `SK` / `SK.` / `S.K.` / `S.K` (`Spor Kulübü` veya standart `SK` kararı), `GSK` / `G.S.K.`, `BBSK`, `GSİM` / `G.S.İ.M.`, `YK` / `Y.K.`, `KLB.` / `KL` / `K.`, `SP.` / `SPR.` / `S.`, `BLD.` / `BEL.` / `BELD.`, `O.O.` (`Ortaokulu`), `İ.O.` / `İO` (`İlkokulu`), `A.L.` (`Anadolu Lisesi`), `A.İ.H.L.` / `AİHL`, `İ.H.O.`.
+         - **İl ön/son kısaltmalarının açılımı (il adı kulübün resmi parçasıysa):** `Esk.` (`Eskişehir`), `K.Maraş` (`Kahramanmaraş`), `Ç.Kale` (`Çanakkale`) vb. *(ör. `ESK.YÜZME İHT.` → `Eskişehir Yüzme İhtisas`; kulüp başına/sonuna fazladan eklenmiş il etiketleri ise ayrı **Adım 1.2.3.c**'de ele alınır)*.
+     - *Çözüm:* Her alt kısaltma/yazım grubu için doğrulanmış sözlük ve açılım standardı belirlenip tekil dry-run onayıyla uygulanır; açılım sonrası aynı isme kavuşan kayıtlar (`REYHAN Yİ.` ↔ `Reyhan Yüzme İhtisas` gibi) otomatik birleştirilir.
+     - **Adım 1.2.3.c — Kulüp Başındaki/Sonundaki İl Adı ve İl Kısaltmalarının Kaldırılarak Ana Kulüple Eşleştirilmesi (Ayrı Kontrol Adımı):**
+       - *Mevcut Durum:* Ulusal müsabaka PDF'lerinde kulüp adının başına veya sonuna müsabaka/il etiketi olarak `İst.`, `IST.`, `İstanbul`, `-İst.`, `- İstanbul`, `/İzmir`, `Ank.`, `-Ankara`, `-Bursa` vb. eklenmiş kayıtlar bulunmaktadır *(örn. `IST. ENKA`, `IST. FMV ISIK`, `ENKA SPOR - İSTANBUL`, `İST. TSYD`, `IZMIR ARKAS`, `ARKAS S.K.İZMİR`, `İST.KINALIADA SU S.`)*. Hatta bazı kayıtlarda `kulupler.il` sütununa kulübün gerçek ili yerine yarışın yapıldığı şehir yazılmıştır *(ör. `id=3164 'IST. ENKA'` kaydında `il='Samsun'`)*.
+       - *Taslak Testi & Koruma Kuralı:*
+         1. Başında veya sonunda il adı / il kısaltması (`İst.`, `İstanbul`, `Ank.`, `İzmir`, `-İst.`, `/Gaziantep` vb.) bulunan tüm kulüpleri ve bu il eki kaldırıldığında veritabanında eşleştiği aday ana kulüpleri (`Enka`, `FMV Işık`, `Arkas`, `TSYD`, `Kınalıada Su Sporları` vb.) **ayrı bir `--dry-run` CSV** olarak çıkar.
+         2. **Yanlış Birleştirme Koruması:** Çok şubeli zincir okullar (`TED`, `Doğa`, `Bahçeşehir`, `Bilfen`, `Sınav`, `Beykent Koleji-Edirne` vs `Beykent Koleji-İstanbul`) ile il adını resmi unvanında taşıyan kulüpler (`Edirne DSİ`, `Ankara Üniversitesi`, `Bursa Büyükşehir Belediyespor` vb.) ayrıştırılır; yalnızca il eki fazladan yazılmış aynı kulübün varyasyonları onay sonrası ana kulüple birleştirilir ve `kulupler.il` alanı gerçek iliyle doğrulanır.
+     - **Adım 1.2.3.d — Noktalı ve Noktasız Kısaltma Kullanan Kulüplerin Tespiti ve Birleştirilmesi (Ayrı Kontrol Adımı):**
+       - *Mevcut Durum:* Aynı kısaltma veya kulüp/ülke kodu farklı PDF'lerde hem harf aralarında noktalı hem de noktasız (veya karma) biçimde yazılabilmektedir *(örn. `U.A.E` / `UAE`, `K.K.T.C.` / `K.K.T.C` / `KKTC`, `V.A.M.O.S.` / `VAMOS` / `Vamos`, `İ.Y.İ.K.` / `İYİK`, `A.Y.S.İ` / `AYSİ`, `T.E.D.A.Ş.` / `TEDAŞ`, `T.S.Y.D.` / `TSYD`, `T.D.İ.` / `TDİ`, `İ.T.Ü.` / `İTÜ`, `İ.M.K.B.` / `İMKB`, `İ.T.O.` / `İTO`, `O.M.Ü` / `OMÜ`, `G.S.İ.M.` / `GSİM`, `V.K.V.` / `VKV`, `S.E.V.` / `SEV`, `E.C.A.` / `ECA`, `S.K.` / `SK`, `G.S.K.` / `GSK`)*.
+       - *Taslak Testi & Plan:*
+         1. Çok harfli noktalı kısaltma kalıbı (`(?:[A-ZÇĞİÖŞÜa-zçğıöşü]\.\s*){2,}[A-ZÇĞİÖŞÜa-zçğıöşü]?\.?`) içeren tüm `kulupler` kayıtlarını tara; kısaltma içindeki noktalar (ve ara boşluklar) kaldırıldığında oluşan noktasız biçimiyle veritabanındaki mevcut karşılıklarını eşleştirip **ayrı bir `--dry-run` CSV** olarak raporla.
+         2. Her kısaltma/marka için tekil kanonik yazımı (örn. kurum/ülke kısaltmalarında noktasız `KKTC`, `İTÜ`, `TEDAŞ`, `TSYD`, `İYİK`, `GSİM`; kulüp özel adlarında `Vamos` vb.) netleştirip onay sonrasında noktalı/noktasız mükerrer kayıtları ana kulüpte birleştir.
+         3. **Canlı Tarama / Canlı Motor Kontrolü (`live_engine.py`, `local_live_engine.py`, `sqlite_tr.py`):** Canlı yarış PDF'lerinden noktalı kısaltma (`V.A.M.O.S.`, `K.K.T.C.`, `İ.T.Ü.`, `U.A.E.` vb.) geldiğinde yeni mükerrer kulüp açılmaması için `get_or_resolve_canonical_club()` ve `safe_club_stem()` içinde harf-arası noktaları birleştiren eşleştirme/normalizasyon kuralını (`V.A.M.O.S.` → `Vamos` / `vamos` kökü; şu an `safe_club_stem` noktayı boşluğa çevirdiği için `v a m o s` ≠ `vamos` oluyor) doğrula, güncelle ve sunucuda aktif et.
+  4. **Adım 1.2.4 — Mükerrer Kulüp İsimlerinin Birleştirilmesi (Deduplication — `faz1_adim1_2_4_mukerrer_analiz.py`, `472` aday çift):**
+     - **1.2.4.a — Katman A (`A_TAM_NORMALIZASYON`, `20` çift):** Noktalama/boşluk/büyük-küçük harf/Türkçe katlama sonrası birebir aynı olanlar.
+     - **1.2.4.b — Katman B (`B_ORTAK_ILETISIM`, `116` çift):** Aynı `telefon`, `instagram` veya `web_sitesi` paylaşan kulüpler *(ortak antrenör/il temsilcisi telefonu ve okul-kulüp ayrımı korunarak)*.
+     - **1.2.4.c — Katman C (`C_KOK_ESLESME`, `124` çift):** Aynı `safe_club_stem` kökü paylaşan kulüpler *(ANALİG il takımları ve farklı il kulüpleri hariç tutularak)*.
+     - **1.2.4.d — Katman D (`D_YUKSEK_BENZERLIK`, `212` çift):** %90+ bulanık benzerlik adayları *(farklı okul/kulüp elemeleriyle tekil incelenerek)*.
+     - *Çözüm:* Her alt katman tekil `--dry-run` onayıyla birleştirilir; birleştirme sırasında diğer alanlardaki (`adres`, `telefon`, `web_sitesi` vb.) dolu veriler kaybedilmeden ana kayda aktarılır.
   5. **Adım 1.2.5 — Maskeli Kulüp Kayıtları (Güncel/Canlı Kayıtlar — Özel Görev):**
      - *Mevcut Durum:* `kulupler` içinde `*` içeren **`12` güncel kayıt** bulunmaktadır (`2026-11-27` ve `2026-12-08` `CANLI_SONUC` kaynaklı; Samsun `5`, Balıkesir `6`, Mersin `1`). Ayrıca `id=10195` (`'s y'`) örneğinde olduğu gibi, **kulüp adında hiç `*` bulunmadığı halde** `Maskeli sporcu (...)` kaydına bağlı güncel maskeli kulüpler de vardır. Bu kayıtlarda OCR hatası beklenmez; KVKK/PDF maskelemesi kaynaklıdır.
      - *Hedef & Plan:*
        1. Hem `*` içeren hem de `Maskeli sporcu` / `CANLI_SONUC` üzerinden maskeli olduğu anlaşılan (`'s y'` gibi) tüm kulüp kayıtlarını, bağlı `sporcular`, `yaris_sonuclari` ve `canli_yaris_dosyalari` verileriyle çıkar.
        2. Aynı sporcunun geçmiş/maskesiz yarışlarından gerçek kulübü kesin olarak tespit edilebiliyorsa (ör. Samsun'daki `'*e i*su *E*'` varyasyonları) gerçek kulüple eşleştirme veya maskeli kayıt olarak ayrı bir statüde koruma kararını uygula.
-  6. **Adım 1.2.6 — Kulüp Adı Olmayan Sahte / Parsing Hatası Kayıtlar (Özel Görev):**
-     - *Mevcut Durum:* `11781 ('13 Bayanlar: 10:17.13; 13 Erkekler:')`, `11787`, `11788` gibi MTS baraj metinleri, e-posta adresleri (`Goknilufer32@Gmail.Com`), **diskalifiye / kural açıklama satırları** (`'m dönüşünde'`, `'sw4.4 Sinyalden önce başlangıç'`, `'SW6.2 Dönüş hariç...'`), **kulüp adına yapışmış süre/puan satırları** (`'Istanbul Itu GelistirmeVakfi Okullari2:48.82lut416'`, `'YBELİADA SU SPORLA01:33,52'`), yalnızca rakam/derece (`'7.00'`, `'1:45.20'`, `'2026'`) veya soyadın kulüp olarak yazıldığı kayıtlar noktalama gürültüsü dışındaki gerçek parsing hatalarıdır.
+  6. **Adım 1.2.6 — Yarış Skoru Kaymalı ve Sahte / Parsing Hatası Kayıtlar (`1.2.6.a` Tamamlandı + `1.2.6.b`):**
+     - **Adım 1.2.6.a (`[x]` Tamamlandı — `232` kulüp / `293` sonuç satırı kurtarıldı; `faz1_adim1_2_6_a_skor_kaymasi_uygulanan.csv`):**
+       - `232` skor kaymalı kulüp (`A1: 74`, `A2: 65`, `A3: 75`, `A4: 79`) temizlenip mevcut kulüplerle birleştirildi (`6` yeni okul-kulüp açıldı, `4` referanssız sahte sporcu silindi); `149` gerçek bitiş derecesi, `71` sporcu bağlantısı/soyadı, `65` mesafe ve `75` puan kaydı (`65` kurtarma + `10` sahte `, 00` puan temizliği) onarıldı (`10.085` → `9.859`). *(Kayıt kurtarma detayları `faz1_adim1_2_6_a_skor_kaymasi_kurtar.py` içinde saklıdır.)*
+     - **Adım 1.2.6.b — Diğer Sahte / Parsing Hatası Kayıtlar:**
+       - MTS baraj metinleri (`11781, 11787, 11788`), e-posta adresleri (`Goknilufer32@Gmail.Com`, `Emrahdeveci21@Gmail.Com`), diskalifiye/kural açıklamaları (`sw4.4...`, `SW6.2...`), yalnızca rakam/bayrak puanları (`1.00`..`8.00`, `2026`, `61`, `1.064`), soyadın tek başına kulüp yazıldığı kayıtlar ve `1.2.2.e` analizinde yakalanan **`126` ek PDF sütun kayması** (`FIRILDAK ENKA S.K.İSTANBUL`, `ALYA SU SPORLARI KL`, `1995 ENKA-İSTANBUL`, `ZM R EGE ÜN .`, `IŞIKKENT SPOR KUL Ü BÜ`, `TYF MHK BAŞKANI`) `ham_satir` üzerinden tekil dry-run CSV ile kurtarılır/temizlenir.
+  7. **Adım 1.2.7 — ANALİG / İl Karması / Olimpik Destek & TOHM Takım Kayıtları (Özel Görev):**
+     - *Mevcut Durum:* Kulüp yerine il/bölge/federasyon seçme karması adına yarışılan müsabakalardan gelen **`135` kayıt** bulunmaktadır (`faz1_adim1_2_7_analig_il_karmasi_dry_run.csv`):
+       - **Yalnızca il adı veya ön ekli il adı:** `Diyarbakır`, `(T)Diyarbakır`, `Ankara`, `İzmir` vb.
+       - **Açık `İl Karması` / `Karması` kayıtları:** `Ankara İl Karması` (`15438`), `Niğde İl Karması` (`15439`), `Kayseri İl Karması` (`15440`), `Aksaray İl Karması` (`15441`), `Yozgat İl Karması` (`15442`), `Kırşehir İl Karması` (`15443`), `Kırıkkale İl Karması` (`15437`), `Sivas İl Karması` (`15445`), `Edirne Karması` (`14688`), `İzmir İl Karması` (`14798`), `Muğla İl Karması` (`15720`), `Aydın İl Karması` (`15721`), `Kahramanmaraş İl Karması` (`16059`) vb.
+       - **GSGM Olimpik Destek Projesi il karmaları (`7` kayıt — `id=14585, 14587, 14603, 14604, 14606, 14608, 14614`):** `İstanbul-2012 Olmp.Des.Projesi`, `Ankara-2010 Olmp.Des.Projesi`, `İzmir-2012 Olmp.Des.Projesi`, `Kocaeli-2012 Olmp.Des.Projesi`, `Denizli-2012 Olmp.Des Projesi`, `Bursa-2012 Olmp.Des.Projesi`, `Samsun-2012 Olmp.Des.Projesi`.
+       - **TOHM il merkezleri (`7` kayıt — `id=6077..6082, 25723`):** `Tohm Adana`, `Tohm Ankara`, `Tohm Bursa`, `Tohm İzmir`, `Tohm Kayseri`, `Tohm Trabzon`, `THOM`.
      - *Hedef & Plan:*
-       1. Tüm `kulupler` içinde süre (`\d+:\d+`), baraj/kategori (`Bayanlar:`, `Erkekler:`, `MTS`), e-posta (`@`), **diskalifiye/kural açıklamaları** (`SW`, `DQ`, `dönüşünde`, `dokunmadığından`, `hatalı çıkış`, `diskalifiye` vb.), yalnızca rakam/derece veya cümle yapısında olan tüm sahte kulüpleri bağlı `yaris_sonuclari.ham_satir` ve `dosya_adi` ile birlikte dry-run CSV olarak raporla.
-       2. Tekil inceleme ve onay sonrasında sahte kulüplerle birlikte bunlara bağlı sahte sonuç/sporcu kayıtlarını temizle veya ham satırdan gerçek kulübü kurtar.
-  7. **Adım 1.2.7 — ANALİG / İl Karması Takım Kayıtları (Özel Görev):**
-     - *Mevcut Durum:* Anadolu Yıldızlar Ligi (ANALİG) müsabakalarında sporcular bireysel kulüpleri yerine il karması adına yarıştığı için `kulupler` tablosunda `Diyarbakır`, `(T)Diyarbakır`, `Ankara`, `İstanbul` vb. yalnızca il adından oluşan takım kayıtları bulunmaktadır.
-     - *Hedef & Plan:*
-       1. Yalnızca il adı (veya `(T)İlAdı`, `İl Karması`, `İl Takımı`) şeklinde geçen kayıtları ve bunların ANALİG / diğer müsabaka dağılımlarını dry-run CSV olarak raporla.
-       2. Gerçek kulüplerle karışmaması için il karması kayıtlarının nasıl adlandırılacağı/etiketleneceği (ör. `Diyarbakır İl Karması`) veya birleştirileceği kararını netleştir.
+       1. Büyük/küçük harf duyarsız (`(?i)`) olarak yukarıdaki 4 alt grubun tamamını (`135` kayıt) ANALİG / GSGM / SEM / TOHM müsabaka dağılımlarıyla `faz1_adim1_2_7_analig_il_karmasi_dry_run.csv` içinde takip et *(Adım `1.2.2.e` Title Case dönüşümünden sonra da hiçbir kayıt listeden düşmez)*.
+       2. Gerçek kulüplerle karışmaması için il/proje karması kayıtlarının nasıl adlandırılacağı/etiketleneceği (ör. `Diyarbakır İl Karması`) veya birleştirileceği kararını netleştir.
   8. **Adım 1.2.8 — Ferdi / Kulüpsüz (`Ferdi`, `Unattached`, `Bireysel` vb.) Kayıtlar (Özel Görev):**
      - *Mevcut Durum:* Kulüpsüz/bireysel yarışan sporcular için `unattached` (`id=25762`, Burdur/Masterlar), `Ferdi`, `Bireysel` vb. farklı kulüp kayıtları bulunmaktadır.
      - *Hedef & Plan:*

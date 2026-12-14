@@ -18,25 +18,33 @@
    - Yanlış pozitif (false positive) riski sıfırlandığında ve çözüm önerisi doğrulandığında güncelleme uygulanır.
 5. **Adım Sonrası Değişiklik Raporlaması (Audit Trail):**
    - Uygulanan her adım sonrasında; **yapılan işlemi**, **etkilenen/değişen/silinen kayıt sayılarını** ve **değişen kayıtların öncesi/sonrası (before/after) bilgilerini** tutan kalıcı bir rapor (`db_op/raporlar/` altında) oluşturulur.
-6. **Sıralı Bağımlılık (3 Ana Faz):**
+6. **Sıralı Bağımlılık (4 Ana Faz):**
    - **Faz 1 → Kulüpler (`kulupler`):** Önce kulüplerin tüm alanları temizlenir ve kulüp ID'leri tekilleştirilir.
    - **Faz 2 → Sporcular (`sporcular` & `sporcu_kulup_tarihce`):** Temizlenmiş kulüp ID'leri üzerinden sporcular temizlenir ve tekilleştirilir.
    - **Faz 3 → Yarış Sonuçları (`yaris_sonuclari`):** Temizlenmiş kulüp ve sporcu ID'leri üzerinden sonuç kayıtları temizlenir, ardından tüm özet sayaçlar ve tarihçeler yeniden hesaplanıp **Sıfır-Hata Final Denetimi** yapılır.
+   - **Faz 4 → Canlı Veritabanına Geçiş (`yuzme_veritabani.db`):** Birleştirme `id_map` haritaları çıkarılır, temizlik süresince canlı sunucuya eklenen fark (delta) verileri ve sistem tabloları kayıpsız aktarılır, WAL-güvenli atomik değişim ve Redis yenilemesi ile canlıya alınır.
 7. **Veri Kaybını Önleme Kuralı:** Mükerrer kulüp veya sporcu birleştirmelerinde silinecek kayıtlardaki dolu meta/iletişim/konum bilgileri (ör. `adres`, `telefon`, `web_sitesi`, `dogum_yili`, `cinsiyet`) asla çöpe atılmaz; ana kayda aktarılır.
 
 ---
 
 ## 2. Güncel İlerleme Durumu ve Kaldığımız Yer
 
-> **Son Güncelleme:** `2026-12-13` | **Aktif Çalışma DB:** `db_op/yuzme_work.db` (`db_op/yuzme_work.db.gz` üzerinden açılır) | **Mevcut `kulupler` Sayısı:** `10.085` *(başlangıç: `10.262`)*
+> **Son Güncelleme:** `2026-12-14` | **Aktif Çalışma DB:** `db_op/yuzme_work.db` (`db_op/yuzme_work.db.gz` üzerinden açılır) | **Mevcut `kulupler` Sayısı:** `9.302` *(başlangıç: `10.262`)*
 
 - **Aktif Faz:** Faz 1 (`kulupler`)
 - **Tamamlananlar:**
   - [x] **1.1:** Referanssız `11` çöp kulüp silindi (`10.262` → `10.251`)
   - [x] **1.2.1:** Tırnak/noktalama (`7`), `( TK )` (`306`), `(T)/(E)/(K)/(B)` (`77`), `(TK MA)/(TK K)/Tk./Fr ` + sonda `(Tk)/(Ferdi)/(E)/(A)/(B)` + `Tk 15tşal` (`211`) temizlendi/birleştirildi
-  - [x] **1.2.2.a–d:** `llkokul` (`338`), tamamı küçük harf (`15`), `ı`-başlangıç (`82`), `I`-başlangıç→`İ` (`1.186`) uygulandı
-- **Kaldığımız Yer (Sıradaki Adım):**
-  - [ ] **Adım 1.2.2.e — Tamamı BÜYÜK harfli kulüpler (`~1.013` kayıt)** için `--dry-run` CSV raporu hazırlanıp incelenecek.
+  - [x] **1.2.2.a–f:** `llkokul` (`338`), tamamı küçük harf (`15`), `ı`-başlangıç (`82`), `I`-başlangıç→`İ` (`1.186`), tamamı BÜYÜK harf (`679`), bitişik kelimeler/eksik boşluklar (`370`) uygulandı
+  - [x] **1.2.3.a.1–2:** OCR harf/`ue`-`oe`/`ı→i` yazım hataları (`186`: `169` güncelleme + `17` birleştirme; `9.817` → `9.800`) ve 3 katmanlı genel Türkçe karakter kurtarma (`940`: `795` güncelleme + `145` birleştirme; `9.800` → `9.655`) uygulandı
+  - [x] **1.2.3.b.1–2:** Kısaltma açılımları tamamlandı: **1.2.3.b.1** (`677` kayıt; `9.655` → `9.589`) ve **1.2.3.b.2** (`159` kayıt; `9.589` → `9.569`) uygulandı
+  - [x] **1.2.3.c:** Başta/sonda yer alan il eki/kısaltmalarının kaldırılıp doğrulanmış ana kulüplerle birleştirilmesi (`96` birleştirme; `9.569` → `9.473`) uygulandı
+  - [x] **1.2.3.d:** Noktalı ve noktasız kısaltma kullanan kulüplerin temizlenmesi ve birleştirilmesi (`U.A.E`→`UAE`, `K.K.T.C.`↔`KKTC`, `İ.Y.İ.K.`↔`İYİK`, `F.M.V`↔`FMV`, `T.O.B.B.`↔`TOBB`, `G.S.`→`Gençlik Spor`, `A.I.H.Lisesi`→`Anadolu İmam Hatip Lisesi` vb.; `56` kayıt: `46` güncelleme + `9` birleştirme + `1` ana; `9.473` → `9.464`) uygulandı
+  - [x] **1.2.4.a–c:** Tam normalizasyon (`20`; `9.464` → `9.444`), ortak iletişim (`56`; `9.444` → `9.388`) ve `safe_club_stem` kök eşleşmesi (`86` birleştirme + `5` Gordion satır taşması + `3` Kobaş Sakarya düzeltmesi + `16402` hedef ad tamamlama; `9.388` → `9.302`) uygulandı
+  - [x] **1.2.6.a:** Kulüp adlarında yarış skoru/derece kayması olan `232` kulüp / `293` sonuç satırı kurtarıldı (`6` yeni okul/kulüp açıldı, `4` referanssız sahte sporcu silindi; `10.085` → `9.859`)
+  - [x] **Canlı Motor Koruması:** Title Case koruması (`commit 58cd96b`), `1.2.3.b.1–2` kısaltma açılımları (`4c68335`, `6ae951f`), `1.2.3.c` il eki eşleştirmesi (`254943a`) ve `1.2.3.d` noktalı/noktasız kısaltma eşleştirmesi (`b7715be`) `live_engine.py` / `sqlite_tr.py` içinde sunucuda aktif edildi.
+- **Kaldığımız Yer (Öncelikli Sıradaki Adım):**
+  - [ ] **Adım 1.2.4.d (Katman D — `D_YUKSEK_BENZERLIK`):** %90+ bulanık benzerlik adayları arasından farklı kulüp/okul elemeleriyle doğrulanmış mükerrer kayıtların tekil `--dry-run` analizi çıkarılacak.
 
 ---
 
@@ -63,4 +71,8 @@
 
 ### Faz 3: Yarış Sonuçları (`yaris_sonuclari`) ve Final Denetim
 - **Kapsam:** `yaris_sonuclari` tablosunun 33 sütununun tamamı (kimlik/ilişki, kaynak/dosya izleme, yarış meta verileri, derece/performans/ara dereceler, mükerrerlik temizliği ve sıfır-hata final denetimi).
-- **Ayrıntılı Talimat:** [faz3_yaris_sonuclari_cleaning.md](file:///c:/Users/ozz/Desktop/old_result/db_op/faz3_yaris_sonuclari_cleaning.md)
+- **Ayrıntılı Talimat:** [faz3_yaris_sonuclari_cleaning.md](file:///c:/Users/OZDEN/Desktop/old_result/db_op/faz3_yaris_sonuclari_cleaning.md)
+
+### Faz 4: Canlı Veritabanına Geçiş ve Senkronizasyon (Oracle Cloud Prod)
+- **Kapsam:** Kümülatif `kulup_id` / `sporcu_id` eşleme haritası (`id_map`), canlı takip durdurma & WAL-güvenli yedek, snapshot sonrası canlı fark (delta) ve sistem tabloları (`tyf_belgeler`, `baraj_kurallari`, `mobil_uygulama_surumleri`, `auth_*`, `django_*`) birleştirmesi, atomik DB değişimi, Redis `FLUSHDB` + `warmup_redis`, canlı doğrulama (smoke test), rollback garantisi ve parser koruması.
+- **Ayrıntılı Talimat:** [faz4_canli_veritabani_gecis.md](file:///c:/Users/OZDEN/Desktop/old_result/db_op/faz4_canli_veritabani_gecis.md)

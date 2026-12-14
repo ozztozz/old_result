@@ -63,8 +63,8 @@
   - `uyari_notu`: `604.273` `NULL`, **`768.013` boş string (`""`)**.
 - **Taslak Testi:**
   - Tüm süreli `derece` değerlerini yeniden parse edip `derece_saniye` ile `> 0.01 sn` fark olanları tespit et.
-  - `DQ` → `DSQ` standardizasyonu, `derece IS NULL` olan `118` satırın durumu ve `sira`/`baraj`/`uyari_notu` boş stringlerini kontrol et.
-- **Çözüm Önerisi:** `derece` ↔ `derece_saniye` tutarsızlıklarını onar; durum kodlarını (`DSQ`, `DNS`, `DNF`, `EXH`, `Bekleniyor`) standardize et; boş stringleri `NULL`'a çevir.
+  - `DQ` → `DSQ` standardizasyonu, **`disk.` / `td.` ön ekli sporcu kayıtlarından gelen diskalifiye/takım-dışı sonuçlar** (özellikle **`disk.Kaan BEBEK` — `sporcu_id=157766`, `ys_id=1831367`, `ham_satir`: `disk.Kaan BEBEK 13 Dinamik NesillerAkademis2:35.91ulubu ...`** ve diğer `45` `disk.` / `4` `td.` kaydı; diskalifiye olduğu halde `derece` alanına süre yazılmış satırların `DSQ`/`EXH` olarak düzeltilmesi), `derece IS NULL` olan `118` satırın durumu ve `sira`/`baraj`/`uyari_notu` boş stringlerini kontrol et.
+- **Çözüm Önerisi:** `derece` ↔ `derece_saniye` tutarsızlıklarını onar; durum kodlarını (`DSQ`, `DNS`, `DNF`, `EXH`, `Bekleniyor`) ve `disk.`/`td.` kaynaklı diskalifiye satırlarını standardize et; boş stringleri `NULL`'a çevir.
 
 ---
 

@@ -57,7 +57,9 @@ def main():
         n = norm(stripped)
         is_exact_il = n in IL_SET
         has_karma_kw = bool(re.search(r'(?i)(il\s+karmas|karmas[ıi]|analig)', name))
-        if not (is_exact_il or has_karma_kw):
+        has_olmp_proje = bool(re.search(r'(?i)(olmp\.?\s*des|olimpik\s+destek)', name))
+        has_tohm = bool(re.search(r'(?i)\b(tohm|thom)\b', name))
+        if not (is_exact_il or has_karma_kw or has_olmp_proje or has_tohm):
             continue
 
         cur.execute("""
@@ -68,7 +70,16 @@ def main():
             LIMIT 5
         """, (cid,))
         events = " | ".join(r[0] for r in cur.fetchall() if r[0])
-        cat = "IL_KARMASI_KW" if has_karma_kw else ("ONEKLI_IL_ADI" if stripped != name else "SADECE_IL_ADI")
+        if has_olmp_proje:
+            cat = "OLMP_DESTEK_PROJESI"
+        elif has_tohm:
+            cat = "TOHM_MERKEZI"
+        elif has_karma_kw:
+            cat = "IL_KARMASI_KW"
+        elif stripped != name:
+            cat = "ONEKLI_IL_ADI"
+        else:
+            cat = "SADECE_IL_ADI"
         findings.append((cid, name, cat, il, okul_mu, ys_cnt, sp_cnt, tr_cnt, events))
 
     out_csv = REPORT_DIR / "faz1_adim1_2_7_analig_il_karmasi_dry_run.csv"
