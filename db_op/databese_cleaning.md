@@ -44,7 +44,11 @@
   - [x] **1.2.6.a:** Kulüp adlarında yarış skoru/derece kayması olan `232` kulüp / `293` sonuç satırı kurtarıldı (`6` yeni okul/kulüp açıldı, `4` referanssız sahte sporcu silindi; `10.085` → `9.859`)
   - [x] **Canlı Motor Koruması:** Title Case koruması (`commit 58cd96b`), `1.2.3.b.1–2` kısaltma açılımları (`4c68335`, `6ae951f`), `1.2.3.c` il eki eşleştirmesi (`254943a`) ve `1.2.3.d` noktalı/noktasız kısaltma eşleştirmesi (`b7715be`) `live_engine.py` / `sqlite_tr.py` içinde sunucuda aktif edildi.
 - **Kaldığımız Yer (Öncelikli Sıradaki Adım):**
-  - [ ] **Adım 1.2.4.d (Katman D — `D_YUKSEK_BENZERLIK`):** %90+ bulanık benzerlik adayları arasından farklı kulüp/okul elemeleriyle doğrulanmış mükerrer kayıtların tekil `--dry-run` analizi çıkarılacak.
+  - [ ] **Adım 1.2.4.d — Kademeli Benzerlik ve İleri Seviye Mükerrer Birleştirme (4 Alt Adım):**
+    - [ ] **1.2.4.d.1 (Basit Regex, Kesin Kural & `30`-Karakter Kesik Önek Eşleşmeleri):** Bitişik/ayrık (`Gençlik Spor`↔`Gençlikspor`), kesik son ekler (`Ortaoku`↔`Ortaokulu`, `İlkok`↔`İlkokulu`, `Kolej`↔`Koleji`, `Lises`↔`Lisesi`, `Kulüb`↔`Kulübü`), PDF `30`-karakter kesik önek (`startswith` + `il`), baştaki `Özel` farkı ve 1 harf yazım farkları
+    - [ ] **1.2.4.d.2 (Kademeli Fuzzy Eşleştirme — %95+ → %90–94):** Aynı il, aynı okul kademesi, aynı sayısal kod + `adres`/konum ve ortak sporcu doğrulamasıyla kademeli eşik taraması
+    - [ ] **1.2.4.d.3 (İleri Seviye Token-Set & Kurum Alias Eşleştirme):** `rapidfuzz` (`token_set_ratio`, `token_sort_ratio`, `partial_ratio`) + Kurum Alias Sözlüğü (`FMV`↔`Fevziye Mektepleri Vakfı`, `TED`↔`Türk Eğitim Derneği`, `ODTÜ`↔`Orta Doğu Teknik Üniversitesi`, `İTÜ`, `İBB` vb.)
+    - [ ] **1.2.4.d.4 (Final Ortak Sporcu Havuzu Kontrolü):** `yaris_sonuclari` / `sporcu_kulup_tarihce` üzerinden yüksek sporcu kesişimi gösteren kulüplerin son kontrolü *(kulüp transferi ile okul–kulüp ayrımı elenerek)*
 
 ---
 

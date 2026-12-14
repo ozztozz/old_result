@@ -26,7 +26,10 @@
 - [x] **1.2.4.a (Katman A — Tam normalizasyon eşleşmesi)** — `20` çift birleştirildi + `5` hedef ad düzeltildi (`faz1_adim1_2_4_a_tam_normalizasyon_uygulanan.csv`)
 - [x] **1.2.4.b (Katman B — Ortak iletişim bilgisi)** — Doğrulanmış `56` çift birleştirildi (`faz1_adim1_2_4_b_ortak_iletisim_uygulanan.csv`)
 - [x] **1.2.4.c (Katman C — `safe_club_stem` kök eşleşmesi)** — `86` çift birleştirildi (`5` Gordion + `3` Kobaş Sakarya düzeltmesi dahil; `faz1_adim1_2_4_c_kok_eslesme_uygulanan.csv`)
-- [ ] **1.2.4.d (Katman D — Yüksek benzerlik: %90+ bulanık benzerlik; farklı kulüp elemeleriyle)** ← **KALDIĞIMIZ YER**
+- [ ] **1.2.4.d.1 (Katman D.1 — Basit Regex, Kesin Kural & `30`-Karakter Kesik Önek Eşleşmeleri — dry-run hazır: `faz1_adim1_2_4_d_1_regex_kesik_onek_dry_run.csv`, `171` aday)** ← **KALDIĞIMIZ YER**
+- [ ] **1.2.4.d.2 (Katman D.2 — Kademeli Fuzzy Eşleştirme: %95+ → %90–94; adres/ilçe & ortak sporcu doğrulamasıyla)**
+- [ ] **1.2.4.d.3 (Katman D.3 — İleri Seviye `rapidfuzz` Token-Set + Kurum Alias Sözlüğü: `FMV`, `TED`, `ODTÜ`, `İTÜ`, `İBB`)**
+- [ ] **1.2.4.d.4 (Katman D.4 — Final Ortak Sporcu Havuzu Kontrolü: yüksek `sporcu_id` kesişimi)**
 - [ ] **1.2.3.c (Başta/sonda yer alan il adı & il kısaltmalarının kaldırılıp ana kulüple eşleştirilmesi: `İst. Enka`, `İst. FMV Işık` vb.)**
 - [ ] **1.2.3.d (Noktalı ve noktasız kısaltma kullanan kulüplerin tespiti, birleştirilmesi & canlı tarama kontrolü: `U.A.E`↔`UAE`, `K.K.T.C.`↔`KKTC`, `V.A.M.O.S.`↔`Vamos` vb.)**
 - [ ] **1.2.4 (Mükerrer kulüp birleştirme)**
@@ -109,7 +112,11 @@
      - **1.2.4.a — Katman A (`A_TAM_NORMALIZASYON`, `20` çift):** Noktalama/boşluk/büyük-küçük harf/Türkçe katlama sonrası birebir aynı olanlar.
      - **1.2.4.b — Katman B (`B_ORTAK_ILETISIM`, `116` çift):** Aynı `telefon`, `instagram` veya `web_sitesi` paylaşan kulüpler *(ortak antrenör/il temsilcisi telefonu ve okul-kulüp ayrımı korunarak)*.
      - **1.2.4.c — Katman C (`C_KOK_ESLESME`, `124` çift):** Aynı `safe_club_stem` kökü paylaşan kulüpler *(ANALİG il takımları ve farklı il kulüpleri hariç tutularak)*.
-     - **1.2.4.d — Katman D (`D_YUKSEK_BENZERLIK`, `212` çift):** %90+ bulanık benzerlik adayları *(farklı okul/kulüp elemeleriyle tekil incelenerek)*.
+     - **1.2.4.d — Katman D (`D_YUKSEK_BENZERLIK` — Kademeli 4 Alt Adım):**
+       - **1.2.4.d.1 (Basit Regex, Kesin Kural & `30`-Karakter Kesik Önek Eşleşmeleri):** Bitişik/ayrık (`Gençlik Spor`↔`Gençlikspor`), kesik son ekler (`Ortaoku`↔`Ortaokulu`, `İlkok`↔`İlkokulu`, `Kolej`↔`Koleji`, `Lises`↔`Lisesi`, `Kulüb`↔`Kulübü`), PDF `30`-karakter kesik önek (`startswith` + `il`), `Özel` ön eki farkı ve tek harfli kesin yazım farkları.
+       - **1.2.4.d.2 (Kademeli Fuzzy Eşleştirme):** Önce **%95+** eşiği, ardından **%90–94** eşiği (aynı il, aynı okul kademesi, aynı sayısal kod, `adres`/konum ve ortak sporcu sinyaliyle).
+       - **1.2.4.d.3 (İleri Seviye Kütüphane + Kurum Alias Eşleştirme):** `rapidfuzz` (`token_set_ratio`, `token_sort_ratio`, `partial_ratio`) + Kurum Alias Sözlüğü (`FMV`↔`Fevziye Mektepleri Vakfı`, `TED`↔`Türk Eğitim Derneği`, `ODTÜ`↔`Orta Doğu Teknik Üniversitesi`, `İTÜ`, `İBB` vb.) ve alt-küme farkları (`Ted Ankara Koleji V. Ö. L.` vb.).
+       - **1.2.4.d.4 (Final Ortak Sporcu Havuzu Kontrolü):** `yaris_sonuclari` / `sporcu_kulup_tarihce` üzerinden yüksek sporcu kesişimi gösteren kulüplerin son kontrolü *(kulüp transferleri ve okul–kulüp geçişleri ayrılarak kalan gizli mükerrerlerin yakalanması)*.
      - *Çözüm:* Her alt katman tekil `--dry-run` onayıyla birleştirilir; birleştirme sırasında diğer alanlardaki (`adres`, `telefon`, `web_sitesi` vb.) dolu veriler kaybedilmeden ana kayda aktarılır.
   5. **Adım 1.2.5 — Maskeli Kulüp Kayıtları (Güncel/Canlı Kayıtlar — Özel Görev):**
      - *Mevcut Durum:* `kulupler` içinde `*` içeren **`12` güncel kayıt** bulunmaktadır (`2026-11-27` ve `2026-12-08` `CANLI_SONUC` kaynaklı; Samsun `5`, Balıkesir `6`, Mersin `1`). Ayrıca `id=10195` (`'s y'`) örneğinde olduğu gibi, **kulüp adında hiç `*` bulunmadığı halde** `Maskeli sporcu (...)` kaydına bağlı güncel maskeli kulüpler de vardır. Bu kayıtlarda OCR hatası beklenmez; KVKK/PDF maskelemesi kaynaklıdır.
