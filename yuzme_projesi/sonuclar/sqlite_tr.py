@@ -210,6 +210,12 @@ def safe_club_stem(name: str) -> str:
     """Ek/unvan kelimelerini temizleyerek güvenli kulüp kökünü döner."""
     s = unicodedata.normalize("NFC", name or "").replace("\u0307", "")
     s = tr_fold(s)
+    # Çok harfli noktalı kısaltmaları birleştir: "v.a.m.o.s." -> "vamos", "k.k.t.c." -> "kktc"
+    s = re.sub(
+        r"(?<![a-z0-9])(?:[a-z]\.\s*){2,}[a-z]?\.?(?![a-z0-9])",
+        lambda m: re.sub(r"[.\s]+", "", m.group(0)) + " ",
+        s,
+    )
     s = re.sub(r"[.\-,/()]+", " ", s)
     s = re.sub(r"(spor|sporlari|yuzme|genclik)(kulub[ui]?|klub[ui]?|ihtisas)", r"\1 \2", s)
     s = re.sub(r"\s+", " ", s).strip()
@@ -234,7 +240,7 @@ _CLUB_UPPER_ACRONYMS = {
     "İO", "İ.O.", "İ.Ö.O.", "İ.Ö.O", "O.O.", "O.O", "Ö.O.", "A.L.", "A.L",
     "E.K.", "TD", "YİBO", "PEV", "YKM", "TCK", "TYF", "MHK", "SC", "WPSC", "PYA",
     "İBB", "İMKB", "İTO", "İ.T.O.", "İELEV", "SEV", "S.E.V.", "OSB", "BTSO",
-    "BŞB", "B.Ş.B.", "VKV", "V.K.V", "V.K.V.", "ECA", "E.C.A", "U.A.E", "JUG", "LFG",
+    "BŞB", "B.Ş.B.", "VKV", "V.K.V", "V.K.V.", "ECA", "E.C.A", "U.A.E", "UAE", "JUG", "LFG",
     "II", "II.", "III", "III.", "IV", "IV.",
 }
 

@@ -313,4 +313,20 @@ def test_get_or_resolve_canonical_club_never_creates_all_caps_and_matches_existi
     assert cr_ay is True
     assert adana_yz.kulup_adi == "Adana Yüzme Spor Kulübü"
 
+    # 5. 1.2.3.d noktalı/noktasız kısaltma eşleştirmesi (V.A.M.O.S. <-> Vamos, K.K.T.C. <-> KKTC, U.A.E)
+    from sonuclar.sqlite_tr import safe_club_stem
+    from sonuclar.live_engine import clean_and_expand_club_name
+
+    assert safe_club_stem("V.A.M.O.S.") == "vamos"
+    assert safe_club_stem("K.K.T.C.") == "kktc"
+    assert clean_and_expand_club_name("V.A.M.O.S.") == "Vamos"
+    assert clean_and_expand_club_name("U.A.E") == "UAE"
+    assert clean_and_expand_club_name("Trabzon Yeşilovaspor Köyü G.S. Kulübü") == "Trabzon Yeşilovaspor Köyü Gençlik Spor Kulübü"
+
+    vamos = Kulup.objects.create(kulup_adi="Vamos", okul_mu=0)
+    m_vamos, cr_vm = get_or_resolve_canonical_club("V.A.M.O.S.")
+    assert cr_vm is False
+    assert m_vamos.id == vamos.id
+
+
 

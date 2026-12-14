@@ -1117,6 +1117,62 @@ def clean_and_expand_club_name(name: str) -> str:
     ]
     for pat, rep in expansions:
         name = re.sub(pat, rep, name, flags=re.IGNORECASE)
+    # 1.2.3.d: Çok harfli noktalı kısaltmalar (U.A.E -> UAE, K.K.T.C. -> KKTC, V.A.M.O.S. -> Vamos vb.)
+    dotted_canonical = {
+        "vamos": "Vamos",
+        "uae": "UAE",
+        "kktc": "KKTC",
+        "iyik": "İYİK",
+        "aysi": "AYSİ",
+        "tedas": "TEDAŞ",
+        "tsyd": "TSYD",
+        "tdi": "TDİ",
+        "itu": "İTÜ",
+        "imkb": "İMKB",
+        "ito": "İTO",
+        "omu": "OMÜ",
+        "gsim": "GSİM",
+        "vkv": "VKV",
+        "sev": "SEV",
+        "eca": "ECA",
+        "tobb": "TOBB",
+        "ted": "TED",
+        "issk": "İSSK",
+        "meb": "MEB",
+        "odtu": "ODTÜ",
+        "dsi": "DSİ",
+        "ibb": "İBB",
+        "osb": "OSB",
+        "btso": "BTSO",
+    }
+
+    name = re.sub(rf"(?<![A-Za-zÇĞİÖŞÜçğıöşü.])G\.S\.(?=\s|$|[-,/)])", "Gençlik Spor", name, flags=re.IGNORECASE)
+    name = re.sub(r"A\.I\.H\.Lisesi\b", "Anadolu İmam Hatip Lisesi", name, flags=re.IGNORECASE)
+    name = re.sub(r"O\.O\.\(FERD\b\.?", "Ortaokulu", name, flags=re.IGNORECASE)
+
+    from .sqlite_tr import tr_fold
+
+    def _repl_dotted(m):
+        raw = m.group(0)
+        letters = re.sub(r"[.\s]+", "", raw)
+        if len(letters) < 2:
+            return raw
+        key = tr_fold(letters)
+        if key in dotted_canonical:
+            rep = dotted_canonical[key]
+        elif letters.isupper():
+            rep = letters
+        else:
+            rep = format_club_display_name(letters)
+        return rep + (" " if raw.endswith(".") else "")
+
+    dotted_re = re.compile(
+        r"(?<![A-Za-zÇĞİÖŞÜçğıöşü])(?:[A-Za-zÇĞİÖŞÜçğıöşü]\.\s*){2,}[A-Za-zÇĞİÖŞÜçğıöşü]?\.?(?![A-Za-zÇĞİÖŞÜçğıöşü])"
+    )
+    if dotted_re.search(name):
+        name = dotted_re.sub(_repl_dotted, name)
+        name = re.sub(r"([A-ZÇĞİÖŞÜ]{2,})\.([A-Za-zÇĞİÖŞÜçğıöşü])", r"\1 \2", name)
+
     name = re.sub(r"\bEğitim\s+Eğitim\b", "Eğitim", name, flags=re.IGNORECASE)
     name = re.sub(r"\s+([,)])", r"\1", name)
     return format_club_display_name(re.sub(r"\s+", " ", name.strip()))
