@@ -1,0 +1,46 @@
+﻿id,sinif,onceki_kulup_adi,yeni_kulup_adi,islem,hedef_id,aktarilan_ys,aktarilan_sp,aktarilan_tr
+3198,ISIM_GUNCELLE,İda Gençlik Ve Spor Kulübü Balıkesir,İda Gençlik Ve Spor Kulübü,GUNCELLENDI,,292,17,31
+8972,ISIM_GUNCELLE,Alfa Swim Tokat,Alfa Swim,GUNCELLENDI,,51,9,9
+12519,ISIM_GUNCELLE,Mimar Sinan Güzel Sanatlar Üniversitesi İstanbul,Mimar Sinan Güzel Sanatlar Üniversitesi,GUNCELLENDI,,4,0,0
+13167,ISIM_GUNCELLE,Pamukkale Spor Kulübü Denizli,Pamukkale Spor Kulübü,GUNCELLENDI,,2,0,0
+13175,ISIM_GUNCELLE,Akdeniz Yüzme İhtisas Kulübü Antalya,Akdeniz Yüzme İhtisas Kulübü,GUNCELLENDI,,100,22,0
+13207,ISIM_GUNCELLE,Çınarlıspor Adana,Çınarlıspor,GUNCELLENDI,,20,5,0
+13208,ISIM_GUNCELLE,Botaşspor Hatay,Botaşspor,GUNCELLENDI,,57,20,0
+13210,ISIM_GUNCELLE,Türkiyemspor Malatya,Türkiyemspor,GUNCELLENDI,,4,3,0
+13218,ISIM_GUNCELLE,Tekelspor Malatya,Tekelspor,GUNCELLENDI,,3,2,0
+13220,ISIM_GUNCELLE,Doğuşspor Malatya,Doğuşspor,GUNCELLENDI,,2,0,0
+13244,ISIM_GUNCELLE,Gazi Bld.Samsun,Gazi Bld.,GUNCELLENDI,,25,3,1
+13253,ISIM_GUNCELLE,TEDAŞ Edm.Hatay,TEDAŞ Edm.,GUNCELLENDI,,86,8,0
+13257,ISIM_GUNCELLE,Hekimsan Adana,Hekimsan,GUNCELLENDI,,60,11,0
+13332,ISIM_GUNCELLE,YILMAZ HEKİMSAN ADANA,YILMAZ HEKİMSAN,GUNCELLENDI,,1,1,0
+13388,ISIM_GUNCELLE,OMÜ-SAS Samsun,OMÜ-SAS,GUNCELLENDI,,36,15,9
+13413,ISIM_GUNCELLE,Çınarlı Spor Kulübü Adana,Çınarlı Spor Kulübü,GUNCELLENDI,,13,6,3
+13745,ISIM_GUNCELLE,Rota Gençlik Ve Spor Kulübü Kütahya,Rota Gençlik Ve Spor Kulübü,GUNCELLENDI,,1,0,0
+13807,BIRLESTIR_AYNI_IL,Ayıntap Gençlik Ve Spor Kulübü Gaziantep,Ayıntap Gençlik Ve Spor Kulübü,BIRLESTIRILDI,1191,38,7,0
+13941,ISIM_GUNCELLE,PAMUKKALE Ü N İ.DENİZLİ,PAMUKKALE Ü N İ.,GUNCELLENDI,,71,7,0
+13998,BIRLESTIR_AYNI_IL,Slam Spor Kulübü İzmir,Slam Spor Kulübü,BIRLESTIRILDI,13022,12,0,0
+14006,ISIM_GUNCELLE,PEV Kolej Spor Kulübü Denizli,PEV Kolej Spor Kulübü,GUNCELLENDI,,4,1,0
+14039,BIRLESTIR_AYNI_IL,Arkas Spor Kulübü İzmir,Arkas Spor Kulübü,BIRLESTIRILDI,14315,8,1,1
+14079,ISIM_GUNCELLE,TÜRKİYE DENİZCİLİK İŞ L T.İZMİR,TÜRKİYE DENİZCİLİK İŞ L T.,GUNCELLENDI,,2,0,0
+14159,ISIM_GUNCELLE,Han Batur S.İstanbul,Han Batur S.,GUNCELLENDI,,16,1,1
+14200,ISIM_GUNCELLE,Yenimahalle S.Ankara,Yenimahalle S.,GUNCELLENDI,,5,1,0
+14207,BIRLESTIR_AYNI_IL,Apeyk Ankara,Apeyk,BIRLESTIRILDI,14882,7,3,0
+14228,ISIM_GUNCELLE,Yüzme İhtisas K.Ankara,Yüzme İhtisas K.,GUNCELLENDI,,1,1,0
+14232,BIRLESTIR_AYNI_IL,İzmit Spor Dünyası Kocaeli,İzmit Spor Dünyasi,BIRLESTIRILDI,14547,1,1,1
+14237,ISIM_GUNCELLE,ÖZPINAR ŞİRİNTEPE SPOR KULÜBÜ KOCAELİ,ÖZPINAR ŞİRİNTEPE SPOR KULÜBÜ,GUNCELLENDI,,1,1,0
+14238,ISIM_GUNCELLE,Çenesuyu Plajyolu S.Kocaeli,Çenesuyu Plajyolu S.,GUNCELLENDI,,1,1,0
+14244,ISIM_GUNCELLE,Avrasya Spor Kulübü İstanbul,Avrasya Spor Kulübü,GUNCELLENDI,,38,7,2
+14624,ISIM_GUNCELLE,Hitit Gençlik Ankara,Hitit Gençlik,GUNCELLENDI,,4,0,0
+14817,ISIM_GUNCELLE,Ayberk Karaman,Ayberk,GUNCELLENDI,,1,0,0
+14872,ISIM_GUNCELLE,Faroz Yüzme Spor Kulübü Kayseri,Faroz Yüzme Spor Kulübü,GUNCELLENDI,,31,0,0
+15204,BIRLESTIR_AYNI_IL,Ghsk Denizli,Ghsk,BIRLESTIRILDI,14890,12,0,0
+15349,BIRLESTIR_AYNI_IL,Kulvar Spor Ankara,Kulvar Spor,BIRLESTIRILDI,15303,36,1,1
+15888,ISIM_GUNCELLE,Sevinç Ortaokulu Diyarbakır,Sevinç Ortaokulu,GUNCELLENDI,,36,5,0
+15891,ISIM_GUNCELLE,Özel Pınar Ortaokulu Çorum,Özel Pınar Ortaokulu,GUNCELLENDI,,1,0,0
+15930,BIRLESTIR_AYNI_IL,Cemil Özgür Ortaokulu Diyarbakır,Cemil Özgür Ortaokulu,BIRLESTIRILDI,1872,1,1,0
+15934,ISIM_GUNCELLE,İngiliz Kültür Derneği Diyarbakır,İngiliz Kültür Derneği,GUNCELLENDI,,2,1,0
+16117,BIRLESTIR_AYNI_IL,Kardelen Ortaokulu YALOVA,Kardelen Ortaokulu,BIRLESTIRILDI,3764,1,0,0
+16132,BIRLESTIR_AYNI_IL,Saffet Çam Ortaokulu YALOVA,Saffet Çam Ortaokulu,BIRLESTIRILDI,5342,1,0,0
+16157,ISIM_GUNCELLE,İmam Hatip Orta Okulu Niğde,İmam Hatip Orta Okulu,GUNCELLENDI,,2,0,0
+16268,ISIM_GUNCELLE,Olimpiyat Yüzme Kulübü Kırıkkale,Olimpiyat Yüzme Kulübü,GUNCELLENDI,,2,1,1
+16607,ISIM_GUNCELLE,Emine Örnek Bursa,Emine Örnek,GUNCELLENDI,,4,1,1

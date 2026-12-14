@@ -29,7 +29,7 @@
 
 ## 2. Güncel İlerleme Durumu ve Kaldığımız Yer
 
-> **Son Güncelleme:** `2026-12-14` | **Aktif Çalışma DB:** `db_op/yuzme_work.db` (`db_op/yuzme_work.db.gz` üzerinden açılır) | **Mevcut `kulupler` Sayısı:** `9.302` *(başlangıç: `10.262`)*
+> **Son Güncelleme:** `2026-12-14` | **Aktif Çalışma DB:** `db_op/yuzme_work.db` (`db_op/yuzme_work.db.gz` üzerinden açılır) | **Mevcut `kulupler` Sayısı:** `8.802` *(başlangıç: `10.262`)*
 
 - **Aktif Faz:** Faz 1 (`kulupler`)
 - **Tamamlananlar:**
@@ -40,15 +40,16 @@
   - [x] **1.2.3.b.1–2:** Kısaltma açılımları tamamlandı: **1.2.3.b.1** (`677` kayıt; `9.655` → `9.589`) ve **1.2.3.b.2** (`159` kayıt; `9.589` → `9.569`) uygulandı
   - [x] **1.2.3.c:** Başta/sonda yer alan il eki/kısaltmalarının kaldırılıp doğrulanmış ana kulüplerle birleştirilmesi (`96` birleştirme; `9.569` → `9.473`) uygulandı
   - [x] **1.2.3.d:** Noktalı ve noktasız kısaltma kullanan kulüplerin temizlenmesi ve birleştirilmesi (`U.A.E`→`UAE`, `K.K.T.C.`↔`KKTC`, `İ.Y.İ.K.`↔`İYİK`, `F.M.V`↔`FMV`, `T.O.B.B.`↔`TOBB`, `G.S.`→`Gençlik Spor`, `A.I.H.Lisesi`→`Anadolu İmam Hatip Lisesi` vb.; `56` kayıt: `46` güncelleme + `9` birleştirme + `1` ana; `9.473` → `9.464`) uygulandı
-  - [x] **1.2.4.a–c:** Tam normalizasyon (`20`; `9.464` → `9.444`), ortak iletişim (`56`; `9.444` → `9.388`) ve `safe_club_stem` kök eşleşmesi (`86` birleştirme + `5` Gordion satır taşması + `3` Kobaş Sakarya düzeltmesi + `16402` hedef ad tamamlama; `9.388` → `9.302`) uygulandı
+  - [x] **1.2.4.a–d.1:** Tam normalizasyon (`20`; `9.464` → `9.444`), ortak iletişim (`56`; `9.444` → `9.388`), `safe_club_stem` kök eşleşmesi (`86` birleştirme; `9.388` → `9.302`) ve **1.2.4.d.1** regex/kesik önek/Özel farkı (`171` birleştirme; `9.302` → `9.131`) uygulandı
   - [x] **1.2.6.a:** Kulüp adlarında yarış skoru/derece kayması olan `232` kulüp / `293` sonuç satırı kurtarıldı (`6` yeni okul/kulüp açıldı, `4` referanssız sahte sporcu silindi; `10.085` → `9.859`)
   - [x] **Canlı Motor Koruması:** Title Case koruması (`commit 58cd96b`), `1.2.3.b.1–2` kısaltma açılımları (`4c68335`, `6ae951f`), `1.2.3.c` il eki eşleştirmesi (`254943a`) ve `1.2.3.d` noktalı/noktasız kısaltma eşleştirmesi (`b7715be`) `live_engine.py` / `sqlite_tr.py` içinde sunucuda aktif edildi.
+  - [x] **1.2.6.b:** Doğum yılı taşmaları (`9`), paralimpik `S/SB/SM` (`59`), `event=1132/1133/1146` soyadı taşması (`52`), baraj/DSQ/puan/e-posta/istatistik (`21`) ve `event=1120` 2007 kurtarma (`96` eşleşen + `162` tam ad + `145` sahte kulüp silme) uygulandı (`9.104` → `8.865`)
+  - [x] **1.2.7:** ANALİG/İl Karması (`58` kayıt, `46` birleştirme → `<İl> İl Karması`) ve TOHM/Olimpik Destek (`8` kayıt) standardize edildi (`8.865` → `8.819`)
+  - [x] **1.2.8:** Ferdi/Unattached/Bireysel kayıtları `<İl> Ferdi` + `Ferdi` (`il=NULL`) standardına çekildi (`73` işlem, `13` birleştirme; `8.819` → `8.806`)
+  - [x] **1.2.9:** `144` yabancı kulüpte `il='Yurtdışı'` standardize edildi + `4` mükerrer birleştirildi (`8.806` → `8.802`)
 - **Kaldığımız Yer (Öncelikli Sıradaki Adım):**
-  - [ ] **Adım 1.2.4.d — Kademeli Benzerlik ve İleri Seviye Mükerrer Birleştirme (4 Alt Adım):**
-    - [ ] **1.2.4.d.1 (Basit Regex, Kesin Kural & `30`-Karakter Kesik Önek Eşleşmeleri):** Bitişik/ayrık (`Gençlik Spor`↔`Gençlikspor`), kesik son ekler (`Ortaoku`↔`Ortaokulu`, `İlkok`↔`İlkokulu`, `Kolej`↔`Koleji`, `Lises`↔`Lisesi`, `Kulüb`↔`Kulübü`), PDF `30`-karakter kesik önek (`startswith` + `il`), baştaki `Özel` farkı ve 1 harf yazım farkları
-    - [ ] **1.2.4.d.2 (Kademeli Fuzzy Eşleştirme — %95+ → %90–94):** Aynı il, aynı okul kademesi, aynı sayısal kod + `adres`/konum ve ortak sporcu doğrulamasıyla kademeli eşik taraması
-    - [ ] **1.2.4.d.3 (İleri Seviye Token-Set & Kurum Alias Eşleştirme):** `rapidfuzz` (`token_set_ratio`, `token_sort_ratio`, `partial_ratio`) + Kurum Alias Sözlüğü (`FMV`↔`Fevziye Mektepleri Vakfı`, `TED`↔`Türk Eğitim Derneği`, `ODTÜ`↔`Orta Doğu Teknik Üniversitesi`, `İTÜ`, `İBB` vb.)
-    - [ ] **1.2.4.d.4 (Final Ortak Sporcu Havuzu Kontrolü):** `yaris_sonuclari` / `sporcu_kulup_tarihce` üzerinden yüksek sporcu kesişimi gösteren kulüplerin son kontrolü *(kulüp transferi ile okul–kulüp ayrımı elenerek)*
+  - [ ] **1.2.5 (Maskeli kulüpler)** → **1.2.4.d.2–d.4 (Kademeli Fuzzy, Token-Set & Ortak Sporcu)**
+  - [ ] **Adım 1.2.4.d.2–d.4 (Kademeli Fuzzy Eşleştirme, Token-Set & Ortak Sporcu Havuzu):** Kesin/bilinen temizlikler bittikten sonra en sona bırakıldı.
 
 ---
 

@@ -203,7 +203,55 @@ def is_ferdi_club(club_name: str) -> bool:
     if not club_name:
         return False
     folded = re.sub(r"\s+", " ", tr_fold(club_name)).strip()
-    return folded == "ferdi" or folded.startswith("ferdi ")
+    return (
+        folded in ("ferdi", "unattached", "bireysel")
+        or folded.startswith("ferdi ")
+        or folded.startswith("ferdi-")
+        or folded.startswith("ferdi(")
+        or folded.endswith(" ferdi")
+        or folded.endswith("-ferdi")
+    )
+
+
+def canonicalize_ferdi_club(club_name: str):
+    """Ferdi/Unattached/Bireysel kulüp adını ('<İl> Ferdi', '<İl>') veya ('Ferdi', None) olarak döndürür.
+
+    Okul veya normal kulüp adıysa (ör. 'Ö.Beyoğlu Saint Benoit Fransız Lisesi Ferdi') None döner.
+    İl bilgisi bulunamazsa il değeri None döner.
+    """
+    if not club_name or not is_ferdi_club(club_name):
+        return None
+    folded = re.sub(r"\s+", " ", tr_fold(club_name)).strip()
+    if any(k in folded for k in ("lise", "ortaokul", "ilkokul", "kolej", "okul", "universite", "kulub", "spor kul")):
+        return None
+    if folded in ("ferdi", "unattached", "bireysel", "ferdi sporcu", "ferdi lisans", "ferdi lisansli sporcu"):
+        return ("Ferdi", None)
+    if "istanbul anadolu" in folded:
+        return ("İstanbul Anadolu Ferdi", "İstanbul")
+    if "istanbul avrupa" in folded:
+        return ("İstanbul Avrupa Ferdi", "İstanbul")
+
+    # Başta/sonda Ferdi, Lisanslı Sporcu, parantez/tire temizle
+    cleaned = re.sub(r"(?i)(\bferd[iı]\b|lisansl[ıi]\s*sporcu|sporcu|\(|\)|\-)", " ", club_name)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    if not cleaned:
+        return ("Ferdi", None)
+
+    il_std = normalize_il_adi(cleaned)
+    if il_std and tr_fold(il_std) in _IL_FOLD_MAP:
+        return (f"{il_std} Ferdi", il_std)
+
+    # Bilinen ilçe/bölge ferdi istisnaları
+    c_fold = tr_fold(cleaned)
+    if c_fold == "alanya":
+        return ("Alanya Ferdi", "Antalya")
+    if c_fold == "manavgat":
+        return ("Manavgat Ferdi", "Antalya")
+    if c_fold == "marmaris":
+        return ("Marmaris Ferdi", "Muğla")
+
+    # İl bilgisi bulunamazsa il=None bırak
+    return (f"{format_club_display_name(cleaned)} Ferdi", None)
 
 
 def safe_club_stem(name: str) -> str:

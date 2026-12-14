@@ -1,0 +1,172 @@
+﻿id,eski_ad,il,yaris_sayisi,kural,islem,hedef_id,hedef_ad,hedef_il,hedef_yaris_sayisi,neden
+13143,Denizli Gençlik Spor,Denizli,16,1_BITISIK_AYRIK,BIRLESTIR_REGEX_KESIK,13417,Denizli Gençlikspor,Denizli,73,compact='denizli genclikspor'
+7078,Özel Antalya Lara Bahçeşehir İlkok,Antalya,94,2_KESIK_SON_EK,BIRLESTIR_REGEX_KESIK,7080,Özel Antalya Lara Bahçeşehir İlkokulu,Antalya,375,ozel antalya lara bahcesehir ilkok -> ozel antalya lara bahcesehir ilkokulu
+12111,Servergazi İmam Hatip Ort,Denizli,11,2_KESIK_SON_EK,BIRLESTIR_REGEX_KESIK,5519,Servergazi İmam Hatip Ortaokulu,Denizli,20,servergazi imam hatip ort -> servergazi imam hatip ortaokulu
+12817,Mimar Sinan Ort,Trabzon,2,2_KESIK_SON_EK,BIRLESTIR_REGEX_KESIK,4624,Mimar Sinan Ortaokulu,,6,mimar sinan ort -> mimar sinan ortaokulu
+13676,Antalya Koleji Spor Kulüb,,634,2_KESIK_SON_EK,BIRLESTIR_REGEX_KESIK,14453,Antalya Koleji Spor Kulübü,Antalya,307,antalya koleji spor kulub -> antalya koleji spor kulubu
+15816,İstanbul- Özel Üsküdar SEV Ort,İstanbul,1,2_KESIK_SON_EK,BIRLESTIR_REGEX_KESIK,16134,İstanbul- Özel Üsküdar Sev Ortaokulu,İstanbul,3,istanbul ozel uskudar sev ort -> istanbul ozel uskudar sev ortaokulu
+16530,Özel Emine Örnek Anadolu Lises,,21,2_KESIK_SON_EK,BIRLESTIR_REGEX_KESIK,18481,Özel Emine Örnek Anadolu Lisesi,Bursa,1,ozel emine ornek anadolu lises -> ozel emine ornek anadolu lisesi
+16886,Özel Eryaman Düşünür Anadolu Lise,Ankara,2,2_KESIK_SON_EK,BIRLESTIR_REGEX_KESIK,16916,Özel Eryaman Düşünür Anadolu Lisesi,Ankara,4,ozel eryaman dusunur anadolu lise -> ozel eryaman dusunur anadolu lisesi
+17040,Ted Ankara Koleji Vakfı Özel Ortaoku,Bursa,6,2_KESIK_SON_EK,BIRLESTIR_REGEX_KESIK,5928,Ted Ankara Koleji Vakfı Özel Ortaokulu,,829,ted ankara koleji vakfi ozel ortaoku -> ted ankara koleji vakfi ozel ortaokulu
+18130,Alanya Feyzi Alaettinoğlu Anadolu Lises,Antalya,1,2_KESIK_SON_EK,BIRLESTIR_REGEX_KESIK,26069,Alanya Feyzi Alaettinoğlu Anadolu Lisesi,Antalya,0,alanya feyzi alaettinoglu anadolu lises -> alanya feyzi alaettinoglu anadolu lisesi
+18131,Atatürk Mesleki Ve Teknik Anadolu Lise,Antalya,1,2_KESIK_SON_EK,BIRLESTIR_REGEX_KESIK,1059,Atatürk Mesleki Ve Teknik Anadolu Lisesi,Antalya,14,ataturk mesleki ve teknik anadolu lise -> ataturk mesleki ve teknik anadolu lisesi
+18510,Özel Modern Bilimler Akademisi Ortaoku,Bursa,5,2_KESIK_SON_EK,BIRLESTIR_REGEX_KESIK,7828,Özel Modern Bilimler Akademisi Ortaokulu,,61,ozel modern bilimler akademisi ortaoku -> ozel modern bilimler akademisi ortaokulu
+18909,Eskişehir Mat-Fkb Özel Gelişim Ortaoku,Eskişehir,1,2_KESIK_SON_EK,BIRLESTIR_REGEX_KESIK,15556,ESKİŞEHİR Mat-Fkb Özel Gelişim Ortaokulu,Eskişehir,7,eskisehir mat fkb ozel gelisim ortaoku -> eskisehir mat fkb ozel gelisim ortaokulu
+18986,Okyanus Koleji Sancaktepe İlkokul,İstanbul,6,2_KESIK_SON_EK,BIRLESTIR_REGEX_KESIK,4951,Okyanus Koleji Sancaktepe İlkokulu,İstanbul,164,okyanus koleji sancaktepe ilkokul -> okyanus koleji sancaktepe ilkokulu
+20474,Nyrettin Teksan Ortaok,İstanbul,2,2_KESIK_SON_EK,BIRLESTIR_REGEX_KESIK,4915,Nyrettin Teksan Ortaokulu,İstanbul,113,nyrettin teksan ortaok -> nyrettin teksan ortaokulu
+20527,Özel Merak Eden Çocuk Bahçeköy Ortaok,İstanbul,2,2_KESIK_SON_EK,BIRLESTIR_REGEX_KESIK,7802,Özel Merak Eden Çocuk Bahçeköy Ortaokulu,İstanbul,24,ozel merak eden cocuk bahcekoy ortaok -> ozel merak eden cocuk bahcekoy ortaokulu
+20860,İstanbul Fatih Büyük Reşitpaşa Ortaoku,İstanbul,2,2_KESIK_SON_EK,BIRLESTIR_REGEX_KESIK,20927,İstanbul Fatih Büyük Reşitpaşa Ortaokulu,İstanbul,1,istanbul fatih buyuk resitpasa ortaoku -> istanbul fatih buyuk resitpasa ortaokulu
+20948,Çekmeköy Lider İnsanlar Vadisi Ort,İstanbul,1,2_KESIK_SON_EK,BIRLESTIR_REGEX_KESIK,6820,Çekmeköy Lider İnsanlar Vadisi Ortaokulu,İstanbul,31,cekmekoy lider insanlar vadisi ort -> cekmekoy lider insanlar vadisi ortaokulu
+21044,Özel Bilfen Çamlıca Ort,İstanbul,1,2_KESIK_SON_EK,BIRLESTIR_REGEX_KESIK,7264,Özel Bilfen Çamlıca Ortaokulu,,484,ozel bilfen camlica ort -> ozel bilfen camlica ortaokulu
+21338,Tvo Özel Şişli Terakki Tepeören Ortaokul,İstanbul,1,2_KESIK_SON_EK,BIRLESTIR_REGEX_KESIK,6252,Tvo Özel Şişli Terakki Tepeören Ortaokulu,İstanbul,194,tvo ozel sisli terakki tepeoren ortaokul -> tvo ozel sisli terakki tepeoren ortaokulu
+21682,Özel Samsun Doğa Fen Ve Teknoloji Lises,Samsun,8,2_KESIK_SON_EK,BIRLESTIR_REGEX_KESIK,26031,Özel Samsun Doğa Fen Ve Teknoloji Lisesi,Samsun,0,ozel samsun doga fen ve teknoloji lises -> ozel samsun doga fen ve teknoloji lisesi
+22083,Özel Sivas Akademi Yeni Çizgi İlkok,Sivas,1,2_KESIK_SON_EK,BIRLESTIR_REGEX_KESIK,22068,Özel Sivas Akademi Yeni Çizgi İlkokulu,Sivas,3,ozel sivas akademi yeni cizgi ilkok -> ozel sivas akademi yeni cizgi ilkokulu
+24572,Çeaş Şanlıurfa Anadolu Lise,Tyf,2,2_KESIK_SON_EK,BIRLESTIR_REGEX_KESIK,24027,Çeaş Şanlıurfa Anadolu Lisesi,,3,ceas sanliurfa anadolu lise -> ceas sanliurfa anadolu lisesi
+24594,Özel Dilek Celal Lisan Seviye Anadolu Lise,Tyf,1,2_KESIK_SON_EK,BIRLESTIR_REGEX_KESIK,26279,Özel Dilek Celal Lisan Seviye Anadolu Lisesi,Tyf,0,ozel dilek celal lisan seviye anadolu lise -> ozel dilek celal lisan seviye anadolu lisesi
+25673,Konyaaltı Bahçeşehir Koleji Anadolu Lises,Antalya,4,2_KESIK_SON_EK,BIRLESTIR_REGEX_KESIK,4042,Konyaaltı Bahçeşehir Koleji Anadolu Lisesi,Antalya,19,konyaalti bahcesehir koleji anadolu lises -> konyaalti bahcesehir koleji anadolu lisesi
+1979,Denizli Büyükşehir Belediyespo,Denizli,232,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,1980,Denizli Büyükşehir Belediyespor Kulübü,Denizli,13392,prefix_len=30
+2202,Edirne Esentepe Gençlik Ve Spo,Edirne,92,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,2203,Edirne Esentepe Gençlik Ve Spor Kulübü Derneği,Edirne,40,prefix_len=30
+2218,Edirne Yunuslar Gençlik Ve Spo,Edirne,129,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,2219,Edirne Yunuslar Gençlik Ve Spor Kulübü,Edirne,69,prefix_len=30
+2996,Halkalı Bahçeşehir Koleji,İstanbul,107,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,2997,Halkalı Bahçeşehir Koleji Ortaokulu,İstanbul,21,prefix_len=25
+4479,Melahat Ünügür Ortaokulu,Eskişehir,217,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,15627,"Melahat Ünügür Ortaokulu,Odunpazarı, Eskişehir",Eskişehir,20,prefix_len=24
+4649,Modern Bilimler Akademisi,Tyf,362,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,4650,Modern Bilimler Akademisi Anadolu Lisesi Mba,,68,prefix_len=25
+4838,Nevşehir Gençlik Hizmetleri,Nevşehir,255,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,4840,Nevşehir Gençlik Hizmetleri Ve Spor IL Müdürlüğü Gençlik Ve Kulübü De,Nevşehir,741,prefix_len=27
+5202,Prof Dr Mehmet Sağlam Ortaokulu,,91,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,15637,"Prof. Dr. Mehmet Sağlam Ortaokulu, Yenimahalle",Aksaray,4,prefix_len=31
+5306,Şehit Yüzbası Alper Kalem,Amasya,4,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,5307,Şehit Yüzbaşı Alper Kalem Ortaokulu,Amasya,6,prefix_len=25
+6261,Türk Eğitim Vakfı Anadolu Lisesi,Denizli,6,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,6264,Türk Eğitim Vakfı Anadolu Lisesi Müdürlüğü,,56,prefix_len=32
+6785,Çaykur Rize Gençlik Ve Spor Ku,Rize,97,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,6786,Çaykur Rize Gençlik Ve Spor Kulübü Derneği,Rize,1308,prefix_len=30
+7118,Özel Ataşehir Bahçeşehir Koleji,İstanbul,83,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,7119,Özel Ataşehir Bahçeşehir Koleji İlkokulu,İstanbul,9,prefix_len=31
+7121,Özel Ataşehir Bilfen Koleji,İstanbul,157,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,7123,Özel Ataşehir Bilfen Koleji İlkokulu,İstanbul,81,prefix_len=27
+7144,Özel Bademli Sınav Koleji,Bursa,6,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,7145,Özel Bademli Sınav Koleji Lisesi,Bursa,29,prefix_len=25
+7206,Özel Bayrampaşa Sınav Koleji,İstanbul,13,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,7207,Özel Bayrampaşa Sınav Koleji Ortaokulu,İstanbul,17,prefix_len=28
+7250,Özel Bilfen Halkalı İlkokulu,İstanbul,74,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,7251,Özel Bilfen Halkalı İlkokulu/Ortaokulu,İstanbul,70,prefix_len=28
+7322,Özel Bursa Emine Örnek Eğitim.K,Bursa,95,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,11896,Özel Bursa Emine Örnek Eğitim Krm.,Bursa,48,prefix_len=31
+7396,Özel Dikmen Hazırlık Koleji,Ankara,3,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,7397,Özel Dikmen Hazırlık Koleji İlkokulu,Ankara,7,prefix_len=27
+7541,Özel Gökkuşağı Ortaokulu,İstanbul,4,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,12325,Özel Gökkuşağı Ortaokulu Bahçe,İstanbul,3,prefix_len=24
+7565,Özel Güzelyalı Bahçeşehir Koleji,İstanbul,91,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,7566,Özel Güzelyalı Bahçeşehir Koleji İlkokulu,İstanbul,6,prefix_len=32
+7647,Özel Kartal Bilnet İlkokulu,İstanbul,13,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,22543,Özel Kartal Bilnet İlkokulu Ve Ortaokulu,İstanbul,3,prefix_len=27
+7842,Özel Mürüvvet Evyap Koleji,İstanbul,5,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,7843,Özel Mürüvvet Evyap Koleji Ve Fen Lisesi,,5,prefix_len=26
+7877,Özel Ovacık Hayat Koleji,Ankara,14,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,11749,Özel Ovacık Hayat Koleji Anadolu Lisesi,Ankara,4,prefix_len=24
+8195,Özel Isparta Doğa Koleji,Isparta,24,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,8196,Özel Isparta Doğa Koleji Ortaokulu,Isparta,8,prefix_len=24
+8436,İstek Antalya Okulları Lara,Antalya,66,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,3471,İstek Antalya Okulları Lara Kampüsü,Antalya,4,prefix_len=27
+8663,Şehit Serdar Albayrak Anad,Ankara,3,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,8891,Şehit Serdar Albayrak Anadolu Lisesi,Ankara,4,prefix_len=26
+10524,Adana Sualtı Sporları İhtisas,Adana,36,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,445,Adana Sualtı Sporları İhtisas Ve Yüzme Kulübü,Adana,81,prefix_len=29
+10525,İskenderun Yüzme İhtisas,Adana,13,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,13828,İskenderun Yüzme İhtisas Sualtı Spor Kulübü,,33,prefix_len=24
+10610,Şehit Mehmet Fatih Ongun,Adana,1,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,10596,Şehit Mehmet Fatih Ongun Ortaokulu,Adana,18,prefix_len=24
+10646,Ankara Kurt Yüzme Tenis Jimnas,Ankara,5,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,815,Ankara Kurt Yüzme Tenis Jimnastik İhtisas Kulübü Derneği,Ankara,142,prefix_len=30
+11705,Aselsan Mesleki Ve Teknik,Ankara,1,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,1025,Aselsan Mesleki Ve Teknik Anadolu Lisesi,Ankara,32,prefix_len=25
+12095,Şehit Cemal Demir Anadolu,Çanakkale,1,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,8553,Şehit Cemal Demir Anadolu İmam Hatip Lisesi,Çanakkale,4,prefix_len=25
+12096,Çanakkale Ali Haydar Önder,Çanakkale,1,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,6736,Çanakkale Ali Haydar Önder Anadolu Lisesi,Çanakkale,79,prefix_len=26
+12107,Türkiye Odalar ve Borsalar Bir,Denizli,12,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,6274,Türkiye Odalar Ve Borsalar Birliği Ortaokulu,Denizli,34,prefix_len=30
+12118,Hacı Şakir Meliha Nilüfer,Denizli,31,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,2973,Hacı Şakir Meliha Nilüfer Öz İlkokulu,Denizli,15,prefix_len=25
+12202,Basketbol Akademi Gençlik Ve S,Edirne,10,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,1417,Basketbol Akademi Gençlik Ve Spor Kulübü Derneği,Edirne,47,prefix_len=30
+12225,Isparta Şehit Ali İhsan Kalmaz,Isparta,1,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,8489,Isparta Şehit Ali İhsan Kalmaz Anadolu Lisesi,Isparta,22,prefix_len=30
+12268,Özel Bahçelievler Yenibosna Fi,İstanbul,3,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,7155,Özel Bahçelievler Yenibosna Final Anadolu Lisesi,İstanbul,3,prefix_len=30
+12299,İstanbul Fen Bilimleri Medeniy,İstanbul,48,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,8406,İstanbul Fen Bilimleri Medeniyet Okulları,İstanbul,3,prefix_len=30
+12304,Dragos Bahçeşehir Koleji,İstanbul,6,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,12414,Dragos Bahçeşehir Koleji Kolej,İstanbul,28,prefix_len=24
+12457,Özel Büyükçekmece Akademi,İstanbul,3,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,7347,Özel Büyükçekmece Akademi Fen Lisesi,İstanbul,4,prefix_len=25
+12458,Özel Beylikdüzü Bahçeşehir,İstanbul,1,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,7222,Özel Beylikdüzü Bahçeşehir Koleji Ortaokulu,İstanbul,96,prefix_len=26
+12521,Aljazari Uluslararası Bilim Ve,İstanbul,1,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,685,Aljazari Uluslararası Bilim Ve Teknoloji Okulu,İstanbul,10,prefix_len=30
+12522,Maçka Pakmaya Hüsamettin,İstanbul,2,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,4422,Maçka Pakmaya Hüsamettin Ziler Ortaokulu,İstanbul,8,prefix_len=24
+12676,Güneysu Şehit Kemal Mutlu,Rize,1,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,2913,Güneysu Şehit Kemal Mutlu Fen Lisesi,,6,prefix_len=25
+12710,Evliya Çelebi Mesleki Ve Teknik,Siirt,2,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,2466,Evliya Çelebi Mesleki Ve Teknik Anadolu Lisesi,Siirt,16,prefix_len=31
+12774,Affan Kitapçıoğlu Anadolu L,Trabzon,6,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,10015,Affan Kitapçıoğlu Anadolu Lisesi,Trabzon,8,prefix_len=27
+12781,Bedri Rahmi Eyüboğlu Orta O,Trabzon,22,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,12787,Bedri Rahmi Eyüboğlu Orta Okul,Trabzon,8,prefix_len=27
+12851,Özel Kocaeli Bilgili Kültür,Kocaeli,1,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,5094,Özel Kocaeli Bilgili Kültür Ortaokulu,,97,prefix_len=27
+13093,Kahramanmaraş Gençlik Spor,Kahramanmaraş,13,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,3687,Kahramanmaraş Gençlik Spor Kulübü,Kahramanmaraş,1559,prefix_len=26
+14157,Marmara Koleji Spor Kulübü,,8,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,14627,Marmara Koleji Spor Kulübü İst,İstanbul,6,prefix_len=26
+14311,Bilfen Koleji Spor Kulübü,İstanbul,54,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,14294,Bilfen Koleji Spor Kulübü-Adana,,76,prefix_len=25
+14356,Denizli Pamukkale Üniversitesi,Denizli,206,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,12906,Denizli Pamukkale Üniversitesi Yüzme S,Denizli,278,prefix_len=30
+14418,Hatay Gençlik Spor Kulübü,Hatay,16,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,14146,Hatay Gençlik Spor Kulübü Hatay,Hatay,42,prefix_len=25
+14561,Ankara Modern Pentatlon Ve,Ankara,3,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,14512,Ankara Modern Pentatlon Ve Yüzme,Ankara,4,prefix_len=26
+15199,Manisa Bahçeşehir Koleji,,14,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,15694,MANİSA Bahçeşehir Koleji Ortaokulu,Niğde,6,prefix_len=24
+15306,Kırıkkale Gençlik Ve Spor İl M,Kırıkkale,4,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,4189,Kırıkkale Gençlik Ve Spor IL Müdürlüğü Spor Kulübü,Kırıkkale,123,prefix_len=30
+15380,Gaziantep Ayıntap Gençlik Ve S,Gaziantep,23,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,14403,Gaziantep Ayıntap Gençlik Ve Spor Kulübü,Gaziantep,6,prefix_len=30
+15819,Edirne Kırkpınar Ağasi Alper Y,Edirne,1,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,15781,Edirne Kırkpınar Ağasi Alper Yazoğlu,Edirne,20,prefix_len=30
+15883,İstanbul - Anabilim Eğitim,İstanbul,71,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,15568,İstanbul Anabilim Eğitim Kurumları,İstanbul,27,prefix_len=26
+15902,Samsun Gülsüm Sami Kefeli,Samsun,32,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,15578,Samsun Gülsüm Sami Kefeli Ortaokulu,Samsun,27,prefix_len=25
+15907,Bartın Özel Amerikan Kültür,Bartın,1,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,16126,Bartın Özel Amerikan Kültür Ko,Bartın,2,prefix_len=27
+16054,Eskişehir-Mustafa Kemal Ortao.,Eskişehir,1,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,15565,Eskişehir Mustafa Kemal Ortaokulu,Eskişehir,27,prefix_len=30
+16137,Antalya/İstek Özel Antalya Yed,Antalya,75,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,16014,Antalya İstek Özel Antalya Yeditepe,Antalya,43,prefix_len=30
+16149,Bahceşehir Koleji Atakum Kampü,Samsun,5,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,26027,Bahçeşehir Koleji Atakum Kampüsü,Samsun,0,prefix_len=30
+16150,Ankara Özel Tevfik Fikret Orta,Ankara,4,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,15690,"Ankara, Özel Tevfik Fikret Ortaokulu",Ankara,4,prefix_len=30
+16181,Kayseri Olimpik Gençlik Spor V,Kayseri,19,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,3861,Kayseri Olimpik Gençlik Spor Ve İzcilik Kulübü,Kayseri,130,prefix_len=30
+16242,Hatay Büyükşehir Belediyesi G .,Hatay,1,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,3044,Hatay Büyükşehir Belediyesi Gençlik Spor Kulubü Derneği,Hatay,8,prefix_len=31
+16287,İzmir Yüzme Triatlon Gençlik V,İzmir,50,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,3589,İzmir Yüzme Triatlon Gençlik Ve Spor Kulübü,İzmir,265,prefix_len=30
+16431,Özel Diyarbakır Bahçeşehir,Diyarbakır,12,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,7399,Özel Diyarbakır Bahçeşehir Fen Lisesi,Diyarbakır,4,prefix_len=26
+16484,Şehit Ahmet Mehmet Oruç Spor L,,1,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,10229,Şehit Ahmet Mehmet Oruç Spor Lisesi,Adana,16,prefix_len=30
+16514,Özel Balıkesir Açı Anadol,Balıkesir,15,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,16501,Özel Balıkesir Açı Anadolu Lis,Balıkesir,3,prefix_len=25
+16551,Kocaeli Büyükşehir Belediye Ka,Kocaeli,6,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,12598,Kocaeli Büyükşehir Belediye Kağıt Spor Kulübü,Kocaeli,11,prefix_len=30
+16554,Samsun Olimpik Su Sporları Yüz,Samsun,12,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,5432,Samsun Olimpik Su Sporları Yüzme Spor Kulübü,Samsun,110,prefix_len=30
+16565,Aksaray Gençlik Ve Spor İl Müd,Aksaray,36,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,12650,Aksaray Gençlik Ve Spor İl Müdürlüğü Spor,Aksaray,33,prefix_len=30
+16727,Feyziye Mektepleri Vakfı Işık,İstanbul,54,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,2580,Feyziye Mektepleri Vakfı Işık Okulları Spor Kulübü,İstanbul,961,prefix_len=29
+17032,Odtü Geliştirme Vakfı Özel Anka,Ankara,6,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,4931,Odtü Geliştirme Vakfı Özel Ankara Ortaokulu,Ankara,377,prefix_len=31
+17037,Şehit Çağdaş Tamkoç Ortao,Ankara,1,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,8693,Şehit Çağdaş Tamkoç Ortaokulu,Ankara,7,prefix_len=25
+17039,Batıkent Şehit Erdal Çetin O,Ankara,1,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,1427,Batıkent Şehit Erdal Çetin Ortaokulu,Ankara,41,prefix_len=28
+17071,Mehmet Özcan Torunoğlu O,Ankara,1,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,4466,Mehmet Özcan Torunoğlu Ortaokulu,Ankara,38,prefix_len=24
+17134,Oya Akın Yıldız Portakal Cic,,1,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,5081,Oya Akın Yıldız Portakal Çiçeği Koleji,Ankara,41,prefix_len=28
+17177,Ankara Üniversitesi Geliştirme V,Ankara,1,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,866,Ankara Üniversitesi Geliştirme Vakfı Okulları,Ankara,119,prefix_len=32
+18536,Nizam Karasu Anadolu İmam Hatip,Bursa,1,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,4882,Nizam Karasu Anadolu İmam Hatip Lisesi,Bursa,25,prefix_len=31
+18558,Bursa Tobb Anadolu İmam Hatip Li,Bursa,3,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,18524,Bursa Tobb Anadolu İmam Hatip Lisesi,Bursa,2,prefix_len=32
+20484,İstek Özel Atanur Oğuz Orta,İstanbul,1,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,3500,İstek Özel Atanur Oğuz Ortaokulu,İstanbul,106,prefix_len=27
+21045,Özel Yalova Ted Koleji Orta,İstanbul,1,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,21010,Özel Yalova Ted Koleji Ortaokulu,İstanbul,2,prefix_len=27
+21703,Özel Samsun Bilgi Koleji,Samsun,8,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,26040,Özel Samsun Bilgi Koleji Fen Lisesi,Samsun,0,prefix_len=24
+22382,Sınav Koleji Özel Ankara,Ankara,2,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,5722,Sınav Koleji Özel Ankara Ortaokulu,Ankara,424,prefix_len=24
+23351,Ankara Ted Ankara Koleji,Kayseri,4,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,23324,Ankara Ted Ankara Koleji Vakfı Özel,Kayseri,33,prefix_len=24
+23354,Kayseri Sema Yazar Anadolu,Kayseri,4,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,23323,Kayseri Sema Yazar Anadolu Lisesi,Kayseri,16,prefix_len=26
+23474,Boğaziçi Olimpik Yüzme Spor Ku,Edirne,84,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,23721,Boğaziçi Olimpik Yüzme Spor Kulübü,Edirne,64,prefix_len=30
+23976,Nurettin Canikli Anadolu İmam,Samsun,1,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,23960,Nurettin Canikli Anadolu İmam Hatip,Samsun,1,prefix_len=29
+24002,Sakarya Bahçeşehir Koleji,İstanbul,2,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,23986,Sakarya Bahçeşehir Koleji Anadolu,,15,prefix_len=25
+24008,Özel Adana Gündoğdu Anadolu,Adana,9,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,24014,Özel Adana Gündoğdu Anadolu Lisesi,,23,prefix_len=27
+24053,Faik Çelik Mesleki Ve Teknik,Bursa,1,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,2508,Faik Çelik Mesleki Ve Teknik Anadolu Lisesi,Bursa,16,prefix_len=28
+24061,Özel Bilfen Antalya Anadolu,Antalya,1,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,7240,Özel Bilfen Antalya Anadolu Ve Fen Lisesi,Antalya,20,prefix_len=27
+24063,Özel Sakarya Bahçeşehir Koleji,Sakarya,1,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,24081,Özel Sakarya Bahçeşehir Koleji Ortaokulu,Sakarya,2,prefix_len=30
+24458,Tarsus Amerikan Koleji Spor,Antalya,1,3_ONEK_30_KARAKTER,BIRLESTIR_REGEX_KESIK,8843,Tarsus Amerikan Koleji Spor Kulübü,Antalya,7,prefix_len=27
+276,İsmail Kaymak İlkokulu,Çanakkale,3,4_OZEL_ONEK_FARKI,BIRLESTIR_REGEX_KESIK,8188,Özel İsmail Kaymak İlkokulu,Çanakkale,4,ozel='ismail kaymak ilkokulu'
+583,Akdeniz Yükseliş İlkokulu,Antalya,4,4_OZEL_ONEK_FARKI,BIRLESTIR_REGEX_KESIK,6955,Özel Akdeniz Yükseliş İlkokulu,Antalya,7,ozel='akdeniz yukselis ilkokulu'
+1240,Batman Sınav Koleji,Batman,20,4_OZEL_ONEK_FARKI,BIRLESTIR_REGEX_KESIK,6902,Özel Batman Sınav Koleji,Batman,45,ozel='batman sinav koleji'
+1449,Bağlıca Doğa Ortaokulu,Ankara,6,4_OZEL_ONEK_FARKI,BIRLESTIR_REGEX_KESIK,7211,Özel Bağlıca Doğa Ortaokulu,Ankara,19,ozel='baglica doga ortaokulu'
+2352,Eryaman Okyanus Koleji,Ankara,25,4_OZEL_ONEK_FARKI,BIRLESTIR_REGEX_KESIK,7462,Özel Eryaman Okyanus Koleji,Ankara,33,ozel='eryaman okyanus koleji'
+2472,Eyüboğlu Koleji,İstanbul,9,4_OZEL_ONEK_FARKI,BIRLESTIR_REGEX_KESIK,7486,Özel Eyüboğlu Koleji,İstanbul,30,ozel='eyuboglu koleji'
+2592,Florya Final Ortaokulu,İstanbul,4,4_OZEL_ONEK_FARKI,BIRLESTIR_REGEX_KESIK,7522,Özel Florya Final Ortaokulu,İstanbul,12,ozel='florya final ortaokulu'
+3257,Irmak Okulları,İstanbul,10,4_OZEL_ONEK_FARKI,BIRLESTIR_REGEX_KESIK,8192,Özel Irmak Okulları,İstanbul,18,ozel='irmak okullari'
+3475,İstek Belde Ortaokulu,İstanbul,26,4_OZEL_ONEK_FARKI,BIRLESTIR_REGEX_KESIK,3507,İstek Özel Belde Ortaokulu,İstanbul,75,ozel='istek belde ortaokulu'
+4050,Koray Varol Okulları,İstanbul,31,4_OZEL_ONEK_FARKI,BIRLESTIR_REGEX_KESIK,7693,Özel Koray Varol Okulları,İstanbul,33,ozel='koray varol okullari'
+4661,Mudanya Bahçeşehir Ortaokulu,Bursa,12,4_OZEL_ONEK_FARKI,BIRLESTIR_REGEX_KESIK,11886,Mudanya Özel Bahçeşehir Ortaokulu,Bursa,16,ozel='mudanya bahcesehir ortaokulu'
+5079,Ovacık Sınav Koleji,Ankara,39,4_OZEL_ONEK_FARKI,BIRLESTIR_REGEX_KESIK,7880,Özel Ovacık Sınav Koleji,Ankara,69,ozel='ovacik sinav koleji'
+5268,Rize Poyraz Okulları,Rize,3,4_OZEL_ONEK_FARKI,BIRLESTIR_REGEX_KESIK,7906,Özel Rize Poyraz Okulları,Rize,6,ozel='rize poyraz okullari'
+5884,Tan Okulları Balat,Bursa,3,4_OZEL_ONEK_FARKI,BIRLESTIR_REGEX_KESIK,7975,Özel Tan Okulları Balat,Bursa,131,ozel='tan okullari balat'
+5936,Ted Atakent Koleji,İstanbul,1,4_OZEL_ONEK_FARKI,BIRLESTIR_REGEX_KESIK,5991,Ted Özel Atakent Koleji,İstanbul,54,ozel='ted atakent koleji'
+6295,Uludağ Koleji,Bursa,34,4_OZEL_ONEK_FARKI,BIRLESTIR_REGEX_KESIK,8020,Özel Uludağ Koleji,Bursa,38,ozel='uludag koleji'
+6308,Ulus Özel Musevi Lisesi,İstanbul,2,4_OZEL_ONEK_FARKI,BIRLESTIR_REGEX_KESIK,6306,Ulus Musevi Lisesi,İstanbul,2,ozel='ulus musevi lisesi'
+6771,Çankaya Bahçeşehir Koleji,Ankara,13,4_OZEL_ONEK_FARKI,BIRLESTIR_REGEX_KESIK,8104,Özel Çankaya Bahçeşehir Koleji,Ankara,25,ozel='cankaya bahcesehir koleji'
+7258,Özel Bilfen Maslak İlkokulu,İstanbul,4,4_OZEL_ONEK_FARKI,BIRLESTIR_REGEX_KESIK,1550,Bilfen Maslak İlkokulu,İstanbul,19,ozel='bilfen maslak ilkokulu'
+7380,Özel Denizli Final Ortaokulu,Denizli,4,4_OZEL_ONEK_FARKI,BIRLESTIR_REGEX_KESIK,2030,Denizli Özel Final Ortaokulu,Denizli,4,ozel='denizli final ortaokulu'
+7382,Özel Denizli İstek Okulları,Denizli,24,4_OZEL_ONEK_FARKI,BIRLESTIR_REGEX_KESIK,1992,Denizli İstek Okulları,Denizli,31,ozel='denizli istek okullari'
+7472,Özel Eskişehir Birey Anadolu Lisesi,Eskişehir,4,4_OZEL_ONEK_FARKI,BIRLESTIR_REGEX_KESIK,2458,Eskişehir Özel Birey Anadolu Lisesi,Eskişehir,4,ozel='eskisehir birey anadolu lisesi'
+7473,Özel Eskişehir Modern Bilimler Akademisi Anadolu Lisesi,Eskişehir,1,4_OZEL_ONEK_FARKI,BIRLESTIR_REGEX_KESIK,10428,Eskişehir Özel Modern Bilimler Akademisi Anadolu Lisesi,Eskişehir,4,ozel='eskisehir modern bilimler akademisi anadolu lisesi'
+7498,Özel Eğitim Kalesi Anadolu Lisesi,Bursa,4,4_OZEL_ONEK_FARKI,BIRLESTIR_REGEX_KESIK,2478,Eğitim Kalesi Anadolu Lisesi,Bursa,21,ozel='egitim kalesi anadolu lisesi'
+7750,Özel Maltepe Bahçeşehir Koleji,İstanbul,5,4_OZEL_ONEK_FARKI,BIRLESTIR_REGEX_KESIK,4296,Maltepe Bahçeşehir Koleji,İstanbul,239,ozel='maltepe bahcesehir koleji'
+7960,Özel Soğanlık Sınav Koleji Ortaokulu,İstanbul,4,4_OZEL_ONEK_FARKI,BIRLESTIR_REGEX_KESIK,5650,Soğanlık Sınav Koleji Ortaokulu,İstanbul,12,ozel='soganlik sinav koleji ortaokulu'
+8070,Özel Yönder Ortaokulu,Bursa,14,4_OZEL_ONEK_FARKI,BIRLESTIR_REGEX_KESIK,6581,Yönder Ortaokulu,Bursa,21,ozel='yonder ortaokulu'
+8099,Özel Çanakkale Bahçeşehir Koleji,Çanakkale,102,4_OZEL_ONEK_FARKI,BIRLESTIR_REGEX_KESIK,6757,Çanakkale Özel Bahçeşehir Koleji,Çanakkale,111,ozel='canakkale bahcesehir koleji'
+8100,Özel Çanakkale Doğa Ortaokulu,Çanakkale,3,4_OZEL_ONEK_FARKI,BIRLESTIR_REGEX_KESIK,6746,Çanakkale Doğa Ortaokulu,Çanakkale,16,ozel='canakkale doga ortaokulu'
+9977,Özel Italyan Lisesi,İstanbul,4,4_OZEL_ONEK_FARKI,BIRLESTIR_REGEX_KESIK,3523,Italyan Lisesi,İstanbul,12,ozel='italyan lisesi'
+10598,Adana Yükseliş Koleji,Adana,3,4_OZEL_ONEK_FARKI,BIRLESTIR_REGEX_KESIK,10586,Özel Adana Yükseliş Koleji,Adana,4,ozel='adana yukselis koleji'
+10628,Adana Final Okulları,Adana,3,4_OZEL_ONEK_FARKI,BIRLESTIR_REGEX_KESIK,10536,Özel Adana Final Okulları,Adana,3,ozel='adana final okullari'
+11977,Karaman Sınav Koleji,Bursa,3,4_OZEL_ONEK_FARKI,BIRLESTIR_REGEX_KESIK,11892,Özel Karaman Sınav Koleji,Bursa,16,ozel='karaman sinav koleji'
+12251,Enka İlkokulu,İstanbul,24,4_OZEL_ONEK_FARKI,BIRLESTIR_REGEX_KESIK,7445,Özel Enka İlkokulu,İstanbul,30,ozel='enka ilkokulu'
+12645,Dumlupınar Koleji,Kütahya,42,4_OZEL_ONEK_FARKI,BIRLESTIR_REGEX_KESIK,12634,Özel Dumlupınar Koleji,Kütahya,48,ozel='dumlupinar koleji'
+15239,Özel Samsun Ses Okulları Spor Kulübü,İstanbul,8,4_OZEL_ONEK_FARKI,BIRLESTIR_REGEX_KESIK,12964,Samsun Ses Okulları Spor Kulübü,İstanbul,21,ozel='samsun ses okullari spor kulubu'
+15673,"Denizli, Özel Seviye Ortaokulu",Denizli,3,4_OZEL_ONEK_FARKI,BIRLESTIR_REGEX_KESIK,7389,Özel Denizli Seviye Ortaokulu,Denizli,8,ozel='denizli seviye ortaokulu'
+15699,"Denizli, Özel Bahçesehir Ortaokulu",Denizli,2,4_OZEL_ONEK_FARKI,BIRLESTIR_REGEX_KESIK,7370,Özel Denizli Bahçeşehir Ortaokulu,Denizli,51,ozel='denizli bahcesehir ortaokulu'
+15701,"Denizli, Özel Uğur Ortaokulu",Denizli,2,4_OZEL_ONEK_FARKI,BIRLESTIR_REGEX_KESIK,7393,Özel Denizli Uğur Ortaokulu,Denizli,6,ozel='denizli ugur ortaokulu'
+15827,Denizli- Mavi Bilgi Ortaokulu,Denizli,1,4_OZEL_ONEK_FARKI,BIRLESTIR_REGEX_KESIK,15695,"Denizli, Özel Mavi Bilgi Ortaokulu",Denizli,2,ozel='denizli mavi bilgi ortaokulu'
+16928,Özel Anka Bilim Anadolu Lisesi,Ankara,1,4_OZEL_ONEK_FARKI,BIRLESTIR_REGEX_KESIK,11743,Anka Bilim Anadolu Lisesi,Ankara,11,ozel='anka bilim anadolu lisesi'
+17329,Özel İncek Okyanus Koleji,Ankara,1,4_OZEL_ONEK_FARKI,BIRLESTIR_REGEX_KESIK,3234,İncek Okyanus Koleji,Ankara,13,ozel='incek okyanus koleji'
+17338,Özel Kerem Aygün İlkokulu,Ankara,3,4_OZEL_ONEK_FARKI,BIRLESTIR_REGEX_KESIK,22660,Kerem Aygün İlkokulu,Ankara,6,ozel='kerem aygun ilkokulu'
+18162,Bodrum Marmara Koleji,Antalya,1,4_OZEL_ONEK_FARKI,BIRLESTIR_REGEX_KESIK,7296,Özel Bodrum Marmara Koleji,Antalya,40,ozel='bodrum marmara koleji'
+18549,Özel Gemlik Sınav Koleji,Bursa,2,4_OZEL_ONEK_FARKI,BIRLESTIR_REGEX_KESIK,2777,Gemlik Sınav Koleji,Bursa,40,ozel='gemlik sinav koleji'
+21329,Göktürk Bahçeşehir Koleji,İstanbul,1,4_OZEL_ONEK_FARKI,BIRLESTIR_REGEX_KESIK,7544,Özel Göktürk Bahçeşehir Koleji,İstanbul,45,ozel='gokturk bahcesehir koleji'
+21341,Özel Kemerburgaz Okyanus İlkokulu,İstanbul,1,4_OZEL_ONEK_FARKI,BIRLESTIR_REGEX_KESIK,3898,Kemerburgaz Okyanus İlkokulu,İstanbul,50,ozel='kemerburgaz okyanus ilkokulu'
+23310,İstanbul Özel Üsküdar Amerikan Lisesi,Kayseri,16,4_OZEL_ONEK_FARKI,BIRLESTIR_REGEX_KESIK,23295,İstanbul Üsküdar Amerikan Lisesi,Kayseri,20,ozel='istanbul uskudar amerikan lisesi'

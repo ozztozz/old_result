@@ -1273,14 +1273,21 @@ def get_or_resolve_canonical_club(
     is_school: bool = False,
     il: Optional[str] = None,
 ) -> Tuple[Kulup, bool]:
-    from .sqlite_tr import format_club_display_name, is_ferdi_club, normalize_il_adi, safe_club_stem
+    from .sqlite_tr import canonicalize_ferdi_club, format_club_display_name, is_ferdi_club, normalize_il_adi, safe_club_stem
 
     c_name = clean_club_name_tags(raw_club_name) if raw_club_name else "Ferdi"
     if not c_name:
         c_name = "Ferdi"
     c_name = re.sub(r"\s+", " ", c_name)
-    is_school_flag = 1 if (is_school or is_school_team(c_name)) else 0
-    norm_il = "" if is_ferdi_club(c_name) else (normalize_il_adi(il) if il else "")
+
+    ferdi_canon = canonicalize_ferdi_club(c_name)
+    if ferdi_canon is not None:
+        c_name, ferdi_il = ferdi_canon
+        is_school_flag = 0
+        norm_il = ferdi_il or ""
+    else:
+        is_school_flag = 1 if (is_school or is_school_team(c_name)) else 0
+        norm_il = "" if is_ferdi_club(c_name) else (normalize_il_adi(il) if il else "")
 
     club = Kulup.objects.filter(kulup_adi__iexact=c_name).first()
     if club:

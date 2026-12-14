@@ -1,0 +1,60 @@
+﻿id,mevcut_kulup_adi,yeni_kulup_adi,islem,hedef_id,il,ys_cnt,sp_cnt,tr_cnt
+24137,S7 Atlas Engelliler Spor Kulübü,Atlas Engelliler Spor Kulübü,ISIM_GUNCELLE,,Gaziantep,2,1,0
+24138,S3 Ağrı İbrahim Çeçen Üniversites,Ağrı İbrahim Çeçen Üniversitesi,ISIM_GUNCELLE,,Ağrı,3,3,0
+24139,SM10 19 Mayıs Akademi Spor Kulübü,19 Mayıs Akademi Spor Kulübü,ISIM_GUNCELLE,,Gaziantep,1,1,0
+24140,S7 Fly Spor Kulübü,Fly Spor Kulübü,ISIM_GUNCELLE,,Gaziantep,1,1,0
+24145,S8 Ferdi-Karaman,Ferdi-Karaman,ISIM_GUNCELLE,,,1,1,0
+24146,S15 Ferdi-Tekirdağ,Ferdi-Tekirdağ,ISIM_GUNCELLE,,,1,1,0
+24256,S9 Poland,Poland,ISIM_GUNCELLE,,İstanbul,58,13,0
+24257,S9 Italy,Italy,ISIM_GUNCELLE,,İstanbul,52,11,0
+24261,S7 Italy,Italy,BIRLESTIR_GRUP_ICI,24257,İstanbul,11,3,0
+24262,S7 Romania,Romania,ISIM_GUNCELLE,,İstanbul,3,1,0
+24266,S13 Germany,Germany,ISIM_GUNCELLE,,İstanbul,61,10,0
+24267,S8 Czech Republic,Czech Republic,ISIM_GUNCELLE,,İstanbul,50,8,0
+24268,S14 Germany,Germany,BIRLESTIR_GRUP_ICI,24266,İstanbul,17,3,0
+24271,S14 Estonia,Estonia,ISIM_GUNCELLE,,İstanbul,17,5,0
+24275,S9 Ireland,Ireland,ISIM_GUNCELLE,,İstanbul,4,1,0
+24277,S9 Norway,Norway,ISIM_GUNCELLE,,İstanbul,8,2,0
+24280,S8 Ireland,Ireland,BIRLESTIR_GRUP_ICI,24275,İstanbul,5,1,0
+24287,S13 Italy,Italy,BIRLESTIR_GRUP_ICI,24257,İstanbul,11,3,0
+24288,S8 France,France,ISIM_GUNCELLE,,İstanbul,9,2,0
+24290,S12 Belgium,Belgium,ISIM_GUNCELLE,,İstanbul,8,2,0
+24292,S10 Lithuania,Lithuania,ISIM_GUNCELLE,,İstanbul,26,7,0
+24293,S14 France,France,BIRLESTIR_GRUP_ICI,24288,İstanbul,4,1,0
+24294,S9 Slovenia,Slovenia,ISIM_GUNCELLE,,İstanbul,7,2,0
+24295,S7 Georgia,Georgia,ISIM_GUNCELLE,,İstanbul,5,1,0
+24296,S9 Faroe Islands,Faroe Islands,ISIM_GUNCELLE,,İstanbul,2,1,0
+24298,S9 Croatia,Croatia,ISIM_GUNCELLE,,İstanbul,50,9,0
+24301,S9 Netherlands,Netherlands,ISIM_GUNCELLE,,İstanbul,25,4,0
+24303,S12 Norway,Norway,BIRLESTIR_GRUP_ICI,24277,İstanbul,3,1,0
+24304,S6 Latvia,Latvia,ISIM_GUNCELLE,,İstanbul,6,1,0
+24306,S9 Latvia,Latvia,BIRLESTIR_GRUP_ICI,24304,İstanbul,4,1,0
+24308,S10 Hungary,Hungary,ISIM_GUNCELLE,,İstanbul,22,4,0
+24311,S6 Spain,Spain,ISIM_GUNCELLE,,İstanbul,48,10,0
+24312,S13 France,France,BIRLESTIR_GRUP_ICI,24288,İstanbul,6,1,0
+24313,S7 Sweden,Sweden,ISIM_GUNCELLE,,İstanbul,4,1,0
+24315,S10 Bulgaria,Bulgaria,ISIM_GUNCELLE,,İstanbul,4,1,0
+24316,S9 France,France,BIRLESTIR_GRUP_ICI,24288,İstanbul,4,2,0
+24317,S10 Georgia,Georgia,BIRLESTIR_GRUP_ICI,24295,İstanbul,4,1,0
+24318,S6 Belgium,Belgium,BIRLESTIR_GRUP_ICI,24290,İstanbul,4,1,0
+24320,S5 Slovakia,Slovakia,BIRLESTIR_MEVCUT_ILE,15332,İstanbul,3,1,0
+24321,S2 Greece,Greece,ISIM_GUNCELLE,,İstanbul,2,1,0
+24327,SB8 Spain,Spain,BIRLESTIR_GRUP_ICI,24311,İstanbul,9,1,0
+24330,SB13 Türkiye,Türkiye,BIRLESTIR_MEVCUT_ILE,6256,İstanbul,4,0,0
+24345,SB5 Poland,Poland,BIRLESTIR_GRUP_ICI,24256,İstanbul,1,0,0
+24353,SB5 Spain,Spain,BIRLESTIR_GRUP_ICI,24311,İstanbul,1,0,0
+24358,SB14 Austria,Austria,ISIM_GUNCELLE,,İstanbul,3,1,0
+24360,SB9 Georgia,Georgia,BIRLESTIR_GRUP_ICI,24295,İstanbul,1,0,0
+24361,SB4 Italy,Italy,BIRLESTIR_GRUP_ICI,24257,İstanbul,1,1,0
+24368,SB8 Slovenia,Slovenia,BIRLESTIR_GRUP_ICI,24294,İstanbul,1,0,0
+24369,SB7 Poland,Poland,BIRLESTIR_GRUP_ICI,24256,İstanbul,1,0,0
+24371,SB4 Slovakia,Slovakia,BIRLESTIR_MEVCUT_ILE,15332,İstanbul,1,0,0
+24372,SB4 Poland,Poland,BIRLESTIR_GRUP_ICI,24256,İstanbul,1,1,0
+24374,S9 Montenegro,Montenegro,ISIM_GUNCELLE,,İstanbul,3,1,0
+24375,S8 Slovakia,Slovakia,BIRLESTIR_MEVCUT_ILE,15332,İstanbul,10,2,0
+24377,S8 Greece,Greece,BIRLESTIR_GRUP_ICI,24321,İstanbul,8,2,0
+24379,S12 Georgia,Georgia,BIRLESTIR_GRUP_ICI,24295,İstanbul,3,1,0
+24382,S5 Greece,Greece,BIRLESTIR_GRUP_ICI,24321,İstanbul,4,1,0
+24397,SM5 Türkiye,Türkiye,BIRLESTIR_MEVCUT_ILE,6256,İstanbul,5,0,0
+24406,SM10 Türkiye,Türkiye,BIRLESTIR_MEVCUT_ILE,6256,İstanbul,3,0,0
+24425,SM11 Türkiye,Türkiye,BIRLESTIR_MEVCUT_ILE,6256,İstanbul,1,0,0

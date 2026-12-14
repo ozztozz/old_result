@@ -1,0 +1,13 @@
+﻿id,mevcut_kulup_adi,yeni_kulup_adi,islem,hedef_id,ys_cnt,sp_cnt,tr_cnt
+13721,Karadeniz Yüzme-İst.,Karadeniz Yüzme,ISIM_GUNCELLE,,131,7,1
+13771,Denizkızı Yüzme Kulübü-İst.,Denizkızı Yüzme Kulübü,ISIM_GUNCELLE,,68,14,0
+13865,Kınalıada Su S.-İst.,Kınalıada Su S.,ISIM_GUNCELLE,,409,23,7
+14212,Rumeli Yüzme-İst.,Rumeli Yüzme,ISIM_GUNCELLE,,94,13,6
+14251,Üsküdar GSİM-İst.,Üsküdar GSİM,ISIM_GUNCELLE,,9,0,0
+14259,Beykent Gençlik S.İst,Beykent Gençlik S.,ISIM_GUNCELLE,,4,0,0
+14262,Cengiz Altaylı Spor Kulübü-İst.,Cengiz Altaylı Spor Kulübü,ISIM_GUNCELLE,,1,1,0
+14273,Maltepe Üniversitesi Marmara Spor Kulübü-İst.,Maltepe Üniversitesi Marmara Spor Kulübü,ISIM_GUNCELLE,,31,0,0
+14372,Deniz K.K.Gücü-İst.,Deniz K.K.Gücü,ISIM_GUNCELLE,,8,1,0
+14377,Tanju Çolak Spor Kulübü İst.,Tanju Çolak Spor Kulübü,ISIM_GUNCELLE,,2,1,1
+14627,Marmara Koleji Spor Kulübü İst,Marmara Koleji Spor Kulübü,ISIM_GUNCELLE,,14,0,0
+14630,Beykent Koleji-İst,Beykent Koleji,BIRLESTIR_MEVCUT_ILE,14865,4,0,0

@@ -1,7 +1,7 @@
 # Faz 1: Kulüpler (`kulupler`) Alan Bazlı Temizlik Talimatı
 
 > **Ana Plan:** [databese_cleaning.md](file:///c:/Users/ozz/Desktop/old_result/db_op/databese_cleaning.md)  
-> **Tablo:** `kulupler` (başlangıç `10.262` → güncel **`9.302`** kayıt, `17` sütun)
+> **Tablo:** `kulupler` (başlangıç `10.262` → güncel **`8.802`** kayıt, `17` sütun)
 
 ## 0. Adım İlerleme Takibi (Checklist)
 
@@ -26,18 +26,16 @@
 - [x] **1.2.4.a (Katman A — Tam normalizasyon eşleşmesi)** — `20` çift birleştirildi + `5` hedef ad düzeltildi (`faz1_adim1_2_4_a_tam_normalizasyon_uygulanan.csv`)
 - [x] **1.2.4.b (Katman B — Ortak iletişim bilgisi)** — Doğrulanmış `56` çift birleştirildi (`faz1_adim1_2_4_b_ortak_iletisim_uygulanan.csv`)
 - [x] **1.2.4.c (Katman C — `safe_club_stem` kök eşleşmesi)** — `86` çift birleştirildi (`5` Gordion + `3` Kobaş Sakarya düzeltmesi dahil; `faz1_adim1_2_4_c_kok_eslesme_uygulanan.csv`)
-- [ ] **1.2.4.d.1 (Katman D.1 — Basit Regex, Kesin Kural & `30`-Karakter Kesik Önek Eşleşmeleri — dry-run hazır: `faz1_adim1_2_4_d_1_regex_kesik_onek_dry_run.csv`, `171` aday)** ← **KALDIĞIMIZ YER**
-- [ ] **1.2.4.d.2 (Katman D.2 — Kademeli Fuzzy Eşleştirme: %95+ → %90–94; adres/ilçe & ortak sporcu doğrulamasıyla)**
+- [x] **1.2.4.d.1 (Katman D.1 — Basit Regex, Kesin Kural & `30`-Karakter Kesik Önek Eşleşmeleri)** — `171` birleştirme uygulandı (`9.302` → `9.131`; `faz1_adim1_2_4_d_1_regex_kesik_onek_uygulanan.csv`)
+- [x] **1.2.3.c.2 (Kalan sonda il adı/kısaltması ekleri)** — 4 alt grup uygulandı (`1_TEKRAR_IL` `7`, `2_SONDA_IL_KISALTMA` `12`, `3_TIRE_SLASH_IL` `67`, `4_SONDA_TAM_IL` `45`; toplam `131` temiz kayıt, `9.131` → `9.104`)
+- [x] **1.2.6.b (Diğer sahte / parsing hatası kayıtlar)** — 5 alt adım uygulandı (`9` doğum yılı taşması, `59` paralimpik `S/SB/SM`, `52` `event=1132/1133/1146` soyadı taşması, `21` baraj/DSQ/puan/e-posta/istatistik, `258` satır `event=1120` kurtarma + `145` sahte soyadı-kulüp silinmesi; `9.104` → `8.865`)
+- [x] **1.2.7 (ANALİG / İl Karması / TOHM / Olimpik Destek)** — `58` il karması (`12` güncelleme + `46` birleştirme → `<İl> İl Karması`; `8.865` → `8.819`) ve `8` TOHM/Olimpik Destek standardizasyonu uygulandı (`faz1_adim1_2_7_il_karmasi_uygulanan.csv`, `faz1_adim1_2_7_tohm_olmp_uygulanan.csv`)
+- [x] **1.2.8 (Ferdi / Unattached)** — Seçenek A uygulandı: `73` kayıt (`60` güncelleme `<İl> Ferdi` + `6894` okul düzeltmesi, `13` birleştirme; `2486.il=NULL`; `8.819` → `8.806`; `faz1_adim1_2_8_ferdi_standardize_uygulanan.csv`)
+- [x] **1.2.9 (Yabancı kulüpler)** — `144` yabancı kulüp/ülke takımında `il='Yurtdışı'` standardize edildi + `4` bariz mükerrer birleştirildi (`8.806` → `8.802`; `faz1_adim1_2_9_yabanci_kulupler_uygulanan.csv`)
+- [ ] **1.2.5 (Maskeli kulüpler — sonraya bırakıldı)** ← **KALDIĞIMIZ YER**
+- [ ] **1.2.4.d.2 (Katman D.2 — Kademeli Fuzzy Eşleştirme: %95+ → %90–94; kesin temizlikler sonrası en sona bırakıldı)**
 - [ ] **1.2.4.d.3 (Katman D.3 — İleri Seviye `rapidfuzz` Token-Set + Kurum Alias Sözlüğü: `FMV`, `TED`, `ODTÜ`, `İTÜ`, `İBB`)**
 - [ ] **1.2.4.d.4 (Katman D.4 — Final Ortak Sporcu Havuzu Kontrolü: yüksek `sporcu_id` kesişimi)**
-- [ ] **1.2.3.c (Başta/sonda yer alan il adı & il kısaltmalarının kaldırılıp ana kulüple eşleştirilmesi: `İst. Enka`, `İst. FMV Işık` vb.)**
-- [ ] **1.2.3.d (Noktalı ve noktasız kısaltma kullanan kulüplerin tespiti, birleştirilmesi & canlı tarama kontrolü: `U.A.E`↔`UAE`, `K.K.T.C.`↔`KKTC`, `V.A.M.O.S.`↔`Vamos` vb.)**
-- [ ] **1.2.4 (Mükerrer kulüp birleştirme)**
-- [ ] **1.2.5 (Maskeli kulüpler — dry-run bekliyor)**
-- [ ] **1.2.6.b (Diğer sahte / parsing hatası kayıtlar: baraj metni, e-posta, DSQ kuralı, soyad/doğum yılı kayması, protokol unvanları)**
-- [ ] **1.2.7 (ANALİG / İl Karması — dry-run alındı: `faz1_adim1_2_7_analig_il_karmasi_dry_run.csv`)**
-- [ ] **1.2.8 (Ferdi / Unattached)**
-- [ ] **1.2.9 (Yabancı kulüpler)**
 - [ ] **1.3 – 1.12 (Diğer kulüp sütunları: `okul_mu`, `il`, `adres`, `telefon`, `web_sitesi`, `google_maps_url`, `instagram`, `facebook`, `enlem`, `boylam`, sayaçlar)**
 
 ---
@@ -127,7 +125,10 @@
      - **Adım 1.2.6.a (`[x]` Tamamlandı — `232` kulüp / `293` sonuç satırı kurtarıldı; `faz1_adim1_2_6_a_skor_kaymasi_uygulanan.csv`):**
        - `232` skor kaymalı kulüp (`A1: 74`, `A2: 65`, `A3: 75`, `A4: 79`) temizlenip mevcut kulüplerle birleştirildi (`6` yeni okul-kulüp açıldı, `4` referanssız sahte sporcu silindi); `149` gerçek bitiş derecesi, `71` sporcu bağlantısı/soyadı, `65` mesafe ve `75` puan kaydı (`65` kurtarma + `10` sahte `, 00` puan temizliği) onarıldı (`10.085` → `9.859`). *(Kayıt kurtarma detayları `faz1_adim1_2_6_a_skor_kaymasi_kurtar.py` içinde saklıdır.)*
      - **Adım 1.2.6.b — Diğer Sahte / Parsing Hatası Kayıtlar:**
-       - MTS baraj metinleri (`11781, 11787, 11788`), e-posta adresleri (`Goknilufer32@Gmail.Com`, `Emrahdeveci21@Gmail.Com`), diskalifiye/kural açıklamaları (`sw4.4...`, `SW6.2...`), yalnızca rakam/bayrak puanları (`1.00`..`8.00`, `2026`, `61`, `1.064`), soyadın tek başına kulüp yazıldığı kayıtlar ve `1.2.2.e` analizinde yakalanan **`126` ek PDF sütun kayması** (`FIRILDAK ENKA S.K.İSTANBUL`, `ALYA SU SPORLARI KL`, `1995 ENKA-İSTANBUL`, `ZM R EGE ÜN .`, `IŞIKKENT SPOR KUL Ü BÜ`, `TYF MHK BAŞKANI`) `ham_satir` üzerinden tekil dry-run CSV ile kurtarılır/temizlenir.
+       - MTS baraj metinleri (`11781, 11787, 11788`), e-posta adresleri (`Goknilufer32@Gmail.Com`, `Emrahdeveci21@Gmail.Com`), diskalifiye/kural açıklamaları (`sw4.4...`, `SW6.2...`), yalnızca rakam/bayrak puanları (`1.00`..`8.00`, `2026`, `61`, `1.064`), `1.2.2.e` analizinde yakalanan `ALYA SU SPORLARI KL`, `ZM R EGE ÜN .`, `IŞIKKENT SPOR KUL Ü BÜ`, `TYF MHK BAŞKANI` vb. kayıtlar.
+       - **Soyadı & Doğum Yılı Taşması Kümesi (`event=1132, 1133, 1146` — `faz1_adim1_2_6_b_kaynak_pdf_kulupler_dry_run.csv`):** `2009-kasim-kisakulvar-oneleme2.pdf`, `2009-mart-istanbul-acikyasturkiyekupasi.pdf` ve `2010-turkiyeyazsonuc-temmuz-istanbul.pdf` dosyalarında `id=14160..14650` aralığında **`101`** kulüp (ör. `FIRILDAK ENKA Spor Kulübü İSTANBUL`, `ÇİÇEK YILM SELÇUK ÜNİ.-KONYA`, `DURNAAYAS ADANA`) ile tüm veritabanındaki **`9`** doğum yılı taşmalı kulüp (`1995..1997`: `14263..14272`, `14633`) — bu kayıtlarda sporcunun 3. kelimesi (soyadı) `sporcular.sporcu_adi` alanından kopup `kulup_adi` başına yapışmıştır.
+       - **Paralimpik Sınıf Kodu Taşmaları (`S2`–`S15` — `44` kayıt):** `'S3 Ağrı İbrahim Çeçen Üniversites'`, `'S7 Atlas Engelliler Spor Kulübü'`, `'S7 Fly Spor Kulübü'`, `'S8 Ferdi-Karaman'`, `'S15 Ferdi-Tekirdağ'` ve `39` yabancı milli para-yüzme takımı (`'S10 Hungary'`, `'S13 Germany'` vb.) — baştaki `S\d+` sınıf kodu temizlenip `1.2.8` / `1.2.9` kapsamında değerlendirilecektir.
+       - **Kulüp Sütunsuz PDF'ten Soyadın Kulüp Yazılması (`event=1120` — `faz1_adim1_2_6_b_tasma_kumeleri_dry_run.csv`):** `2007-10-KASIMYARISLARI.pdf` dosyasında **`145` küçük kulüp** (`234` satır; `Tok`, `Alp`, `Efe` vb.) `ham_satir` üzerinden incelenip temizlenecektir.
   7. **Adım 1.2.7 — ANALİG / İl Karması / Olimpik Destek & TOHM Takım Kayıtları (Özel Görev):**
      - *Mevcut Durum:* Kulüp yerine il/bölge/federasyon seçme karması adına yarışılan müsabakalardan gelen **`135` kayıt** bulunmaktadır (`faz1_adim1_2_7_analig_il_karmasi_dry_run.csv`):
        - **Yalnızca il adı veya ön ekli il adı:** `Diyarbakır`, `(T)Diyarbakır`, `Ankara`, `İzmir` vb.
@@ -146,7 +147,7 @@
      - *Mevcut Durum:* Uluslararası müsabakalardan (ör. Masterlar Şampiyonası, Nemocup vb.) gelen yabancı kulüp ve ülke takımları bulunmaktadır (`105-th element`, `AO PAL. FALIROU`, `AZƏRBAYCAN`, `JUG`, `LFG`, `U.A.E` vb.). Bunlara Türkçe yazım/casing kuralları zorlanmamalıdır.
      - *Hedef & Plan:*
        1. Yabancı kulüpleri ve ülke/federasyon takımlarını tespit edip dry-run CSV olarak listele.
-       2. Türkçe yazım düzeltme adımlarından hariç tutarak kendi orijinal/uluslararası adlarıyla tutarlı şekilde koru ve varsa mükerrerlerini birleştir.
+       2. Türkçe yazım düzeltme adımlarından hariç tutarak kendi orijinal/uluslararası adlarıyla tutarlı şekilde koru, `il` sütununu **`'Yurtdışı'`** olarak standardize et ve varsa mükerrerlerini birleştir.
 
 ---
 
@@ -162,7 +163,7 @@
 - **Taslak Testi:**
   - Mevcut `80` tekil `il` değerini resmi 81 il listesiyle karşılaştır (`Istanbul` vs `İstanbul`, `İçel` vs `Mersin` vb.).
   - `il IS NULL` olan `1.117` kaydın kaç tanesinin `kulup_adi` veya `adres` üzerinden kesin il eşleşmesi verdiğini test et.
-- **Çözüm Önerisi:** `il` değerlerini resmi 81 il standardına normalize et; `kulup_adi` / `adres` üzerinden kesinleşen `NULL` il alanlarını doldur.
+- **Çözüm Önerisi:** `il` değerlerini resmi 81 il + yabancı kulüpler için **`'Yurtdışı'`** standardına normalize et; `kulup_adi` / `adres` üzerinden kesinleşen `NULL` il alanlarını doldur.
 
 ---
 

@@ -1,0 +1,59 @@
+﻿id,onceki_kulup_adi,yeni_kulup_adi,islem,hedef_id,aktarilan_ys,aktarilan_sp,aktarilan_tr
+393,Adana,Adana İl Karması,BIRLESTIRILDI,15470,266,12,41
+516,Afyonkarahisar,Afyonkarahisar İl Karması,GUNCELLENDI,,10,1,4
+14895,Ankara,Ankara İl Karması,BIRLESTIRILDI,15438,377,14,33
+884,Antalya,Antalya İl Karması,BIRLESTIRILDI,15482,296,12,23
+1144,Aydın,Aydın İl Karması,BIRLESTIRILDI,15721,131,34,28
+15388,Aydın Karması,Aydın İl Karması,BIRLESTIRILDI,15721,15,3,0
+15536,Ağrı,Ağrı İl Karması,GUNCELLENDI,,41,15,0
+12194,Balıkesir,Balıkesir İl Karması,BIRLESTIRILDI,14800,53,9,1
+1535,Bilecik,Bilecik İl Karması,BIRLESTIRILDI,15389,15,2,5
+15389,Bilecik Karması,Bilecik İl Karması,GUNCELLENDI,,21,4,0
+15537,Bingöl,Bingöl İl Karması,GUNCELLENDI,,54,17,0
+15830,Bolu,Bolu İl Karması,BIRLESTIRILDI,15979,25,3,1
+1664,Burdur,Burdur İl Karması,BIRLESTIRILDI,15473,88,28,17
+12199,Bursa,Bursa İl Karması,BIRLESTIRILDI,15474,367,8,21
+14795,Bursa Karması,Bursa İl Karması,BIRLESTIRILDI,15474,54,4,3
+1970,Denizli,Denizli İl Karması,BIRLESTIRILDI,14799,215,12,37
+15385,Denizli Karması,Denizli İl Karması,BIRLESTIRILDI,14799,71,4,5
+15832,Diyarbakır,Diyarbakır İl Karması,BIRLESTIRILDI,15526,26,8,9
+24456,Edirne,Edirne İl Karması,BIRLESTIRILDI,14688,31,0,0
+14688,Edirne Karması,Edirne İl Karması,GUNCELLENDI,,208,29,11
+15493,Elaziğ İl Karması,Elazığ İl Karması,BIRLESTIRILDI,10282,125,32,0
+10282,Elazığ,Elazığ İl Karması,GUNCELLENDI,,157,54,0
+14902,Erzurum,Erzurum İl Karması,BIRLESTIRILDI,15016,22,4,0
+2404,Eskişehir,Eskişehir İl Karması,BIRLESTIRILDI,14802,288,10,32
+14900,Gaziantep,Gaziantep İl Karması,BIRLESTIRILDI,15479,90,11,10
+14896,Giresun,Giresun İl Karması,BIRLESTIRILDI,15480,105,9,12
+3043,Hatay,Hatay İl Karması,BIRLESTIRILDI,15471,96,19,20
+3274,Isparta,Isparta İl Karması,BIRLESTIRILDI,15466,191,9,29
+14644,Kktc Karması,KKTC Karması,GUNCELLENDI,,48,11,0
+3681,Kahramanmaraş,Kahramanmaraş İl Karması,BIRLESTIRILDI,16059,218,36,21
+3721,Karaman,Karaman İl Karması,BIRLESTIRILDI,15472,117,27,18
+14898,Kayseri,Kayseri İl Karması,BIRLESTIRILDI,15440,172,9,10
+12197,Kocaeli,Kocaeli İl Karması,BIRLESTIRILDI,14797,166,9,0
+24453,Konya,Konya İl Karması,GUNCELLENDI,,8,0,1
+4119,Kütahya,Kütahya İl Karması,BIRLESTIRILDI,14801,87,10,13
+15387,Kütahya Karması,Kütahya İl Karması,BIRLESTIRILDI,14801,43,2,1
+23668,Malatya İL KARMASI,Malatya İl Karması,BIRLESTIRILDI,14899,65,13,0
+14899,Malatya,Malatya İl Karması,GUNCELLENDI,,80,20,0
+4327,Manisa,Manisa İl Karması,BIRLESTIRILDI,14803,100,11,20
+15383,Manisa Karması,Manisa İl Karması,BIRLESTIRILDI,14803,48,9,2
+4503,Mersin,Mersin İl Karması,BIRLESTIRILDI,15467,238,17,40
+4717,Muğla,Muğla İl Karması,BIRLESTIRILDI,15720,116,2,25
+15390,Muğla Karması,Muğla İl Karması,BIRLESTIRILDI,15720,47,2,1
+5074,Osmaniye,Osmaniye İl Karması,BIRLESTIRILDI,15469,90,18,13
+12193,Sakarya,Sakarya İl Karması,BIRLESTIRILDI,14804,265,12,5
+14897,Samsun,Samsun İl Karması,BIRLESTIRILDI,15476,190,3,17
+12192,Tekirdağ,Tekirdağ İl Karması,BIRLESTIRILDI,15477,168,6,2
+24454,Tokat,Tokat İl Karması,BIRLESTIRILDI,15534,12,0,2
+15835,Trabzon,Trabzon İl Karması,BIRLESTIRILDI,15497,100,0,8
+15538,Tunceli,Tunceli İl Karması,GUNCELLENDI,,1,1,0
+15386,Uşak Karması,Uşak İl Karması,GUNCELLENDI,,19,6,0
+15535,Van,Van İl Karması,BIRLESTIRILDI,15496,89,15,2
+12200,Yalova,Yalova İl Karması,BIRLESTIRILDI,15553,75,0,0
+12198,Çanakkale,Çanakkale İl Karması,BIRLESTIRILDI,15552,84,4,3
+14901,Çorum,Çorum İl Karması,BIRLESTIRILDI,16569,19,6,0
+24455,İstanbul,İstanbul İl Karması,GUNCELLENDI,,10,0,0
+8455,İzmir,İzmir İl Karması,BIRLESTIRILDI,14798,460,10,32
+15384,İzmir Karması,İzmir İl Karması,BIRLESTIRILDI,14798,88,18,11

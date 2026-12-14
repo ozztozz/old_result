@@ -1,0 +1,68 @@
+﻿id,sinif,onceki_kulup_adi,yeni_kulup_adi,islem,hedef_id,aktarilan_ys,aktarilan_sp,aktarilan_tr
+13043,ISIM_GUNCELLE,Denizkızı Yüzme-İstanbul,Denizkızı Yüzme,GUNCELLENDI,,68,5,0
+13181,ISIM_GUNCELLE,TDİ Yüzme/İzmir,TDİ Yüzme,GUNCELLENDI,,149,15,0
+13391,ISIM_GUNCELLE,Çamlıca S.-Ankara,Çamlıca S.,GUNCELLENDI,,71,11,0
+13396,BIRLESTIR_AYNI_IL,AYSİ-Ankara,AYSİ,BIRLESTIRILDI,13355,57,17,3
+13423,ISIM_GUNCELLE,Cukobirlik Spor Kulübü - Adana,Cukobirlik Spor Kulübü,GUNCELLENDI,,22,7,1
+13487,ISIM_GUNCELLE,Örnek Koleji - Bursa,Örnek Koleji,GUNCELLENDI,,293,12,0
+13489,ISIM_GUNCELLE,Türkiye Deniz. İşl. - İzmir,Türkiye Deniz. İşl.,GUNCELLENDI,,35,3,0
+13504,ISIM_GUNCELLE,Işıkkent Yüzme - İzmir,Işıkkent Yüzme,GUNCELLENDI,,29,0,0
+13510,ISIM_GUNCELLE,Büyük Kolej - Ankara,Büyük Kolej,GUNCELLENDI,,62,2,0
+13516,ISIM_GUNCELLE,Bakırköy Su S. - İstanbul,Bakırköy Su S.,GUNCELLENDI,,2,0,0
+13520,ISIM_GUNCELLE,DSİ Spor - Ankara,DSİ Spor,GUNCELLENDI,,2,1,0
+13747,ISIM_GUNCELLE,ANKA SPOR GEL M KLB./ANKARA,ANKA SPOR GEL M KLB.,GUNCELLENDI,,5,1,0
+13753,ISIM_GUNCELLE,GAZ ÜN . Spor Kulübü-ANKARA,GAZ ÜN . Spor Kulübü,GUNCELLENDI,,5,4,0
+13800,BIRLESTIR_AYNI_IL,Gazi Spor Kulübü/Gaziantep,Gazi Spor Kulübü,BIRLESTIRILDI,13014,32,8,0
+13842,BIRLESTIR_AYNI_IL,Kale Spor Kulübü/Gaziantep,Kale Spor Kulübü,BIRLESTIRILDI,14490,13,5,0
+13843,ISIM_GUNCELLE,Köy Hizmetleri S./Gaziantep,Köy Hizmetleri S.,GUNCELLENDI,,14,3,0
+13847,ISIM_GUNCELLE,Dolphin Spor K/Gaziantep,Dolphin Spor K,GUNCELLENDI,,7,1,0
+13856,ISIM_GUNCELLE,Antakya Gençlerbirliği/Hatay,Antakya Gençlerbirliği,GUNCELLENDI,,6,3,0
+13884,ISIM_GUNCELLE,Mavi Mercan-Giresun,Mavi Mercan,GUNCELLENDI,,10,1,0
+13886,ISIM_GUNCELLE,Türkiye Dz.İşlt.-İzmir,Türkiye Dz.İşlt.,GUNCELLENDI,,40,8,8
+13887,BIRLESTIR_AYNI_IL,Ferdi-Trabzon,Ferdi,BIRLESTIRILDI,2486,6,1,1
+13889,ISIM_GUNCELLE,Sarar S.-Eskişehir,Sarar S.,GUNCELLENDI,,20,3,3
+13900,ISIM_GUNCELLE,Ar-El Koleji-İstanbul,Ar-El Koleji,GUNCELLENDI,,59,4,0
+13902,ISIM_GUNCELLE,Sağlık Gücü-Bursa,Sağlık Gücü,GUNCELLENDI,,31,2,1
+13914,BIRLESTIR_AYNI_IL,Ferdi-Bolu,Ferdi,BIRLESTIRILDI,2486,2,1,0
+13915,BIRLESTIR_AYNI_IL,TEDAŞ/Bursa,TEDAŞ,BIRLESTIRILDI,13200,1,1,1
+13917,ISIM_GUNCELLE,Yıldırım Beld.Jimn.S.-Bursa,Yıldırım Beld.Jimn.S.,GUNCELLENDI,,2,1,0
+13932,ISIM_GUNCELLE,Kulaç Yüzme-Antalya,Kulaç Yüzme,GUNCELLENDI,,37,5,0
+13945,ISIM_GUNCELLE,BUZADAM YÜZ M E-AYDIN,BUZADAM YÜZ M E,GUNCELLENDI,,10,3,0
+14008,ISIM_GUNCELLE,Çınarlı Yüzme Kulübü-Kocaeli,Çınarlı Yüzme Kulübü,GUNCELLENDI,,15,1,1
+14034,BIRLESTIR_AYNI_IL,Ferdi-Kayseri,Ferdi,BIRLESTIRILDI,2486,9,1,0
+14054,BIRLESTIR_AYNI_IL,Ferdi-Bursa,Ferdi,BIRLESTIRILDI,2486,21,1,1
+14112,ISIM_GUNCELLE,GSİM-Ataköy-İstanbul,GSİM-Ataköy,GUNCELLENDI,,88,12,2
+14119,BIRLESTIR_AYNI_IL,Beykent Koleji-İstanbul,Beykent Koleji,BIRLESTIRILDI,14865,18,5,0
+14123,ISIM_GUNCELLE,Deniz Kuvvetleri Gücü-İstanbul,Deniz Kuvvetleri Gücü,GUNCELLENDI,,12,5,0
+14125,ISIM_GUNCELLE,Marmara Koleji-İstanbul,Marmara Koleji,GUNCELLENDI,,5,0,0
+14131,ISIM_GUNCELLE,18 Mart Spor Kulübü-Çanakkale,18 Mart Spor Kulübü,GUNCELLENDI,,21,2,0
+14141,ISIM_GUNCELLE,ÇALIŞKAN EGE ÜNİ.-İZMİR,ÇALIŞKAN EGE ÜNİ.,GUNCELLENDI,,5,1,0
+14158,ISIM_GUNCELLE,ÖZKAYAHA EGE ÜNİ.-İZMİR,ÖZKAYAHA EGE ÜNİ.,GUNCELLENDI,,5,1,0
+14161,ISIM_GUNCELLE,ÇANAKKALE ÇEVRE SPOR-İSTANBUL,ÇANAKKALE ÇEVRE SPOR,GUNCELLENDI,,5,1,0
+14174,ISIM_GUNCELLE,Deniz Yıldızı-Giresun,Deniz Yıldızı,GUNCELLENDI,,3,2,0
+14179,ISIM_GUNCELLE,ÖZYAV GAZİ ÜNİVERSİTESİ-ANKARA,ÖZYAV GAZİ ÜNİVERSİTESİ,GUNCELLENDI,,5,1,0
+14185,ISIM_GUNCELLE,Türk Telekom-Giresun,Türk Telekom,GUNCELLENDI,,4,0,0
+14219,ISIM_GUNCELLE,BENİNGTON YEŞİLYURT SPOR K.-İSTANBUL,BENİNGTON YEŞİLYURT SPOR K.,GUNCELLENDI,,1,1,0
+14221,ISIM_GUNCELLE,VARDAR TUZLA BARBAROS-İSTANBUL,VARDAR TUZLA BARBAROS,GUNCELLENDI,,1,1,0
+14233,ISIM_GUNCELLE,Tuzla Barbaros-İstanbul,Tuzla Barbaros,GUNCELLENDI,,1,1,0
+14241,ISIM_GUNCELLE,BÜYÜKTAŞ DENİZ KUVVETLERİ GÜCÜ-İSTANBUL,BÜYÜKTAŞ DENİZ KUVVETLERİ GÜCÜ,GUNCELLENDI,,1,1,0
+14243,ISIM_GUNCELLE,Üsk.Karadeniz-İstanbul,Üsk.Karadeniz,GUNCELLENDI,,52,1,0
+14247,ISIM_GUNCELLE,Polis Akademisi-Ankara,Polis Akademisi,GUNCELLENDI,,20,8,0
+14256,ISIM_GUNCELLE,Çakır Eğitim S.-Bursa,Çakır Eğitim S.,GUNCELLENDI,,12,0,0
+14292,ISIM_GUNCELLE,Yeşilovaspor-Trabzon,Yeşilovaspor,GUNCELLENDI,,9,0,0
+15428,BIRLESTIR_AYNI_IL,Ferdi-Sakarya,Ferdi,BIRLESTIRILDI,2486,20,2,2
+15617,ISIM_GUNCELLE,"Murat Atılgan Ortaokulu,Odunpazarı, Eskişehir","Murat Atılgan Ortaokulu,Odunpazarı",GUNCELLENDI,,19,0,0
+15624,ISIM_GUNCELLE,"Erciyes Ortaokulu,Melikgazi,Kayseri","Erciyes Ortaokulu,Melikgazi",GUNCELLENDI,,39,1,0
+15625,ISIM_GUNCELLE,"Özel Yöntem Okulu,Elazığ",Özel Yöntem Okulu,GUNCELLENDI,,19,1,0
+15629,ISIM_GUNCELLE,"Özel Güney Gelişim Ortaokulu , Mersin",Özel Güney Gelişim Ortaokulu,GUNCELLENDI,,2,0,0
+15632,ISIM_GUNCELLE,"Özel Anabilim Ortaokulu, Ümraniye,İstanbul","Özel Anabilim Ortaokulu, Ümraniye",GUNCELLENDI,,12,0,0
+15635,ISIM_GUNCELLE,"Sait Faik Abasıyanık Ortaokulu, SAKARYA",Sait Faik Abasıyanık Ortaokulu,GUNCELLENDI,,2,0,0
+15636,ISIM_GUNCELLE,"Özel Bornova Ortaokulu, Bornova, İzmir","Özel Bornova Ortaokulu, Bornova",GUNCELLENDI,,1,0,0
+15640,BIRLESTIR_AYNI_IL,"Gülsüm Sami Kefeli Ortaokulu , SAMSUN",Gülsüm Sami Kefeli Ortaokulu,BIRLESTIRILDI,21660,1,0,0
+15644,ISIM_GUNCELLE,"Atakum Özel Ses Ortaokulu, SAMSUN",Atakum Özel Ses Ortaokulu,GUNCELLENDI,,1,0,0
+15646,BIRLESTIR_AYNI_IL,"Özel Çekmeköy Modafen Ortaokulu , İstanbul",Özel Çekmeköy Modafen Ortaokulu,BIRLESTIRILDI,8139,2,0,0
+15647,ISIM_GUNCELLE,"Refika Küçükçalık Ortaokulu, KAYSERİ",Refika Küçükçalık Ortaokulu,GUNCELLENDI,,1,0,0
+15649,ISIM_GUNCELLE,Essk-Eskişehir,Essk,GUNCELLENDI,,20,0,0
+15651,BIRLESTIR_AYNI_IL,Boss-Bolu,Boss,BIRLESTIRILDI,16222,6,0,0
+15652,ISIM_GUNCELLE,Başkent Su Sporları Kulübü-Ankara,Başkent Su Sporları Kulübü,GUNCELLENDI,,16,2,0
+21005,BIRLESTIR_AYNI_IL,15 Temmuz Şehitleri - İstanbul,15 Temmuz Şehitleri,BIRLESTIRILDI,10262,18,1,1
