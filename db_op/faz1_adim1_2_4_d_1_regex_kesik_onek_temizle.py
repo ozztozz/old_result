@@ -214,9 +214,14 @@ def main():
                 continue
             onb = norm_base(other["kulup_adi"])
             if onb.startswith(nb):
-                # Hedef fazladan 'spor kulubu' veya 'ferdi' veya 'kampusu' eklemiyorsa (okul -> kulüp karışmasın)
+                is_mid_word_cut = len(onb) > len(nb) and onb[len(nb)] != " "
                 tail = onb[len(nb):].strip()
-                if any(w in tail for w in ("spor kulubu", "ferdi", "kampusu", "ilkokulu", "ortaokulu", "lisesi")) and tail in ("spor kulubu", "ferdi"):
+                pure_suffixes = {
+                    "kulubu", "dernegi", "spor kulubu", "genclik ve spor kulubu",
+                    "mudurlugu", "kampusu", "egitim kurumlari",
+                }
+                # Yalnızca kelime ortasından kesilmiş (onb[len(nb)] != " ") veya yalnızca genel son ek ekleyenler
+                if not is_mid_word_cut and tail not in pure_suffixes:
                     continue
                 if r["il"] and other["il"] and tr_lower(r["il"]) != tr_lower(other["il"]):
                     continue

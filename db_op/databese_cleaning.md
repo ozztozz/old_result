@@ -29,9 +29,9 @@
 
 ## 2. Güncel İlerleme Durumu ve Kaldığımız Yer
 
-> **Son Güncelleme:** `2026-12-14` | **Aktif Çalışma DB:** `db_op/yuzme_work.db` (`db_op/yuzme_work.db.gz` üzerinden açılır) | **Mevcut `kulupler` Sayısı:** `8.802` *(başlangıç: `10.262`)*
+> **Son Güncelleme:** `2026-12-15` | **Aktif Çalışma DB:** `db_op/yuzme_work.db` (`db_op/yuzme_work.db.gz` üzerinden açılır) | **Mevcut `kulupler` Sayısı:** `7.915` *(başlangıç: `10.262`)*
 
-- **Aktif Faz:** Faz 1 (`kulupler`)
+- **Aktif Faz:** Faz 1 Tamamlandı (`7.915` kulüp) → Sıradaki: Faz 2 (`sporcular` & `sporcu_kulup_tarihce`)
 - **Tamamlananlar:**
   - [x] **1.1:** Referanssız `11` çöp kulüp silindi (`10.262` → `10.251`)
   - [x] **1.2.1:** Tırnak/noktalama (`7`), `( TK )` (`306`), `(T)/(E)/(K)/(B)` (`77`), `(TK MA)/(TK K)/Tk./Fr ` + sonda `(Tk)/(Ferdi)/(E)/(A)/(B)` + `Tk 15tşal` (`211`) temizlendi/birleştirildi
@@ -40,16 +40,44 @@
   - [x] **1.2.3.b.1–2:** Kısaltma açılımları tamamlandı: **1.2.3.b.1** (`677` kayıt; `9.655` → `9.589`) ve **1.2.3.b.2** (`159` kayıt; `9.589` → `9.569`) uygulandı
   - [x] **1.2.3.c:** Başta/sonda yer alan il eki/kısaltmalarının kaldırılıp doğrulanmış ana kulüplerle birleştirilmesi (`96` birleştirme; `9.569` → `9.473`) uygulandı
   - [x] **1.2.3.d:** Noktalı ve noktasız kısaltma kullanan kulüplerin temizlenmesi ve birleştirilmesi (`U.A.E`→`UAE`, `K.K.T.C.`↔`KKTC`, `İ.Y.İ.K.`↔`İYİK`, `F.M.V`↔`FMV`, `T.O.B.B.`↔`TOBB`, `G.S.`→`Gençlik Spor`, `A.I.H.Lisesi`→`Anadolu İmam Hatip Lisesi` vb.; `56` kayıt: `46` güncelleme + `9` birleştirme + `1` ana; `9.473` → `9.464`) uygulandı
-  - [x] **1.2.4.a–d.1:** Tam normalizasyon (`20`; `9.464` → `9.444`), ortak iletişim (`56`; `9.444` → `9.388`), `safe_club_stem` kök eşleşmesi (`86` birleştirme; `9.388` → `9.302`) ve **1.2.4.d.1** regex/kesik önek/Özel farkı (`171` birleştirme; `9.302` → `9.131`) uygulandı
+  - [x] **1.2.4.a–c:** Tam normalizasyon (`20`; `9.464` → `9.444`), ortak iletişim (`56`; `9.444` → `9.388`) ve `safe_club_stem` kök eşleşmesi (`86` birleştirme + `5` Gordion satır taşması + `3` Kobaş Sakarya düzeltmesi + `16402` hedef ad tamamlama; `9.388` → `9.302`) uygulandı
+  - [x] **1.2.4.d.1:** Basit regex, kesik son ekler, `30`-karakter kesik önek (`startswith`) ve `Özel` ön eki farkı (`117` birleştirme: `1` bitişik/ayrık + `24` kesik son ek + `43` `30`-karakter kesik önek + `49` `Özel` farkı; `9.302` → `9.185`) uygulandı
+  - [x] **1.2.4.d.2.a–c:** Kademeli fuzzy tamamlandı: **%95+ & ortak sporcu** (`50`; `9.185` → `9.135`), **%90–94 & ortak sporcu** (`60`; `9.135` → `9.075`) ve **%95+ aynı il & `okul_mu`** (`20`; `9.075` → `9.055`) uygulandı
+  - [x] **1.2.4.d.3 (`ortak_sporcu >= 3` & `%100` kelime kapsamı):** Aynı il & `okul_mu`, aynı sayısal kod ve `SAFE_EXTRA_TOKENS` korumasıyla `123` birleştirme (`9.055` → `8.932`) uygulandı
+  - [x] **1.2.4.d.4 (`ortak_sporcu >= 1` & `%100` kelime kapsamı):** `10022 Denizli Lisesi` hariç tutularak `141` birleştirme (`8.932` → `8.791`) uygulandı
+  - [x] **1.2.4.d.5 (`ortak_sporcu >= 5` & anlamlı ortak kelime):** Aynı il & `okul_mu`, kampüs ve farklı kulüp korumasıyla `112` birleştirme (`8.791` → `8.679`) uygulandı
+  - [x] **1.2.4.d.6 (`ortak_sporcu >= 10` & genişletilmiş benzerlik):** Kısaltma/lakap (`17` Grup A) ve farklı/boş il veya hatalı `okul_mu` (`40` Grup B) kaynaklı toplam `57` kesin birleştirme (`8.679` → `8.622`) uygulandı
+  - [x] **1.2.4.d.7.a (`ortak_sporcu >= 5` + Token-Sort/Alias):** `TSYD`, `TDİ`, `İTÜ`, `GSİM` vb. kurum aliasları ve yüksek ortak sporcuyla `21` birleştirme (`8.622` → `8.601`) uygulandı
+  - [x] **1.2.4.d.7.b (`ortak_sporcu >= 3` + Token-Sort/Alias):** `22` birleştirme (`8.601` → `8.579`) uygulandı
+  - [x] **1.2.4.d.7.c (`ortak_sporcu >= 2` + Token-Sort/Alias):** `9001 Nova` ve `11886 Mudanya` hariç tutularak `14` birleştirme (`8.579` → `8.565`) uygulandı
+  - [x] **1.2.4.d.7.d (`ortak_sporcu >= 1` + Token-Sort/Alias):** `41` birleştirme (`8.565` → `8.524`) uygulandı
+  - [x] **1.2.4.d.8.a (Aynı İl & Okul + Alias `token_sort == 1.000`):** `23` birleştirme (`8.524` → `8.501`) uygulandı
+  - [x] **1.2.4.d.8.b (Aynı İl & Okul `0.90–0.99` Seçilmiş Eşleşmeler):** `47` birleştirme (`8.501` → `8.454`) uygulandı
+  - [x] **1.2.4.d.9.a (`< 20` Sporcu & `%100` Örtüşme):** İsim benzerliği `>= 0.75` ve doğrulanmış kısaltmalarla (`BSYK`, `ANKÜN`, `PYA`, `ESSK`, `İBB`, `TDİ` vb.) `66` birleştirme (`8.454` → `8.388`) uygulandı
+  - [x] **1.2.4.d.9.b (`< 20` Sporcu & `%80–99` Örtüşme):** `21` kesin birleştirme (`8.388` → `8.367`) uygulandı
+  - [x] **1.2.4.d.9.c (`< 20` Sporcu & `%50–79` Örtüşme):** `45` kesin birleştirme (`8.367` → `8.322`) uygulandı
+  - [x] **1.2.4.d.10 (`20–49` Sporcu & `%50–99` Örtüşme):** `G.Saray`, `F.Bahçe`, `Paüm` vb. `8` kesin birleştirme (`8.322` → `8.314`) uygulandı
+  - [x] **1.2.4.d.11 (`50–99` Sporcu & `%50–99` Örtüşme):** `FB`, `GS`, `TDİ Yüzme/İzmir`, `Marmaris` (`4` birleştirme; `8.314` → `8.310`) uygulandı
+  - [x] **1.2.4.d.12 (`100–499` Sporcu & `%80–99` Örtüşme):** `19351 İstanbul Büyükşehir Belediyesi Spor Kulut` → `3182 İBB Spor Kulübü` (`181/200` sporcu; `8.310` → `8.309`) uygulandı
+  - [x] **1.2.5 (Maskeli Kulüp Kayıtları):** `live_engine.py` parser/kulüp koruması (`7 passed`) eklendi; `3` maskeli kulüp `Ferdi`'ye birleştirildi, `10` yetim yıldızlı kulüp + `8` yetim sporcu temizlendi, `18715 Kuzey ER` düzeltildi (`8.309` → `8.296`)
+  - [x] **1.3 (`okul_mu` — Okul/Kulüp Ayrımı):** İsim + okul yarışı oranı (%80+) çapraz doğrulamasıyla `721` kayıt güncellendi (`712` `0→1`, `9` `1→0`); ardından `8.123` kayıtlık final denetiminde kesin okul yarışları + isim kontrolüyle `36` kayıt daha düzeltildi (`21` `0→1`, `15` `1→0`; güncel dağılım: `0: 2.502`, `1: 5.621`)
+  - [x] **1.4 (`il` — İl Bilgisi Standardizasyonu):** `1.043` genel/bölge/TYF yarışı kapsam dışı bırakılıp `374` tekil yerel il yarışı ve baştaki/ayraçlı il adları kullanılarak `628` kayıt güncellendi (`197` eksik il doldurma + `28` `'Tyf'` temizleme + `403` hatalı il düzeltme); ardından `8.123` kayıtlık final denetiminde `129` kayıt daha düzeltildi (`40` boş il doldurma + `89` çok-illi yarış kaynaklı hatalı il düzeltme; kalan `NULL il`: `587`)
   - [x] **1.2.6.a:** Kulüp adlarında yarış skoru/derece kayması olan `232` kulüp / `293` sonuç satırı kurtarıldı (`6` yeni okul/kulüp açıldı, `4` referanssız sahte sporcu silindi; `10.085` → `9.859`)
+  - [x] **1.2.6.b (Diğer Sahte / Parsing Hatası Kayıtlar):** `16` birleştirme/kurtarma (e-posta, MHK, soyad kayması, puan kayması, `1995/96/97` doğum yılı kayması, `1954 Hendek`) + `15` sahte kayıt silme (`sw4.4/SW6.2`, `MTS`, `1.00..8.00`, `2026`, `61`) uygulandı (`8.296` → `8.265`)
+  - [x] **1.2.7 (ANALİG / İl Karması / Olimpik Destek & TOHM):** `46` il karması birleştirme + `33` isim/okul bayrağı ve yazım standardizasyonu (`<İl> İl Karması`, `THOM→TOHM`, `Olmp.Des→Olmp.Des.Projesi`) uygulandı (`8.265` → `8.219`)
+  - [x] **1.2.8 (Ferdi / Kulüpsüz Kayıtlar):** `83` Ferdi/Bireysel/Unattached kaydı `2486 Ferdi` (`il=NULL`) altında birleştirildi, `6894 Saint Benoit Ferdi` okul kaydı `6893`'e aktarıldı (`8.219` → `8.135`)
+  - [x] **1.2.9 (Yabancı Kulüpler & Ülke Takımları):** `12` yabancı kulüp/ülke birleştirmesi + `Kazakhstan.` yazım temizliği uygulandı (`8.135` → `8.123`)
+  - [x] **1.2.10 (Kelime Varyasyonları ve Yazım Standardizasyonu):** `Kulubü/Klübü/Kulüb`, `Orta Okulu/Ortaoku/Ortao`, `İlk Okulu/İlokulu`, `Lises/Lis`, `Anadol`, `Sopr`, `Gnç` ve karma `SPOR/KULÜBÜ/IL/VE/ORTAOKULU/İLKOKULU/LİSESİ/İHTİSAS` yazımları standardize edildi (`204` isim düzeltme + `6` çakışan birleştirme; `8.123` → `8.117`)
+  - [x] **1.2.11 (Kısa, Şüpheli Rakamlı, Paralimpik ve Kaymış Kayıtlar):** `57` Paralimpik `S/SB/SM` sınıf ön eki, `10` iki-sütun PDF sporcu adı+yaşı kayması, `15` kısa soyad kayması ve `5` OCR/kırık/e-posta kaydı (`21307`, `18843`, `10198`, `18845`, `1880`) temizlendi/birleştirildi (`57` birleştirme + `30` yeniden adlandırma; `8.117` → `8.060`)
+  - [x] **1.2.12 (Olağandışı Noktalama ve İl/Takım Ekleri):** `(TAKIM)`, `,,`, `_`, `, FER`, `, İz`, ` .`, kapanmamış `(` ve baştaki/sondaki `İl,`/`İl/`/`, İlçe` ekleri temizlendi (`72` isim temizleme + `9` aynı il/okul birleştirme; `8.060` → `8.051`)
+  - [x] **1.5 (Serper Adres–İl Uyum Denetimi):** `562` dolu adres tarandı; yanlış ilden çekilen `10` kulübün Serper iletişim/konum alanları sıfırlandı (`NULL`), `4592` (`Samsun→Mersin`) düzeltildi ve `18829` (`18819` Erzurum ile) birleştirildi (`8.051` → `8.050`)
+  - [x] **1.6–1.11 (İletişim, Web, Sosyal Medya, Konum ve Zaman Damgası):** `3` boş string `adres` `NULL` yapıldı, `8` `web_sitesi` düzeltildi (`3` `https://`, `5` sosyal medya aktarımı), `26` `instagram` ve `96` `facebook` linki kanonikleştirildi, `260` yetim `iletisim_guncellenme_tarihi` `NULL` yapıldı (`386` kulüp, `393` alan güncellemesi)
+  - [x] **1.12 (Sayaç ve Tarih Yeniden Hesaplama):** `yaris_sonuclari` + `events` üzerinden `7.915` kulüp için `toplam_sporcu_sayisi`, `toplam_yaris_sayisi`, `ilk_yaris_tarihi` ve `son_yaris_tarihi` sıfırdan hesaplandı (`6.791` + `12` kulüp güncellendi)
+  - [x] **1.13 (Faz 1 Final Denetim Bulguları):** `1` dangling `sporcu_kulup_tarihce.kulup_id=8317` satırı temizlendi (`0` dangling FK), `8` kesin `B2` mükerrer çifti birleştirildi ve `13524..13672` aralığındaki `127` tek kelimelik sporcu soyadı kayması aktarıldı (`8.050` → `7.915`)
+  - [x] **Canlı Motor Koruması (`1.2.5`):** `live_engine.py` içinde KVKK maskeli/kırık kulüp metinleri (`*`, `t *`, `s y` vb.) için `Kulup` oluşturma engellendi (`7 passed`)
   - [x] **Canlı Motor Koruması:** Title Case koruması (`commit 58cd96b`), `1.2.3.b.1–2` kısaltma açılımları (`4c68335`, `6ae951f`), `1.2.3.c` il eki eşleştirmesi (`254943a`) ve `1.2.3.d` noktalı/noktasız kısaltma eşleştirmesi (`b7715be`) `live_engine.py` / `sqlite_tr.py` içinde sunucuda aktif edildi.
-  - [x] **1.2.6.b:** Doğum yılı taşmaları (`9`), paralimpik `S/SB/SM` (`59`), `event=1132/1133/1146` soyadı taşması (`52`), baraj/DSQ/puan/e-posta/istatistik (`21`) ve `event=1120` 2007 kurtarma (`96` eşleşen + `162` tam ad + `145` sahte kulüp silme) uygulandı (`9.104` → `8.865`)
-  - [x] **1.2.7:** ANALİG/İl Karması (`58` kayıt, `46` birleştirme → `<İl> İl Karması`) ve TOHM/Olimpik Destek (`8` kayıt) standardize edildi (`8.865` → `8.819`)
-  - [x] **1.2.8:** Ferdi/Unattached/Bireysel kayıtları `<İl> Ferdi` + `Ferdi` (`il=NULL`) standardına çekildi (`73` işlem, `13` birleştirme; `8.819` → `8.806`)
-  - [x] **1.2.9:** `144` yabancı kulüpte `il='Yurtdışı'` standardize edildi + `4` mükerrer birleştirildi (`8.806` → `8.802`)
 - **Kaldığımız Yer (Öncelikli Sıradaki Adım):**
-  - [ ] **1.2.5 (Maskeli kulüpler)** → **1.2.4.d.2–d.4 (Kademeli Fuzzy, Token-Set & Ortak Sporcu)**
-  - [ ] **Adım 1.2.4.d.2–d.4 (Kademeli Fuzzy Eşleştirme, Token-Set & Ortak Sporcu Havuzu):** Kesin/bilinen temizlikler bittikten sonra en sona bırakıldı.
+  - [ ] **Faz 2 (`sporcular` & `sporcu_kulup_tarihce`):** Sporcuların temizliği ve tekilleştirilmesi.
 
 ---
 

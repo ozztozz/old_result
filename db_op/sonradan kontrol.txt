@@ -1,0 +1,81 @@
+# GÖREV: `kulupler` Faz 1 temizliğinin NİHAİ DENETİMİ (SALT OKUNUR)
+
+Faz 1 kapsamındaki tüm adımlar (1.1 → 1.12, 1.2.1 → 1.2.9, D.1 → D.4, parser düzeltmeleri, kalıcılık tabloları, kısıtlar) tamamlandı. Görevin, sonucu bağımsız biçimde doğrulamak ve bir kabul raporu üretmek.
+
+## KURALLAR
+1. **Hiçbir veriyi değiştirme.** DB'yi `mode=ro` / `PRAGMA query_only=ON` ile aç. Yalnızca rapor ve CSV üret. Düzeltme gerektiren bulguları önerme olarak raporla, uygulama.
+2. Her kontrol için sonuç: `PASS` / `FAIL` / `UYARI`, sayısal kanıt ve (varsa) örnek en fazla 20 satır.
+3. Bulguları `faz1_final_denetim/` klasörüne yaz: `ozet.md` (PASS/FAIL tablosu) ve her başarısız/uyarılı kontrol için ayrı `kontrol_<no>_<ad>.csv`.
+4. Eşikleri kendin uydurma. Bir kontrolün kabul kriteri belirsizse `UYARI` ver ve nedenini yaz.
+
+## BÖLÜM A — Referans bütünlüğü ve veri kaybı
+- A1. `PRAGMA foreign_key_check` ve `PRAGMA integrity_check`.
+- A2. Dangling FK: `yaris_sonuclari.kulup_id`, `sporcular.birincil_kulup_id`, `sporcu_kulup_tarihce.kulup_id`, `canli_yaris_dosyalari` ve `kulupler`'e referans veren diğer tüm tablolar (`sqlite_master`'dan otomatik keşfet).
+- A3. `sporcu_kulup_tarihce` UNIQUE(sporcu_id, kulup_id) ihlali.
+- A4. Aynı sporcunun aynı yarış/etkinlikte çift sonuç satırı.
+- A5. Faz 1 başlangıç yedeği (en eski zaman damgalı yedek) ile mevcut DB karşılaştırması: `yaris_sonuclari`, `sporcular`, `events` satır sayısı farkı. Fark yalnızca 1.2.6.a/b'de belgelenen silmelerden (ör. 10.085 → 9.859) ve sahte sporcu silmelerinden oluşmalı; açıklanamayan kayıp varsa FAIL.
+- A6. Kulüp sayısı akışı: `10.262 − silinen − birleştirilen = mevcut`. `kulup_birlesme_log` toplamı ve `*_uygulanan.csv` dosyalarıyla mutabakat.
+- A7. `kulup_alias` ve `kulup_birlesme_log` tutarlılığı: her `yeni_id` hâlâ `kulupler`'de var mı, her alias var olan bir kulübe mi işaret ediyor, `eski_id`'ler artık `kulupler`'de yok mu, zincirleme birleşmeler (A→B→C) son hedefe çözülüyor mu.
+
+## BÖLÜM B — Kalan mükerrerler
+- B1. Aynı `(normalize_ad, il)` için kalan kayıtlar (UNIQUE `kulup_anahtar` indeksi varsa uygulanmış mı, yoksa neden yok).
+- B2. Tüm kulüp çiftlerinde `rapidfuzz` ile yeni bir tarama (blokaj: il + `kulup_turu`); `birlestirme_yasak_cift` ve bilinçli ayrılmış zincir/şube çiftleri hariç tutularak kalan yüksek benzerlikli (≥90) çiftleri listele.
+- B3. Katman A–D'nin her biri için ilgili kuralı yeniden çalıştır (tam normalizasyon, ortak telefon/instagram/web, `safe_club_stem` kökü, kesik önek/son ek, kurum alias). Kalan aday sayısı hedefte 0 olmalı; kalanlar gerekçeli olmalı.
+- B4. Yüksek ortak sporcu kesişimi olan, hâlâ ayrı duran çiftler (D.4 sonrası kalanlar) ve kronolojik olarak aynı dönemde yarışanlar.
+
+## BÖLÜM C — Yanlış birleştirme (over-merge) denetimi
+- C1. `kulup_birlesme_log` içinden rastgele 100 birleşme (tohum sabit, rapora yaz) ve skoru en düşük 50 birleşme örnekle; her biri için eski ad, yeni ad, il, okul kademesi, sayısal kod uyumunu otomatik kontrol et. Şüphelileri CSV'ye yaz.
+- C2. Şüpheli kalıplar: birleşme sonrası farklı okul kademesi (`Ortaokulu`↔`Lisesi`), farklı sayısal kod, farklı il, zincir kurum (`TED`, `FMV`, `Doğa`, `Bahçeşehir`, `Bilfen`, `Sınav`, `Beykent`) şube karışması.
+- C3. Birleşmiş ana kulüplerde tek sporcunun 2+ farklı ilde aynı gün yarışması gibi imkânsız durumlar.
+- C4. Bir kulübe bağlı yarış/sporcu sayısı birleşme sonrası aşırı sıçrayan kayıtlar (outlier).
+
+## BÖLÜM D — İsim kalitesi (kalan kirlilik taraması)
+Mevcut `kulup_adi` değerlerinin tamamı üzerinde, özel/yabancı/korunan kayıtlar (Bölüm E'deki türler ve kısa gerçek kulüpler: `FB`, `GS`, `TDİ`, `TYK`, `ABC`, `Van`, `U.A.E`, `JUG`, `LFG`) hariç:
+- D1. Baş/son boşluk, çift boşluk, görünmez karakter, `\n`/`\t`, baş/son tırnak, baştaki `)`, sondaki `+`.
+- D2. Mojibake (`Ã`, `Å`, `Ä`, `\ufffd`).
+- D3. Casing: tamamı BÜYÜK, tamamı küçük, `Istanbul`/`Izmir`/`Ilkokulu`/`llkokulu`, küçük `ı` ile başlayan kelime.
+- D4. Bitişik kelime kalıntıları (küçük harfi büyük harfin izlediği `SevimOner` tipi).
+- D5. Kalan kısaltmalar: `İH.`, `İHT.`, `Yİ.`, `Y.İ.`, `ÜNİ.`, `ÜNV.`, `S.K.`, `Sk.`, `Klb.`, `Bld.`, `Bel.`, `Esk.`, `K.Maraş`, `Ç.Kale`, `G.S.K.` vb. ve noktalı/noktasız çift kullanımlar.
+- D6. Takım/grup ön-son ekleri: `(TK)`, `( TK )`, `(T)`, `(E)`, `(A)`, `(B)`, `Tk.`, `Fr `, `Fd `.
+- D7. Başta/sonda il adı/il kısaltması etiketi kalıntıları (`İST.`, `-Ankara`, `/İzmir`).
+- D8. Yazım hataları: `kulibu`, `klübü`, `kulubu`, `llkokulu`, `Kulubi`, `Yuezme`, `ue`/`oe` kalıntıları (yabancı kulüpler hariç).
+- D9. Sahte/parsing artığı: yalnızca rakam/bayrak, e-posta, baraj metni, `SW x.x` DSQ metni, 1-2 karakterli şüpheli adlar (korunan listede olmayanlar), `*` içerenler (Bölüm E'de açıklananlar hariç).
+- D10. Aşırı temizlik hasarı: Title Case'in bozduğu kurum kısaltmaları (`Odtü`, `Itü`, `Fmv`, `Ted`, `Gsk` gibi büyük yazılması gerekenler), roma rakamı/sayısal kod bozulması.
+
+## BÖLÜM E — Özel kayıt sınıfları ve `kulup_turu`
+- E1. `kulup_turu` değerleri izinli kümede mi (`kulup | okul | il_karmasi | proje_takimi | ferdi | yabanci | maskeli | bilinmiyor`), NULL var mı, `bilinmiyor` oranı.
+- E2. `okul_mu` ↔ `kulup_turu` çelişkileri ve ad–bayrak çelişkileri (adında `İlkokulu/Ortaokulu/Lisesi/Koleji/Okulları/Üniversitesi` olup `okul_mu=0`; yalnızca `Kulübü/Derneği/SK` olup `okul_mu=1`); %80+ okul yarışı oranıyla tutarsızlık.
+- E3. İl karması / Olimpik Destek / TOHM: ilk 135 kaydın tamamı hâlâ izlenebilir mi, adlandırma standardı tutarlı mı, bunlar gerçek kulüplerle birleşmiş mi.
+- E4. `Ferdi`/`Unattached`/`Bireysel` tek kayıtta mı, varyasyon kaldı mı.
+- E5. Yabancı kulüpler: Türkçe kural hasarı kalmış mı (`Mueller→Müller` gibi), tek tip ve mükerrersiz mi.
+- E6. Maskeli kulüpler (`*` içeren ve `Maskeli sporcu` bağlı olanlar): hepsi `maskeli` türünde mi, kesin eşleşmesi olan gerçek kulüple birleştirilmiş mi.
+- E7. Fuzzy ve birleştirme kodunun gerçekten `kulup_turu` blokajını uyguladığını kodda doğrula.
+
+## BÖLÜM F — Diğer sütunlar (1.4 – 1.12)
+- F1. `il`: resmi 81 il listesi dışında değer, `Istanbul/İstanbul`, `İçel/Mersin` gibi varyant, kalan NULL sayısı ve bunlardan `adres`/ad üzerinden hâlâ kesin doldurulabilir olanlar. 81 il referans tablosu/FK/CHECK mevcut ve çalışıyor mu.
+- F2. `adres`: boş string, whitespace anomalisi, çok kısa/anlamsız değer.
+- F3. `telefon`: format (`0XXX XXX XX XX` / `444 X XXX`), geçersiz karakter, `+90`/`0` tutarsızlığı; paylaşılan telefonlar silinmemiş.
+- F4. `web_sitesi`: şemasız URL, instagram/facebook içeren, boşluklu, geçersiz domain.
+- F5. `google_maps_url`: izinli kalıp dışı değerler.
+- F6. `instagram`/`facebook`: kanonik biçim, `@kullanici`, takip parametresi, ters sütun.
+- F7. `enlem`/`boylam`: yalnızca biri dolu, 0 değeri, Türkiye sınırları dışı (yabancı kulüpler hariç), `il` ile koordinat çelişkisi.
+- F8. `iletisim_guncellenme_tarihi`: format ve iletişim alanları boşken dolu tarih.
+- F9. Sayaçlar: `toplam_sporcu_sayisi`, `toplam_yaris_sayisi`, `ilk_yaris_tarihi`, `son_yaris_tarihi` değerlerini `yaris_sonuclari` + `events` üzerinden sıfırdan hesapla ve mevcutla karşılaştır (fark sayısı hedef 0). View/trigger varsa çalıştığını doğrula.
+
+## BÖLÜM G — Canlı motor / parser regresyon
+- G1. `live_engine.py`, `local_live_engine.py`, `sqlite_tr.py` içindeki `get_or_resolve_canonical_club()`, `safe_club_stem()`, `clean_and_expand_club_name()` için testleri çalıştır (varsa mevcut test paketi).
+- G2. Tüm `faz1_*_uygulanan.csv` dosyalarındaki **eski/kirli adları** motora girdi olarak ver: her biri, mevcut kanonik kulübe çözülmeli ve **yeni kulüp açmamalı**. Çözülemeyenleri ve yanlış kulübe çözülenleri listele.
+- G3. Sentetik girdilerle: `V.A.M.O.S.`, `K.K.T.C.`, `İ.T.Ü.`, `IST. ENKA`, `Ortaoku`, `(TK) Beştepe Koleji`, tırnaklı/`+` ekli adlar, 30 karakter kesik adlar, maskeli ad, yabancı kulüp.
+- G4. Aynı girdinin iki kez işlenmesinde (idempotans) yeni kayıt oluşmadığını doğrula. DB üzerinde değil, geçici kopya üzerinde çalış.
+- G5. Sunucudaki canlı motor sürümü ile repodaki sürümün aynı olduğunu hash/sürüm ile karşılaştır (erişim yoksa UYARI).
+
+## BÖLÜM H — Dokümantasyon ve izlenebilirlik
+- H1. Talimat dosyasındaki checklist, log tablolarındaki ve CSV'lerdeki gerçek sayılarla örtüşüyor mu (her `[x]` adım için `*_uygulanan.csv` var ve satır sayısı belgedeki sayıyla uyumlu mu).
+- H2. Belgede bayat kalmış sayı/bölüm (1.3/1.4 "Mevcut Durum", `1.3 – 1.12` satırı, `1.2.4.d.2` yerleşimi) var mı.
+- H3. Açık kalan `[ ]` madde veya "dry-run bekliyor" ibaresi var mı.
+
+## ÇIKTI
+1. `faz1_final_denetim/ozet.md`: Bölüm/kontrol bazında PASS/FAIL/UYARI tablosu, toplam sayılar, en kritik 10 bulgu ve **kabul önerisi** (KABUL / KOŞULLU KABUL / RED) gerekçesiyle.
+2. Her FAIL/UYARI için ilgili CSV.
+3. Düzeltme gerektiren bulgular için önerilen düzeltme sırası (uygulama yok).
+4. Denetimde kullanılan DB dosyası yolu, boyutu, SHA-256 ve tarih/saat bilgisi.

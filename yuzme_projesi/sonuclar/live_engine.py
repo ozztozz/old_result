@@ -579,6 +579,7 @@ Belgenin TÜM sayfalarındaki tüm {'yarış sonuçlarını' if doc_type == 'son
 1. Başlıktan müsabaka_adı, şehir, tarih (YYYY-MM-DD), yarış_no, cinsiyet (Erkek/Kadın), mesafe (m tam sayı), stil ve yaş_grubu bilgilerini çıkar.
 2. Sayfa geçişlerinde seri tablosu bölünmüş olabilir (örneğin bir serinin 1. kulvarı 1. sayfada, 2-8 kulvarları 2. sayfada olabilir). Seri başlığı önceki sayfada kalmış olsa bile sonraki sayfadaki devam eden kulvarları aynı seriye dahil et.
 3. Belgedeki hiçbir sporcuyu, seriyi veya kulvarı kesinlikle atlama.
+4. Sporcu adı veya kulüp/okul adı KVKK nedeniyle '*' ile maskelenmişse (ör. '*e i*su *E*' veya 'Kuz*y *r'), '*' karakterlerini koru; maskeli sporcu adını kesinlikle kulup alanına taşıma.
 Format:
 {{
   "musabaka_adi": string veya null,
@@ -1268,6 +1269,22 @@ def _extract_city_tag_for_lookup(name: str) -> Optional[Tuple[str, str]]:
     return None
 
 
+def _is_masked_or_invalid_club(name: str) -> bool:
+    """KVKK maskeli ('*' içeren) veya harf bütünlüğü bozuk ('t *', 's y', '*') kulüp metinlerini tespit eder."""
+    s = (name or "").strip()
+    if not s:
+        return True
+    if "*" in s:
+        return True
+    letters = re.findall(r"[A-Za-zÇĞİÖŞÜçğıöşü]", s)
+    if len(letters) < 2:
+        return True
+    tokens = s.split()
+    if all(len(t) == 1 for t in tokens):
+        return True
+    return False
+
+
 def get_or_resolve_canonical_club(
     raw_club_name: str,
     is_school: bool = False,
@@ -1276,7 +1293,7 @@ def get_or_resolve_canonical_club(
     from .sqlite_tr import canonicalize_ferdi_club, format_club_display_name, is_ferdi_club, normalize_il_adi, safe_club_stem
 
     c_name = clean_club_name_tags(raw_club_name) if raw_club_name else "Ferdi"
-    if not c_name:
+    if not c_name or _is_masked_or_invalid_club(raw_club_name) or _is_masked_or_invalid_club(c_name):
         c_name = "Ferdi"
     c_name = re.sub(r"\s+", " ", c_name)
 
@@ -1460,13 +1477,18 @@ def _process_single_race_payload(payload: dict) -> dict:
             gender = cinsiyet or s.get("cinsiyet")
             raw_club = s.get("kulup") or ""
             clean_club_str = clean_club_name_tags(raw_club)
-            club, _ = get_or_resolve_canonical_club(clean_club_str or raw_club, is_school=is_school, il=event.sehir)
+            club_is_masked = _is_masked_or_invalid_club(clean_club_str or raw_club)
 
             # 2. Sporcuyu bul veya 1-e-1 maskeli eşleştir
             match_res = match_athlete(clean_name, birth_year_or_date=birth_year, club=clean_club_str or raw_club, gender=gender)
             athlete = None
             if match_res.get("bulunan_id"):
                 athlete = Sporcu.objects.filter(id=match_res["bulunan_id"]).first()
+
+            if club_is_masked and athlete and athlete.birincil_kulup:
+                club = athlete.birincil_kulup
+            else:
+                club, _ = get_or_resolve_canonical_club(clean_club_str or raw_club, is_school=is_school, il=event.sehir)
 
             if not athlete:
                 if '*' in clean_name:

@@ -328,5 +328,19 @@ def test_get_or_resolve_canonical_club_never_creates_all_caps_and_matches_existi
     assert cr_vm is False
     assert m_vamos.id == vamos.id
 
+    # 6. 1.2.5 maskeli veya kırık harfli kulüp adları yeni kulüp açmamalı ('Ferdi'ye yönlenmeli)
+    from sonuclar.live_engine import _is_masked_or_invalid_club
+
+    assert _is_masked_or_invalid_club("*e i*su *E*") is True
+    assert _is_masked_or_invalid_club("t *") is True
+    assert _is_masked_or_invalid_club("s y") is True
+    assert _is_masked_or_invalid_club("*") is True
+    assert _is_masked_or_invalid_club("FB") is False
+
+    for bad_club in ("*e i*su *E*", "t *", "* ky", "s y", "*"):
+        m_bad, cr_bad = get_or_resolve_canonical_club(bad_club, il="Samsun")
+        assert cr_bad is False
+        assert m_bad.id == new_ferdi.id
+
 
 

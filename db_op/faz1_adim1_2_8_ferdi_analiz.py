@@ -1,49 +1,65 @@
-"""Faz 1 - Adım 1.2.8 (Dry-Run Analiz): Ferdi / Unattached / Bireysel kayıtları.
+# -*- coding: utf-8 -*-
+"""
+Faz 1 - Adım 1.2.8 (Analiz): Ferdi / Kulüpsüz (Ferdi, Unattached, Bireysel vb.) Kayıtların Tespiti
 
-Veritabanını değiştirmez; tüm eşleşen kayıtları db_op/raporlar/faz1_adim1_2_8_ferdi_dry_run.csv
-dosyasına yazar.
+Salt-okunur analiz betiğidir.
 """
 import csv
 import re
 import sqlite3
+import sys
 from pathlib import Path
+
+ROOT_DIR = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT_DIR / "yuzme_projesi"))
+
+from sonuclar.sqlite_tr import tr_fold
 
 BASE_DIR = Path(__file__).parent
 DB_PATH = BASE_DIR / "yuzme_work.db"
 REPORT_DIR = BASE_DIR / "raporlar"
 
-PAT = re.compile(r'(?i)(\bferd[iı]\b|\bunattached\b|\bbireysel\b|\bkul[üu]ps[üu]z\b|ferdi\s*\()')
+PATTERN = re.compile(
+    r"\b(ferdi|ferd|unattached|bireysel|kulupsuz|sahsi|fd)\b",
+    re.IGNORECASE,
+)
 
 
 def main():
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+
+    clubs = conn.execute(
+        "SELECT id, kulup_adi, okul_mu, il, toplam_yaris_sayisi FROM kulupler ORDER BY toplam_yaris_sayisi DESC, id"
+    ).fetchall()
+
+    rows_out = []
+    for c in clubs:
+        nf = tr_fold(c["kulup_adi"])
+        if PATTERN.search(nf) or "(ferd" in nf or "unattach" in nf:
+            ys_cnt = conn.execute("SELECT COUNT(*) FROM yaris_sonuclari WHERE kulup_id = ?", (c["id"],)).fetchone()[0]
+            rows_out.append({
+                "id": c["id"],
+                "kulup_adi": c["kulup_adi"],
+                "il": c["il"] or "",
+                "okul_mu": c["okul_mu"],
+                "yaris_sayisi": ys_cnt,
+            })
+
     REPORT_DIR.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True)
-    cur = conn.cursor()
+    csv_path = REPORT_DIR / "faz1_adim1_2_8_ferdi_analiz.csv"
+    with open(csv_path, "w", newline="", encoding="utf-8-sig") as f:
+        writer = csv.DictWriter(
+            f,
+            fieldnames=["id", "kulup_adi", "il", "okul_mu", "yaris_sayisi"],
+        )
+        writer.writeheader()
+        writer.writerows(rows_out)
 
-    cur.execute("""
-        SELECT k.id, k.kulup_adi, k.il, k.okul_mu,
-               (SELECT COUNT(*) FROM yaris_sonuclari y WHERE y.kulup_id = k.id) AS ys_cnt,
-               (SELECT COUNT(*) FROM sporcular s WHERE s.birincil_kulup_id = k.id) AS sp_cnt,
-               (SELECT COUNT(*) FROM sporcu_kulup_tarihce t WHERE t.kulup_id = k.id) AS tr_cnt
-        FROM kulupler k
-        ORDER BY ys_cnt DESC, k.id
-    """)
-    rows = []
-    for cid, name, il, okul_mu, ys_cnt, sp_cnt, tr_cnt in cur.fetchall():
-        if PAT.search(name):
-            rows.append((cid, name, il or "", okul_mu, ys_cnt, sp_cnt, tr_cnt))
-    conn.close()
-
-    out_csv = REPORT_DIR / "faz1_adim1_2_8_ferdi_dry_run.csv"
-    with open(out_csv, "w", newline="", encoding="utf-8-sig") as f:
-        w = csv.writer(f)
-        w.writerow(["id", "kulup_adi", "il", "okul_mu", "ys_cnt", "sp_cnt", "tr_cnt"])
-        w.writerows(rows)
-
-    print(f"[DRY-RUN] Tespit edilen Ferdi/Unattached/Bireysel kayıt sayısı: {len(rows)}")
-    for r in rows:
-        print(f"  id={r[0]:6d} | ys={r[4]:6d} sp={r[5]:5d} tr={r[6]:5d} | il={r[2]!r} | {r[1]!r}")
-    print(f"[DRY-RUN] Rapor: {out_csv}")
+    print(f"Toplam tespit edilen kayit: {len(rows_out)}")
+    for r in rows_out:
+        print(f"  {r['id']:5d} | ys={r['yaris_sayisi']:6d} | okul={r['okul_mu']} | il={r['il']!r} | {r['kulup_adi']!r}")
+    print(f"Rapor: {csv_path}")
 
 
 if __name__ == "__main__":
