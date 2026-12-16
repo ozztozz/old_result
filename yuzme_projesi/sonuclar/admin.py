@@ -63,7 +63,7 @@ class YarisSonucuAdmin(admin.ModelAdmin):
     list_filter = ('stil', 'mesafe', 'cinsiyet')
     ordering = ('-event__yaris_tarihi_baslangic', '-id')
     list_select_related = ('sporcu', 'kulup', 'event')
-    readonly_fields = ('sporcu', 'kulup', 'event', 'sporcu_kulup_tarihce', 'derece_saniye', 'ham_satir')
+    readonly_fields = ('sporcu',  'event', 'sporcu_kulup_tarihce', 'derece_saniye', 'ham_satir')
 
 
 from .models import MobilUygulamaSurumu, TyfBelge, BarajKurali
