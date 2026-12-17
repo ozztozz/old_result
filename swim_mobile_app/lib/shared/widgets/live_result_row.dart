@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../core/services/favorite_athletes_service.dart';
+import '../../core/services/selected_athlete_service.dart';
 import '../../core/services/selected_club_service.dart';
 import '../../core/theme/tokens/tokens.dart';
 import '../../core/utils/baraj_matcher.dart';
@@ -510,8 +512,26 @@ class _LiveResultRowState extends State<LiveResultRow> {
         ? '$effectiveRank.'
         : '$heatStr/$laneStr';
 
-    final bool isMyTeam = widget.highlightMyTeam &&
-        SelectedClubService.instance.matches(result.clubName, result.clubId);
+    final athleteService = SelectedAthleteService.instance;
+    final bool isMyAthlete = widget.highlightMyTeam &&
+        athleteService.hasSelectedAthlete &&
+        ((athleteService.athleteId != null &&
+                result.athleteId > 0 &&
+                result.athleteId == athleteService.athleteId) ||
+            (athleteService.athleteName != null &&
+                athleteService.athleteName!.trim().isNotEmpty &&
+                result.athleteName.trim().toLowerCase() ==
+                    athleteService.athleteName!.trim().toLowerCase()));
+    final bool isFavoriteAthlete = widget.highlightMyTeam &&
+        result.athleteId > 0 &&
+        FavoriteAthletesService.instance.isFavorite(result.athleteId);
+    final bool isMyTeam = (widget.highlightMyTeam &&
+            SelectedClubService.instance.matches(
+              result.clubName,
+              result.clubId,
+            )) ||
+        isMyAthlete ||
+        isFavoriteAthlete;
 
     final primaryTitle = widget.titleOverride ??
         StringUtils.formatAthleteName(result.athleteName);

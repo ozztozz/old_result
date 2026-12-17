@@ -152,16 +152,52 @@
         return;
       }
 
-      var script = document.createElement('script');
-      script.src = 'flutter_bootstrap.js';
-      script.async = true;
-      script.onerror = function () {
-        showLoaderError(
-          'Bağlantı Hatası',
-          'Uygulama dosyaları yüklenemedi. İnternet bağlantınızı kontrol edip tekrar deneyin.'
-        );
-      };
-      document.body.appendChild(script);
+      function loadBootstrap() {
+        var script = document.createElement('script');
+        script.src = 'flutter_bootstrap.js?v=' + Date.now();
+        script.async = true;
+        script.onerror = function () {
+          showLoaderError(
+            'Bağlantı Hatası',
+            'Uygulama dosyaları yüklenemedi. İnternet bağlantınızı kontrol edip tekrar deneyin.'
+          );
+        };
+        document.body.appendChild(script);
+      }
+
+      if ('serviceWorker' in navigator) {
+        var hadController = !!navigator.serviceWorker.controller;
+        navigator.serviceWorker.getRegistrations().then(function (regs) {
+          var appRegs = regs.filter(function (r) {
+            return (r.scope || '').indexOf('/app') !== -1;
+          });
+          if (appRegs.length === 0) {
+            loadBootstrap();
+            return;
+          }
+          Promise.all(appRegs.map(function (r) { return r.unregister(); })).then(function () {
+            if ('caches' in window) {
+              return caches.keys().then(function (keys) {
+                return Promise.all(
+                  keys.filter(function (k) { return k.indexOf('flutter') !== -1; })
+                      .map(function (k) { return caches.delete(k); })
+                );
+              });
+            }
+          }).finally(function () {
+            if (hadController && !sessionStorage.getItem('sw_cleared_v1')) {
+              sessionStorage.setItem('sw_cleared_v1', '1');
+              window.location.reload();
+              return;
+            }
+            loadBootstrap();
+          });
+        }).catch(function () {
+          loadBootstrap();
+        });
+      } else {
+        loadBootstrap();
+      }
 
       setTimeout(function () {
         if (!loaded) {

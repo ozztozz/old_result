@@ -10,6 +10,7 @@ import json
 import logging
 import os
 import time
+import zlib
 from typing import Any, Dict, Optional
 
 logger = logging.getLogger(__name__)
@@ -54,6 +55,10 @@ def live_global_version_key() -> str:
     return "yuzme:live:global:ver"
 
 
+def live_meet_snapshot_key(meet_id: int) -> str:
+    return f"yuzme:live:meet:{meet_id}:snapshot"
+
+
 def get_live_global_version() -> int:
     """Tüm canlı yarışlar için genel sürüm sayacını döner (Redis yoksa 0)."""
     client = get_redis_client(decode_responses=True)
@@ -86,6 +91,86 @@ def get_live_meet_version(meet_id: int) -> int:
         return 0
 
 
+def bump_live_version(meet_id: Optional[int] = None) -> Optional[int]:
+    """
+    Canlı yarış listesi veya tekil yarış durumu değiştiğinde (SSE olayı göndermeden)
+    ilgili Redis sürüm sayaçlarını artırır ve varsa eski snapshot önbelleğini siler.
+    """
+    client = get_redis_client(decode_responses=True)
+    if client is None:
+        return None
+    try:
+        pipe = client.pipeline(transaction=False)
+        g_ver_key = live_global_version_key()
+        pipe.incr(g_ver_key)
+        pipe.expire(g_ver_key, 86400)
+        if meet_id is not None:
+            ver_key = live_meet_version_key(meet_id)
+            pipe.incr(ver_key)
+            pipe.expire(ver_key, 86400)
+            pipe.delete(live_meet_snapshot_key(meet_id))
+        results = pipe.execute()
+        if meet_id is not None and len(results) >= 3:
+            return int(results[2])
+        return int(results[0]) if results else None
+    except Exception as exc:
+        logger.debug("Redis live version artırılamadı (meet_id=%s): %s", meet_id, exc)
+        return None
+
+
+def set_live_meet_snapshot(meet_id: int, snapshot: Dict[str, Any], ttl: int = 1800) -> bool:
+    """Canlı yarışın hazır JSON anlık görüntüsünü sıkıştırarak Redis'te saklar."""
+    client = get_redis_client(decode_responses=False)
+    if client is None:
+        return False
+    try:
+        raw_bytes = json.dumps(snapshot, ensure_ascii=False).encode("utf-8")
+        compressed = zlib.compress(raw_bytes, level=1)
+        client.set(live_meet_snapshot_key(meet_id), compressed, ex=ttl)
+        return True
+    except Exception as exc:
+        logger.debug("Redis live snapshot yazılamadı (meet_id=%s): %s", meet_id, exc)
+        return False
+
+
+def get_live_meet_snapshot(
+    meet_id: int,
+    expected_version: Optional[int] = None,
+) -> Optional[Dict[str, Any]]:
+    """Redis'te tutulan canlı yarış anlık görüntüsünü okur; sürüm uyuşmazsa None döner."""
+    client = get_redis_client(decode_responses=False)
+    if client is None:
+        return None
+    try:
+        raw = client.get(live_meet_snapshot_key(meet_id))
+        if not raw:
+            return None
+        try:
+            decoded = zlib.decompress(raw).decode("utf-8")
+        except zlib.error:
+            decoded = raw.decode("utf-8")
+        data = json.loads(decoded)
+        if not isinstance(data, dict):
+            return None
+        if expected_version is not None and data.get("version") != expected_version:
+            return None
+        return data
+    except Exception as exc:
+        logger.debug("Redis live snapshot okunamadı (meet_id=%s): %s", meet_id, exc)
+        return None
+
+
+def delete_live_meet_snapshot(meet_id: int) -> None:
+    """Belirtilen canlı yarışın Redis snapshot önbelleğini siler."""
+    client = get_redis_client(decode_responses=False)
+    if client is None:
+        return
+    try:
+        client.delete(live_meet_snapshot_key(meet_id))
+    except Exception:
+        pass
+
+
 def publish_live_update(
     meet_id: int,
     event_type: str = "result_update",
@@ -109,6 +194,7 @@ def publish_live_update(
         pipe.expire(ver_key, 86400)
         pipe.incr(g_ver_key)
         pipe.expire(g_ver_key, 86400)
+        pipe.delete(live_meet_snapshot_key(meet_id))
         results = pipe.execute()
         new_version = int(results[0]) if results else int(time.time())
 

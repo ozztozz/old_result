@@ -15,6 +15,7 @@ import '../../core/services/selected_athlete_service.dart';
 import '../../core/services/selected_club_service.dart';
 import '../../core/theme/tokens/tokens.dart';
 import '../../core/utils/baraj_matcher.dart';
+import '../../core/utils/bottom_navigation_reselect.dart';
 import '../../core/utils/responsive.dart';
 import '../../core/utils/string_utils.dart';
 import '../../core/utils/swim_time_formatter.dart';
@@ -128,11 +129,23 @@ class _LiveScreenState extends State<LiveScreen>
     );
     _sseClient = LiveSseClient();
     _sseSub = _sseClient!.stream.listen((ev) {
-      if (ev.event != 'result_update' || !mounted || !_isAppResumed) return;
+      if ((ev.event != 'result_update' && ev.event != 'baraj_update') ||
+          !mounted ||
+          !_isAppResumed) {
+        return;
+      }
       final evMeetId = ev.data['meet_id'];
+      final rawVer = ev.data['version'];
+      final sseVersion =
+          rawVer is int ? rawVer : int.tryParse(rawVer?.toString() ?? '');
       if (_selectedStoryMeetId != null &&
           (evMeetId == null || evMeetId == _selectedStoryMeetId)) {
-        _loadSelectedFeed(_selectedStoryMeetId!, forceRefresh: true, silent: true);
+        _loadSelectedFeed(
+          _selectedStoryMeetId!,
+          forceRefresh: true,
+          silent: true,
+          cacheVersion: sseVersion,
+        );
       }
     });
     _sseClient!.connect();
@@ -448,6 +461,7 @@ class _LiveScreenState extends State<LiveScreen>
     int liveMeetId, {
     bool forceRefresh = false,
     bool silent = false,
+    int? cacheVersion,
   }) async {
     if (!forceRefresh && _feedCache.containsKey(liveMeetId)) {
       if (mounted && _selectedStoryMeetId == liveMeetId) {
@@ -603,6 +617,7 @@ class _LiveScreenState extends State<LiveScreen>
           clubId: SelectedClubService.instance.clubId,
           clubName: SelectedClubService.instance.clubName,
           athleteIds: athleteIds.isNotEmpty ? athleteIds : null,
+          cacheVersion: cacheVersion,
         );
       }
       _feedCache[liveMeetId] = feed;
@@ -2055,6 +2070,9 @@ class _LiveScreenState extends State<LiveScreen>
                                     ),
                                     child: tabEvents.isEmpty
                                         ? ListView(
+                                            controller: !widget.showBack
+                                                ? BottomNavigationReselect.liveFeedScrollControllers[pageIndex]
+                                                : null,
                                             physics:
                                                 const AlwaysScrollableScrollPhysics(),
                                             padding: EdgeInsets.only(
@@ -2114,6 +2132,9 @@ class _LiveScreenState extends State<LiveScreen>
                                                 descendingDays: pageIndex == 2,
                                               );
                                               return ListView.separated(
+                                                controller: !widget.showBack
+                                                    ? BottomNavigationReselect.liveFeedScrollControllers[pageIndex]
+                                                    : null,
                                                 physics:
                                                     const AlwaysScrollableScrollPhysics(),
                                                 padding: EdgeInsets.only(

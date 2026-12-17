@@ -175,8 +175,11 @@ class SwimRepository {
   }
 
   /// Canlı yarış oturumları listesi
-  Future<List<LiveMeetSummary>> getLiveMeets() async {
-    final res = await apiClient.get('/live/');
+  Future<List<LiveMeetSummary>> getLiveMeets({int? cacheVersion}) async {
+    final res = await apiClient.get(
+      '/live/',
+      queryParameters: cacheVersion != null ? {'v': cacheVersion} : null,
+    );
     final list = res.data['data'] as List<dynamic>? ?? [];
     return list.map((e) => LiveMeetSummary.fromJson(e as Map<String, dynamic>)).toList();
   }
@@ -185,12 +188,14 @@ class SwimRepository {
   Future<List<LiveMeetSummary>> getClubLiveMeets({
     int? clubId,
     String? clubName,
+    int? cacheVersion,
   }) async {
     final query = <String, dynamic>{};
     if (clubId != null && clubId > 0) query['club_id'] = clubId.toString();
     if (clubName != null && clubName.trim().isNotEmpty) {
       query['club_name'] = clubName.trim();
     }
+    if (cacheVersion != null) query['v'] = cacheVersion;
     final res = await apiClient.get(
       '/live/club/',
       queryParameters: query.isEmpty ? null : query,
@@ -204,6 +209,7 @@ class SwimRepository {
     int liveId, {
     String? eventNo,
     String? status,
+    int? cacheVersion,
   }) async {
     final query = <String, dynamic>{};
     if (eventNo != null && eventNo.isNotEmpty) {
@@ -211,16 +217,19 @@ class SwimRepository {
       query['include_events'] = '0';
     }
     if (status != null && status != 'all') query['status'] = status;
+    if (cacheVersion != null) query['v'] = cacheVersion;
 
     final res = await apiClient.get('/live/$liveId/feed/', queryParameters: query);
     return res.data as Map<String, dynamic>;
   }
 
   /// Canlı müsabaka yarış başlıkları (sonuç satırları olmadan hafif liste)
-  Future<LiveFeedResponse> getLiveEvents(int liveId) async {
+  Future<LiveFeedResponse> getLiveEvents(int liveId, {int? cacheVersion}) async {
+    final query = <String, dynamic>{'events_only': '1'};
+    if (cacheVersion != null) query['v'] = cacheVersion;
     final res = await apiClient.get(
       '/live/$liveId/feed/',
-      queryParameters: {'events_only': '1'},
+      queryParameters: query,
     );
     return LiveFeedResponse.fromJson(res.data as Map<String, dynamic>);
   }
@@ -232,6 +241,7 @@ class SwimRepository {
     String? clubName,
     String? athleteName,
     List<int>? athleteIds,
+    int? cacheVersion,
   }) async {
     final query = <String, dynamic>{'summary': '1'};
     if (clubId != null) query['club_id'] = clubId;
@@ -242,6 +252,7 @@ class SwimRepository {
     if (athleteIds != null && athleteIds.isNotEmpty) {
       query['athlete_ids'] = athleteIds.join(',');
     }
+    if (cacheVersion != null) query['v'] = cacheVersion;
 
     final res = await apiClient.get('/live/$liveId/feed/', queryParameters: query);
     return LiveFeedResponse.fromJson(res.data as Map<String, dynamic>);
@@ -252,8 +263,14 @@ class SwimRepository {
     int liveId, {
     String? eventNo,
     String? status,
+    int? cacheVersion,
   }) async {
-    final map = await getLiveFeed(liveId, eventNo: eventNo, status: status);
+    final map = await getLiveFeed(
+      liveId,
+      eventNo: eventNo,
+      status: status,
+      cacheVersion: cacheVersion,
+    );
     return LiveFeedResponse.fromJson(map);
   }
 
@@ -431,6 +448,7 @@ class SwimRepository {
     String? cinsiyet,
     String? yas,
     String? stil,
+    bool eventsOnly = false,
   }) async {
     final query = <String, dynamic>{};
     if (eventId != null) query['event_id'] = eventId;
@@ -442,6 +460,7 @@ class SwimRepository {
     if (cinsiyet != null && cinsiyet.isNotEmpty) query['cinsiyet'] = cinsiyet;
     if (yas != null && yas.isNotEmpty) query['yas'] = yas;
     if (stil != null && stil.isNotEmpty) query['stil'] = stil;
+    if (eventsOnly) query['events_only'] = '1';
 
     final res = await apiClient.get('/barajlar/', queryParameters: query);
     final list = res.data['data'] as List<dynamic>? ?? [];

@@ -566,6 +566,30 @@ class StartResultMatchingTests(TransactionTestCase):
         # Yakın yarış korunmalı
         self.assertEqual(CanliYarisDosya.objects.filter(canli_yaris=self.yaris).count(), 1)
 
+    def test_empty_yaris_no_gets_deterministic_fallback_and_reused_by_result(self):
+        self._run_prefetched(
+            "StartList_1099.pdf",
+            "start_listesi",
+            "",
+            [{"seri": "1", "kulvar": 1, "sporcu": "Elif Ö**ü B*s*a*", "dogum_yili": 2018, "kulup": "Ankara Üniversitesi S.K.", "giris_derecesi": "36.39"}],
+        )
+        dosya_start = CanliYarisDosya.objects.get(canli_yaris=self.yaris, dosya_adi="StartList_1099.pdf")
+        row_start = YarisSonucu.objects.get(event=self.event, canli_dosya=dosya_start)
+        self.assertEqual(dosya_start.yaris_no, "1")
+        self.assertEqual(row_start.yaris_no, "1")
+
+        self._run_prefetched(
+            "ResultList_1099.pdf",
+            "sonuc_listesi",
+            "",
+            [{"seri": "1", "kulvar": 1, "sporcu": "E**f **k* *o*t*n", "dogum_yili": 2018, "kulup": "Ankara Üniversitesi S.K.", "derece": "35.90", "sira": "1"}],
+        )
+        dosya_res = CanliYarisDosya.objects.get(canli_yaris=self.yaris, dosya_adi="ResultList_1099.pdf")
+        row_res = YarisSonucu.objects.get(event=self.event, id=row_start.id)
+        self.assertEqual(dosya_res.yaris_no, "1")
+        self.assertEqual(row_res.yaris_no, "1")
+        self.assertEqual(row_res.derece, "35.90")
+
 
 
 

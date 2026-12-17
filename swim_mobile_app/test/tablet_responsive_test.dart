@@ -20,7 +20,7 @@ import 'package:swim_mobile_app/shared/widgets/app_scaffold.dart';
 
 class _TabletFakeRepository implements SwimRepository {
   @override
-  Future<List<LiveMeetSummary>> getLiveMeets() async => [
+  Future<List<LiveMeetSummary>> getLiveMeets({int? cacheVersion}) async => [
         LiveMeetSummary(
           id: 1,
           name: 'TÜRKİYE YAZ ŞAMPİYONASI',
@@ -44,7 +44,11 @@ class _TabletFakeRepository implements SwimRepository {
       ];
 
   @override
-  Future<List<LiveMeetSummary>> getClubLiveMeets({int? clubId, String? clubName}) async =>
+  Future<List<LiveMeetSummary>> getClubLiveMeets({
+    int? clubId,
+    String? clubName,
+    int? cacheVersion,
+  }) async =>
       getLiveMeets();
 
   @override
@@ -58,6 +62,7 @@ class _TabletFakeRepository implements SwimRepository {
     String? clubName,
     String? athleteName,
     List<int>? athleteIds,
+    int? cacheVersion,
   }) async =>
       LiveFeedResponse(
         liveId: liveMeetId,
@@ -174,6 +179,7 @@ class _TabletFakeRepository implements SwimRepository {
     String? havuz,
     String? stil,
     String? barajTuru,
+    bool eventsOnly = false,
   }) async =>
       const BarajFeedResponse(
         rules: [

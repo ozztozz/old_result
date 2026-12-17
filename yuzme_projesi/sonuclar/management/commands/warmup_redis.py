@@ -138,10 +138,16 @@ class Command(BaseCommand):
                 loaded_keys += num_blocks
 
         final_mem = client.info("memory").get("used_memory_human", "?")
+        perf_counts = {}
+        try:
+            from tyf_perf_engine.api_bridge import warm_perf_engine_redis
+            perf_counts = warm_perf_engine_redis()
+        except Exception:
+            pass
         elapsed = time.time() - t0
         self.stdout.write(
             self.style.SUCCESS(
                 f"Redis warmup tamamlandı: {loaded_keys} anahtar, {sporcu_count} sporcu, "
-                f"Redis bellek={final_mem}, süre={elapsed:.2f}s"
+                f"perf_engine={perf_counts}, Redis bellek={final_mem}, süre={elapsed:.2f}s"
             )
         )

@@ -102,10 +102,14 @@ class _FakeClubSearchRepository implements SwimRepository {
       const [];
 
   @override
-  Future<List<LiveMeetSummary>> getLiveMeets() async => const [];
+  Future<List<LiveMeetSummary>> getLiveMeets({int? cacheVersion}) async => const [];
 
   @override
-  Future<List<LiveMeetSummary>> getClubLiveMeets({int? clubId, String? clubName}) async => const [];
+  Future<List<LiveMeetSummary>> getClubLiveMeets({
+    int? clubId,
+    String? clubName,
+    int? cacheVersion,
+  }) async => const [];
 
   @override
   Future<List<Map<String, dynamic>>> getHighlightsFeed({

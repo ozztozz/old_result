@@ -10,6 +10,7 @@ import 'core/services/notification_service.dart';
 import 'core/services/selected_athlete_service.dart';
 import 'core/services/selected_club_service.dart';
 import 'core/services/theme_service.dart';
+import 'core/utils/bottom_navigation_reselect.dart';
 import 'data/models/live_meet.dart';
 import 'data/models/meet.dart';
 import 'data/repositories/swim_repository.dart';
@@ -218,8 +219,12 @@ class _MainNavigationContainerState extends State<MainNavigationContainer> {
 
   void _onNavigationChanged(int index) {
     if (index == _currentIndex) {
-      // Aktif sekmeye tekrar tıklandığında o sekmenin kök sayfasına dön
-      _navigatorKeys[index].currentState?.popUntil((route) => route.isFirst);
+      final nav = _navigatorKeys[index].currentState;
+      if (nav != null && nav.canPop()) {
+        nav.popUntil((route) => route.isFirst);
+      } else {
+        BottomNavigationReselect.scrollToTopOrFocusSearch(index);
+      }
     } else {
       setState(() => _currentIndex = index);
     }

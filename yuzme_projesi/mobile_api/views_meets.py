@@ -364,12 +364,13 @@ def get_event_calendar(request):
 
 
 @require_GET
-@cache_api_response(300)
+@cache_api_response(1800, http_max_age=120)
 def get_barajlar_list(request):
     """
     Resmi TYF Katılım ve Harcırah Barajları listesi uç noktası.
     Bağlı olduğu etkinlik (`event_id`), yer (`city`) ve tarih (`month` / `start_date`) ile filtrelenebilir.
     """
+    events_only = (request.GET.get('events_only') or '').strip().lower() in ('1', 'true', 'yes')
     baraj_adi = (request.GET.get('baraj_adi') or '').strip()
     event_id_raw = (request.GET.get('event_id') or '').strip()
     city = (request.GET.get('city') or '').strip()
@@ -444,6 +445,19 @@ def get_barajlar_list(request):
         events_map.values(),
         key=lambda x: (x['start_date'] or '9999-99-99', x['title']),
     )
+
+    if events_only:
+        return api_response({
+            'data': [],
+            'meta': {
+                'total': 0,
+                'baraj_names': [e['baraj_adi'] for e in events_list],
+                'events': events_list,
+                'cities': sorted(cities_set),
+                'months': sorted(months_set),
+                'age_labels': [],
+            },
+        }, request=request, cache_seconds=120)
 
     qs = all_qs
     if event_id_raw.isdigit():

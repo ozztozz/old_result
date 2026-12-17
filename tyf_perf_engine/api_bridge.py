@@ -9,14 +9,105 @@ Mevcut `yuzme_projesi` API uç noktalarını bozmadan entegre edilebilir.
 
 from __future__ import annotations
 
+import csv
+import hashlib
 import json
+import os
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-import pandas as pd
-
 _DEFAULT_OUT_DIR = Path(__file__).resolve().parent / "output"
+_PERF_REDIS_TTL = 86400
+_REDIS_CLIENT_SENTINEL = object()
+_REDIS_CLIENT: Any = _REDIS_CLIENT_SENTINEL
+
+
+def _get_redis_client():
+    global _REDIS_CLIENT
+    if _REDIS_CLIENT is not _REDIS_CLIENT_SENTINEL:
+        return _REDIS_CLIENT
+    try:
+        import redis
+        redis_url = os.environ.get("REDIS_URL", "redis://127.0.0.1:6379/0")
+        client = redis.Redis.from_url(
+            redis_url,
+            decode_responses=True,
+            socket_connect_timeout=0.5,
+            socket_timeout=0.5,
+            retry_on_timeout=False,
+        )
+        _REDIS_CLIENT = client
+        return client
+    except Exception:
+        _REDIS_CLIENT = None
+        return None
+
+
+def _is_na(val: Any) -> bool:
+    if val is None:
+        return True
+    s = str(val).strip()
+    return s in ("", "nan", "NaN", "None", "null", "NULL")
+
+
+def _parse_bool(val: Any) -> bool:
+    if isinstance(val, bool):
+        return val
+    if _is_na(val):
+        return False
+    return str(val).strip().lower() in ("true", "1", "yes", "evet")
+
+
+def _parse_int(val: Any, default: int = 0) -> int:
+    if _is_na(val):
+        return default
+    return int(float(val))
+
+
+def _parse_float(val: Any, digits: int) -> Optional[float]:
+    if _is_na(val):
+        return None
+    return round(float(val), digits)
+
+
+def _file_sig(path: Path) -> str:
+    st = path.stat()
+    return f"{st.st_mtime_ns}:{st.st_size}"
+
+
+def _redis_scope(out_dir_str: str) -> str:
+    try:
+        if out_dir_str == str(_DEFAULT_OUT_DIR.resolve()):
+            return "default"
+    except Exception:
+        pass
+    return hashlib.md5(out_dir_str.encode("utf-8")).hexdigest()[:10]
+
+
+def _write_hash_to_redis(
+    client,
+    hash_key: str,
+    sig_key: str,
+    sig: str,
+    records: Dict[int, Any],
+) -> None:
+    try:
+        client.delete(sig_key, hash_key)
+        batch: Dict[str, str] = {}
+        for k, v in records.items():
+            batch[str(k)] = json.dumps(v, ensure_ascii=False)
+            if len(batch) >= 2000:
+                client.hset(hash_key, mapping=batch)
+                batch = {}
+        if batch:
+            client.hset(hash_key, mapping=batch)
+        pipe = client.pipeline(transaction=False)
+        pipe.expire(hash_key, _PERF_REDIS_TTL)
+        pipe.set(sig_key, sig, ex=_PERF_REDIS_TTL)
+        pipe.execute()
+    except Exception:
+        pass
 
 
 @lru_cache(maxsize=2)
@@ -24,27 +115,27 @@ def _load_club_map(out_dir_str: str) -> Dict[int, Dict[str, Any]]:
     path = Path(out_dir_str) / "club_development.csv"
     if not path.is_file():
         return {}
-    df = pd.read_csv(path)
     records: Dict[int, Dict[str, Any]] = {}
-    for _, r in df.iterrows():
-        cid = int(r["kulup_id"])
-        records[cid] = {
-            "club_id": cid,
-            "club_name": r.get("kulup_adi"),
-            "province": r.get("kulup_il"),
-            "athlete_count": int(r["athlete_count"]),
-            "event_count": int(r["event_count"]),
-            "data_sufficiency": r["data_sufficiency"],
-            "rank_eligible": bool(r["rank_eligible"]),
-            "raw_dev_score": round(float(r["raw_dev_score"]), 4),
-            "eb_dev_score": round(float(r["eb_dev_score"]), 4),
-            "conservative_dev_score": round(float(r["conservative_dev_score"]), 4),
-            "club_dev_index_50": round(float(r["club_dev_index_50"]), 2),
-            "eb_se": round(float(r["eb_se"]), 4),
-            "ci_low": round(float(r["ci_low"]), 4),
-            "ci_high": round(float(r["ci_high"]), 4),
-            "club_slope_c": round(float(r["club_slope_c"]), 4) if pd.notna(r.get("club_slope_c")) else None,
-        }
+    with path.open("r", encoding="utf-8-sig", newline="") as f:
+        for r in csv.DictReader(f):
+            cid = _parse_int(r.get("kulup_id"))
+            records[cid] = {
+                "club_id": cid,
+                "club_name": r.get("kulup_adi") or None,
+                "province": r.get("kulup_il") or None,
+                "athlete_count": _parse_int(r.get("athlete_count")),
+                "event_count": _parse_int(r.get("event_count")),
+                "data_sufficiency": r.get("data_sufficiency") or "",
+                "rank_eligible": _parse_bool(r.get("rank_eligible")),
+                "raw_dev_score": _parse_float(r.get("raw_dev_score"), 4) or 0.0,
+                "eb_dev_score": _parse_float(r.get("eb_dev_score"), 4) or 0.0,
+                "conservative_dev_score": _parse_float(r.get("conservative_dev_score"), 4) or 0.0,
+                "club_dev_index_50": _parse_float(r.get("club_dev_index_50"), 2) or 0.0,
+                "eb_se": _parse_float(r.get("eb_se"), 4) or 0.0,
+                "ci_low": _parse_float(r.get("ci_low"), 4) or 0.0,
+                "ci_high": _parse_float(r.get("ci_high"), 4) or 0.0,
+                "club_slope_c": _parse_float(r.get("club_slope_c"), 4),
+            }
     return records
 
 
@@ -53,50 +144,53 @@ def _load_athlete_map(out_dir_str: str) -> Dict[int, Dict[str, Any]]:
     path = Path(out_dir_str) / "athlete_development.csv"
     if not path.is_file():
         return {}
-    df = pd.read_csv(path)
     records: Dict[int, Dict[str, Any]] = {}
-    for _, r in df.iterrows():
-        aid = int(r["sporcu_id"])
-        dev = r.get("dev_score")
-        if pd.isna(dev):
-            continue
-        records[aid] = {
-            "athlete_id": aid,
-            # 1. Ana Gelişim Puanı (Model C)
-            "development": {
-                "dev_score": round(float(dev), 4),
-                "dev_index_50": round(float(r["dev_index_50"]), 2),
-                "dev_percentile": round(float(r["dev_percentile"]), 1) if pd.notna(r.get("dev_percentile")) else None,
-            },
-            # 2. Ayrı Tutulan Gelecek Dönem Tahmini (Cal1)
-            "prediction_cal1": {
-                "cal1_pred": round(float(r["cal1_pred"]), 4) if pd.notna(r.get("cal1_pred")) else None,
-                "cal1_ci_low": round(float(r["cal1_ci_low"]), 4) if pd.notna(r.get("cal1_ci_low")) else None,
-                "cal1_ci_high": round(float(r["cal1_ci_high"]), 4) if pd.notna(r.get("cal1_ci_high")) else None,
-            },
-            # 3. Ayrı Tutulan Güvenilirlik ve %95 Güven Aralığı
-            "reliability": {
-                "dev_se": round(float(r["dev_se"]), 4),
-                "ci_low": round(float(r["ci_low"]), 4),
-                "ci_high": round(float(r["ci_high"]), 4),
-                "reliability_score": round(float(r["reliability_score"]), 4),
-                "reliability_label": r["reliability_label"],
-                "rank_eligible": bool(r["rank_eligible"]),
-            },
-            "n_races": int(r["n_races"]),
-            "n_events": int(r["n_events"]),
-            "score_b": round(float(r["score_b"]), 4) if pd.notna(r.get("score_b")) else None,
-            "score_c": round(float(r["score_c"]), 4) if pd.notna(r.get("score_c")) else None,
-            "coach_summary": {
-                "level_percentile": round(float(r["level_percentile"]), 1) if pd.notna(r.get("level_percentile")) else None,
-                "level_tier": r.get("level_tier") if pd.notna(r.get("level_tier")) else None,
-                "peer_dev_percentile": round(float(r["peer_dev_percentile"]), 1) if pd.notna(r.get("peer_dev_percentile")) else None,
-                "latest_quarter": r.get("latest_quarter") if pd.notna(r.get("latest_quarter")) else None,
-                "tier_jumped": bool(r["tier_jumped"]) if pd.notna(r.get("tier_jumped")) else False,
-                "tier_change_label": r.get("tier_change_label") if pd.notna(r.get("tier_change_label")) else "",
-                "latest_adj_delta_z": round(float(r["latest_adj_delta_z"]), 4) if pd.notna(r.get("latest_adj_delta_z")) else None,
-            },
-        }
+    with path.open("r", encoding="utf-8-sig", newline="") as f:
+        for r in csv.DictReader(f):
+            dev_raw = r.get("dev_score")
+            if _is_na(dev_raw):
+                continue
+            aid = _parse_int(r.get("sporcu_id"))
+            level_tier = r.get("level_tier")
+            latest_quarter = r.get("latest_quarter")
+            tier_change_label = r.get("tier_change_label")
+            records[aid] = {
+                "athlete_id": aid,
+                # 1. Ana Gelişim Puanı (Model C)
+                "development": {
+                    "dev_score": round(float(dev_raw), 4),
+                    "dev_index_50": _parse_float(r.get("dev_index_50"), 2) or 0.0,
+                    "dev_percentile": _parse_float(r.get("dev_percentile"), 1),
+                },
+                # 2. Ayrı Tutulan Gelecek Dönem Tahmini (Cal1)
+                "prediction_cal1": {
+                    "cal1_pred": _parse_float(r.get("cal1_pred"), 4),
+                    "cal1_ci_low": _parse_float(r.get("cal1_ci_low"), 4),
+                    "cal1_ci_high": _parse_float(r.get("cal1_ci_high"), 4),
+                },
+                # 3. Ayrı Tutulan Güvenilirlik ve %95 Güven Aralığı
+                "reliability": {
+                    "dev_se": _parse_float(r.get("dev_se"), 4) or 0.0,
+                    "ci_low": _parse_float(r.get("ci_low"), 4) or 0.0,
+                    "ci_high": _parse_float(r.get("ci_high"), 4) or 0.0,
+                    "reliability_score": _parse_float(r.get("reliability_score"), 4) or 0.0,
+                    "reliability_label": str(r.get("reliability_label") or ""),
+                    "rank_eligible": _parse_bool(r.get("rank_eligible")),
+                },
+                "n_races": _parse_int(r.get("n_races")),
+                "n_events": _parse_int(r.get("n_events")),
+                "score_b": _parse_float(r.get("score_b"), 4),
+                "score_c": _parse_float(r.get("score_c"), 4),
+                "coach_summary": {
+                    "level_percentile": _parse_float(r.get("level_percentile"), 1),
+                    "level_tier": None if _is_na(level_tier) else str(level_tier),
+                    "peer_dev_percentile": _parse_float(r.get("peer_dev_percentile"), 1),
+                    "latest_quarter": None if _is_na(latest_quarter) else str(latest_quarter),
+                    "tier_jumped": _parse_bool(r.get("tier_jumped")),
+                    "tier_change_label": "" if _is_na(tier_change_label) else str(tier_change_label),
+                    "latest_adj_delta_z": _parse_float(r.get("latest_adj_delta_z"), 4),
+                },
+            }
     return records
 
 
@@ -105,30 +199,90 @@ def _load_quarterly_map(out_dir_str: str) -> Dict[int, List[Dict[str, Any]]]:
     path = Path(out_dir_str) / "athlete_quarterly_development.csv"
     if not path.is_file():
         return {}
-    df = pd.read_csv(path)
     records: Dict[int, List[Dict[str, Any]]] = {}
-    for _, r in df.iterrows():
-        aid = int(r["sporcu_id"])
-        records.setdefault(aid, []).append({
-            "quarter": str(r["quarter"]),
-            "n_races": int(r["n_races"]),
-            "level_z": round(float(r["level_z"]), 3),
-            "best_z": round(float(r["best_z"]), 3),
-            "index_50": round(float(r["index_50"]), 1),
-            "level_percentile": round(float(r["level_percentile"]), 1),
-            "level_tier": str(r["level_tier"]),
-            "delta_z": round(float(r["delta_z"]), 3) if pd.notna(r.get("delta_z")) else None,
-            "adj_delta_z": round(float(r["adj_delta_z"]), 3) if pd.notna(r.get("adj_delta_z")) else None,
-            "cum_delta_z": round(float(r["cum_delta_z"]), 3) if pd.notna(r.get("cum_delta_z")) else None,
-            "tier_jumped": bool(r["tier_jumped"]) if pd.notna(r.get("tier_jumped")) else False,
-            "tier_change_label": str(r["tier_change_label"]) if pd.notna(r.get("tier_change_label")) else "",
-        })
+    with path.open("r", encoding="utf-8-sig", newline="") as f:
+        for r in csv.DictReader(f):
+            aid = _parse_int(r.get("sporcu_id"))
+            tier_change_label = r.get("tier_change_label")
+            records.setdefault(aid, []).append({
+                "quarter": str(r.get("quarter") or ""),
+                "n_races": _parse_int(r.get("n_races")),
+                "level_z": _parse_float(r.get("level_z"), 3) or 0.0,
+                "best_z": _parse_float(r.get("best_z"), 3) or 0.0,
+                "index_50": _parse_float(r.get("index_50"), 1) or 0.0,
+                "level_percentile": _parse_float(r.get("level_percentile"), 1) or 0.0,
+                "level_tier": str(r.get("level_tier") or ""),
+                "delta_z": _parse_float(r.get("delta_z"), 3),
+                "adj_delta_z": _parse_float(r.get("adj_delta_z"), 3),
+                "cum_delta_z": _parse_float(r.get("cum_delta_z"), 3),
+                "tier_jumped": _parse_bool(r.get("tier_jumped")),
+                "tier_change_label": "" if _is_na(tier_change_label) else str(tier_change_label),
+            })
     return records
+
+
+def warm_perf_engine_redis(out_dir: Path | str = _DEFAULT_OUT_DIR) -> Dict[str, int]:
+    """Performans motoru sporcu haritalarını Redis Hash'lerine yükler."""
+    out_dir_str = str(Path(out_dir).resolve())
+    client = _get_redis_client()
+    if client is None:
+        return {"athlete_dev": 0, "athlete_quarterly": 0}
+
+    scope = _redis_scope(out_dir_str)
+    counts = {"athlete_dev": 0, "athlete_quarterly": 0}
+
+    ath_path = Path(out_dir_str) / "athlete_development.csv"
+    if ath_path.is_file():
+        sig = _file_sig(ath_path)
+        sig_key = f"yuzme:perf:{scope}:athlete_dev:sig"
+        hash_key = f"yuzme:perf:{scope}:athlete_dev"
+        if client.get(sig_key) != sig:
+            amap = _load_athlete_map(out_dir_str)
+            _write_hash_to_redis(client, hash_key, sig_key, sig, amap)
+            counts["athlete_dev"] = len(amap)
+        else:
+            counts["athlete_dev"] = int(client.hlen(hash_key) or 0)
+
+    q_path = Path(out_dir_str) / "athlete_quarterly_development.csv"
+    if q_path.is_file():
+        sig = _file_sig(q_path)
+        sig_key = f"yuzme:perf:{scope}:athlete_quarterly:sig"
+        hash_key = f"yuzme:perf:{scope}:athlete_quarterly"
+        if client.get(sig_key) != sig:
+            qmap = _load_quarterly_map(out_dir_str)
+            _write_hash_to_redis(client, hash_key, sig_key, sig, qmap)
+            counts["athlete_quarterly"] = len(qmap)
+        else:
+            counts["athlete_quarterly"] = int(client.hlen(hash_key) or 0)
+
+    return counts
 
 
 def get_athlete_quarterly_trend(athlete_id: int, out_dir: Path | str = _DEFAULT_OUT_DIR) -> List[Dict[str, Any]]:
     """Sporcunun 3'er aylık dönemlik seviye, dilim, dilim atlama ve gelişim serisini döner."""
-    return _load_quarterly_map(str(Path(out_dir).resolve())).get(int(athlete_id), [])
+    out_dir_str = str(Path(out_dir).resolve())
+    aid = int(athlete_id)
+    path = Path(out_dir_str) / "athlete_quarterly_development.csv"
+    if not path.is_file():
+        return []
+
+    client = _get_redis_client()
+    if client is not None:
+        try:
+            scope = _redis_scope(out_dir_str)
+            sig = _file_sig(path)
+            sig_key = f"yuzme:perf:{scope}:athlete_quarterly:sig"
+            hash_key = f"yuzme:perf:{scope}:athlete_quarterly"
+            if client.get(sig_key) == sig:
+                raw = client.hget(hash_key, str(aid))
+                return json.loads(raw) if raw else []
+            qmap = _load_quarterly_map(out_dir_str)
+            _write_hash_to_redis(client, hash_key, sig_key, sig, qmap)
+            return qmap.get(aid, [])
+        except Exception:
+            pass
+
+    return _load_quarterly_map(out_dir_str).get(aid, [])
 
 
 def get_club_development(club_id: int, out_dir: Path | str = _DEFAULT_OUT_DIR) -> Optional[Dict[str, Any]]:
@@ -149,7 +303,29 @@ def get_top_clubs(limit: int = 20, province: Optional[str] = None, out_dir: Path
 
 def get_athlete_development(athlete_id: int, out_dir: Path | str = _DEFAULT_OUT_DIR) -> Optional[Dict[str, Any]]:
     """Tekil sporcu gelişim skoru, Cal1 tahmini ve ayrı güvenilirlik özetini döner."""
-    return _load_athlete_map(str(Path(out_dir).resolve())).get(int(athlete_id))
+    out_dir_str = str(Path(out_dir).resolve())
+    aid = int(athlete_id)
+    path = Path(out_dir_str) / "athlete_development.csv"
+    if not path.is_file():
+        return None
+
+    client = _get_redis_client()
+    if client is not None:
+        try:
+            scope = _redis_scope(out_dir_str)
+            sig = _file_sig(path)
+            sig_key = f"yuzme:perf:{scope}:athlete_dev:sig"
+            hash_key = f"yuzme:perf:{scope}:athlete_dev"
+            if client.get(sig_key) == sig:
+                raw = client.hget(hash_key, str(aid))
+                return json.loads(raw) if raw else None
+            amap = _load_athlete_map(out_dir_str)
+            _write_hash_to_redis(client, hash_key, sig_key, sig, amap)
+            return amap.get(aid)
+        except Exception:
+            pass
+
+    return _load_athlete_map(out_dir_str).get(aid)
 
 
 def get_top_athletes(limit: int = 20, out_dir: Path | str = _DEFAULT_OUT_DIR) -> List[Dict[str, Any]]:

@@ -151,11 +151,14 @@ def api_error(code: str, message: str, status: int = 400) -> HttpResponse:
     return api_response({'error': {'code': code, 'message': message}}, status=status)
 
 
-def cache_api_response(ttl: int):
+def cache_api_response(ttl: int, http_max_age: Optional[int] = None):
     """
-    GET endpoint'leri için sunucu tarafı LocMemCache önbellek dekoratörü.
+    GET endpoint'leri için sunucu tarafı (Redis / LocMemCache) önbellek dekoratörü.
     Önbellekte veri varsa DB sorgusu ve JSON serileştirmesi yapmadan yanıt (veya 304) döner.
+    `http_max_age` verilirse Cache-Control başlığı için ayrı süre kullanılır.
     """
+    client_max_age = ttl if http_max_age is None else http_max_age
+
     def decorator(view_func):
         @wraps(view_func)
         def _wrapped(request, *args, **kwargs):
@@ -185,7 +188,10 @@ def cache_api_response(ttl: int):
                 resp['Access-Control-Allow-Origin'] = '*'
                 resp['Access-Control-Allow-Methods'] = 'GET, POST, OPTIONS'
                 resp['Access-Control-Allow-Headers'] = 'X-App-Key, Content-Type, If-None-Match, Authorization'
-                resp['Cache-Control'] = f'public, max-age={ttl}'
+                if client_max_age > 0:
+                    resp['Cache-Control'] = f'public, max-age={client_max_age}'
+                else:
+                    resp['Cache-Control'] = 'no-store, no-cache, must-revalidate'
                 resp['X-Cache'] = 'HIT'
                 return resp
 

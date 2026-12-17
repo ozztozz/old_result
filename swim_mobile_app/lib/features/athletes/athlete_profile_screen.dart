@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -134,7 +135,7 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
             .getAthleteBarajTargets(widget.athleteId)
             .catchError((_) => <Map<String, dynamic>>[]),
         widget.repository
-            .getBarajlar()
+            .getBarajlar(eventsOnly: true)
             .then((r) => r.events)
             .catchError((_) => <BarajEventOption>[]),
       ]);
@@ -150,23 +151,13 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
   Future<void> _loadAthleteData() async {
     setState(() => _isLoading = true);
     try {
-      final results = await Future.wait([
-        widget.repository.getAthleteDetail(widget.athleteId),
-        widget.repository
-            .getAthleteBarajTargets(widget.athleteId)
-            .catchError((_) => <Map<String, dynamic>>[]),
-        widget.repository
-            .getBarajlar()
-            .then((r) => r.events)
-            .catchError((_) => <BarajEventOption>[]),
-      ]);
+      final athlete = await widget.repository.getAthleteDetail(widget.athleteId);
       if (mounted) {
         setState(() {
-          _athlete = results[0] as AthleteDetail;
-          _barajTargets = results[1] as List<Map<String, dynamic>>;
-          _barajEventCatalog = results[2] as List<BarajEventOption>;
+          _athlete = athlete;
           _isLoading = false;
         });
+        unawaited(_loadBarajDataOnly());
       }
     } catch (e) {
       if (mounted) setState(() => _isLoading = false);

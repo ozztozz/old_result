@@ -24,11 +24,15 @@ class _FakeHomeRepository implements SwimRepository {
       const [];
 
   @override
-  Future<List<LiveMeetSummary>> getClubLiveMeets({int? clubId, String? clubName}) async =>
+  Future<List<LiveMeetSummary>> getClubLiveMeets({
+    int? clubId,
+    String? clubName,
+    int? cacheVersion,
+  }) async =>
       getLiveMeets();
 
   @override
-  Future<List<LiveMeetSummary>> getLiveMeets() async => [
+  Future<List<LiveMeetSummary>> getLiveMeets({int? cacheVersion}) async => [
         LiveMeetSummary(
           id: 1,
           name:

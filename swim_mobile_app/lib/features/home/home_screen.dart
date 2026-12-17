@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/components/empty_state_widget.dart';
 import '../../core/services/selected_club_service.dart';
 import '../../core/theme/tokens/tokens.dart';
+import '../../core/utils/bottom_navigation_reselect.dart';
 import '../../core/utils/responsive.dart';
 import '../../core/utils/string_utils.dart';
 import '../../data/models/athlete.dart';
@@ -339,6 +340,8 @@ class _HomeScreenState extends State<HomeScreen>
                       color: c.cyan,
                       onRefresh: _loadData,
                       child: ListView(
+                        controller:
+                            BottomNavigationReselect.homeScrollController,
                         padding: EdgeInsets.only(bottom: 100 + bottomInset),
                         children: [
                           _buildBrandBar(c),

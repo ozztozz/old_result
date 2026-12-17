@@ -797,6 +797,12 @@ class LocalLiveEngine:
             "eklenen_kayit": 0,
             "hatalar": [],
         }
+        prev_meet_state = (
+            yaris.durum,
+            yaris.islenen_start_listesi,
+            yaris.islenen_sonuc_listesi,
+            yaris.eklenen_kayit_sayisi,
+        )
 
         try:
             if yaris.reglaman_linki and (
@@ -838,6 +844,11 @@ class LocalLiveEngine:
                     ):
                         yaris.durum = "TAMAMLANDI"
                         db_retry(lambda: yaris.save(update_fields=["durum"]))
+                        try:
+                            from sonuclar.live_redis import bump_live_version
+                            bump_live_version(yaris.id)
+                        except Exception:
+                            pass
                         logger.info(f"  [✔] #{yaris.id} Müsabaka bitiş tarihi geçtiği ve tüm dosyalar işlendiği için TAMAMLANDI olarak kapatıldı.")
                 return stats
             yaris_update_fields = []
@@ -993,6 +1004,11 @@ class LocalLiveEngine:
                         "durum", "toplam_start_listesi", "islenen_start_listesi",
                         "toplam_sonuc_listesi", "islenen_sonuc_listesi", "eklenen_kayit_sayisi",
                     ]))
+                    try:
+                        from sonuclar.live_redis import bump_live_version
+                        bump_live_version(yaris.id)
+                    except Exception:
+                        pass
                     logger.info(f"  [✔] #{yaris.id} Müsabaka bitiş tarihi geçtiği ve tüm dosyalar işlendiği için TAMAMLANDI olarak kapatıldı.")
                 elif removed_files_cnt > 0:
                     yaris.durum = "TAMAMLANDI" if is_completed else "ISLENIYOR"
@@ -1006,6 +1022,11 @@ class LocalLiveEngine:
                         "durum", "toplam_start_listesi", "islenen_start_listesi",
                         "toplam_sonuc_listesi", "islenen_sonuc_listesi", "eklenen_kayit_sayisi", "son_islem_tarihi",
                     ]))
+                    try:
+                        from sonuclar.live_redis import bump_live_version
+                        bump_live_version(yaris.id)
+                    except Exception:
+                        pass
                 return stats
 
             logger.info(
@@ -1125,24 +1146,41 @@ class LocalLiveEngine:
                 f"(Start: {islenen_start}/{all_start_count}, Sonuç: {islenen_sonuc}/{all_result_count})"
             )
 
-            if stats.get("eklenen_kayit", 0) > 0 or stats.get("islenen_pdf", 0) > 0 or notified_result_files:
+            processed_pdfs = int(stats.get("yeni_start", 0)) + int(stats.get("yeni_sonuc", 0))
+            if stats.get("eklenen_kayit", 0) > 0 or processed_pdfs > 0 or notified_result_files:
                 try:
                     from sonuclar.live_redis import publish_live_update
+                    from mobile_api.views_live import warm_live_meet_snapshot
 
-                    publish_live_update(
+                    new_ver = publish_live_update(
                         yaris.id,
                         event_type="result_update",
                         payload={
                             "added_count": int(stats.get("eklenen_kayit", 0)),
-                            "processed_pdfs": int(stats.get("islenen_pdf", 0)),
+                            "processed_pdfs": processed_pdfs,
                             "start_done": islenen_start,
                             "start_total": all_start_count,
                             "result_done": islenen_sonuc,
                             "result_total": all_result_count,
                         },
                     )
+                    if new_ver is not None:
+                        warm_live_meet_snapshot(yaris.id, version=new_ver)
                 except Exception as pub_exc:
                     logger.debug(f"  [!] Redis anlık yayın atlandı: {pub_exc}")
+            else:
+                curr_meet_state = (
+                    yaris.durum,
+                    yaris.islenen_start_listesi,
+                    yaris.islenen_sonuc_listesi,
+                    yaris.eklenen_kayit_sayisi,
+                )
+                if curr_meet_state != prev_meet_state:
+                    try:
+                        from sonuclar.live_redis import bump_live_version
+                        bump_live_version(yaris.id)
+                    except Exception:
+                        pass
 
             if notified_result_files or club_result_events_by_club:
                 meet_title = (
@@ -1426,6 +1464,70 @@ class LocalLiveEngine:
             cross_by_masked = {}
             all_start_cands = []
             with transaction.atomic():
+                nonlocal yaris_no
+                if not yaris_no:
+                    counterpart_name = (
+                        re.sub(r"^StartList_", "ResultList_", filename, flags=re.IGNORECASE)
+                        if doc_type == "start_listesi"
+                        else re.sub(r"^ResultList_", "StartList_", filename, flags=re.IGNORECASE)
+                    )
+                    resolved_yno = (
+                        CanliYarisDosya.objects.filter(
+                            canli_yaris=yaris,
+                            dosya_adi__iexact=counterpart_name,
+                        )
+                        .exclude(yaris_no__isnull=True)
+                        .exclude(yaris_no="")
+                        .values_list("yaris_no", flat=True)
+                        .first()
+                    )
+                    if not resolved_yno and mesafe and stil and cinsiyet:
+                        resolved_yno = (
+                            CanliYarisDosya.objects.filter(
+                                canli_yaris=yaris,
+                                mesafe=mesafe,
+                                stil=stil,
+                                cinsiyet=cinsiyet,
+                            )
+                            .exclude(yaris_no__isnull=True)
+                            .exclude(yaris_no="")
+                            .values_list("yaris_no", flat=True)
+                            .first()
+                        )
+                    if not resolved_yno and mesafe and stil and cinsiyet:
+                        resolved_yno = (
+                            YarisSonucu.objects.filter(
+                                event=event,
+                                mesafe=mesafe,
+                                stil=stil,
+                                cinsiyet=cinsiyet,
+                            )
+                            .exclude(yaris_no__isnull=True)
+                            .exclude(yaris_no="")
+                            .values_list("yaris_no", flat=True)
+                            .first()
+                        )
+                    if not resolved_yno:
+                        existing_max = 0
+                        existing_ynos = set(
+                            CanliYarisDosya.objects.filter(canli_yaris=yaris)
+                            .exclude(yaris_no__isnull=True)
+                            .exclude(yaris_no="")
+                            .values_list("yaris_no", flat=True)
+                        ) | set(
+                            YarisSonucu.objects.filter(event=event)
+                            .exclude(yaris_no__isnull=True)
+                            .exclude(yaris_no="")
+                            .values_list("yaris_no", flat=True)
+                        )
+                        for y_val in existing_ynos:
+                            m_y = re.search(r"\d+", str(y_val))
+                            if m_y:
+                                existing_max = max(existing_max, int(m_y.group()))
+                        resolved_yno = str(existing_max + 1)
+                    yaris_no = str(resolved_yno).strip()
+                    dosya_defaults["yaris_no"] = yaris_no
+
                 dosya_obj, _ = CanliYarisDosya.objects.update_or_create(
                     canli_yaris=yaris,
                     dosya_adi=filename,
@@ -1439,7 +1541,7 @@ class LocalLiveEngine:
                     cinsiyet=cinsiyet,
                 ).select_related("sporcu", "kulup", "sporcu__birincil_kulup")
                 if yaris_no:
-                    pre_qs = pre_qs.filter(yaris_no=yaris_no)
+                    pre_qs = pre_qs.filter(Q(yaris_no=yaris_no) | Q(yaris_no="") | Q(yaris_no__isnull=True))
                 if doc_type == "start_listesi":
                     res_counterpart = re.sub(r"^StartList_", "ResultList_", filename, flags=re.IGNORECASE)
                     pre_qs = pre_qs.filter(
@@ -1919,7 +2021,7 @@ class LocalLiveEngine:
                                 defaults_dict.pop("seri", None)
                             if existing.kulvar is not None:
                                 defaults_dict.pop("kulvar", None)
-                            if existing.yaris_no is not None:
+                            if existing.yaris_no:
                                 defaults_dict.pop("yaris_no", None)
                             if existing.sporcu_maskeli:
                                 defaults_dict.pop("sporcu_maskeli", None)
@@ -2577,6 +2679,16 @@ def deduplicate_live_results(event_id: Optional[int] = None) -> int:
                 logger.info(f"[*] {orphan_cnt} sahipsiz 'Maskeli sporcu' kaydı temizlendi.")
 
     logger.info(f"[✔] Mükerrer temizliği tamamlandı: {deleted_count} tekrarlı sonuç satırı silindi.")
+    if deleted_count > 0:
+        try:
+            from sonuclar.live_redis import bump_live_version
+            if event_id:
+                for lid in CanliYaris.objects.filter(event_id=event_id).values_list("id", flat=True):
+                    bump_live_version(lid)
+            else:
+                bump_live_version(None)
+        except Exception:
+            pass
     return deleted_count
 
 
@@ -2622,6 +2734,11 @@ def cleanup_far_future_meets(min_days_ahead: int = 2) -> int:
 
         del_files, del_res = db_retry(_clear_one)
         cleaned_meets += 1
+        try:
+            from sonuclar.live_redis import bump_live_version
+            bump_live_version(y.id)
+        except Exception:
+            pass
         logger.info(
             f"  [-] #{y.id} ({y.musabaka_adi}) başlangıca {days_left} gün olduğu için temizlendi: "
             f"{del_files} dosya, {del_res} kayıt silindi."

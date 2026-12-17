@@ -5,6 +5,7 @@ import '../../core/services/favorite_athletes_service.dart';
 import '../../core/services/selected_athlete_service.dart';
 import '../../core/services/selected_club_service.dart';
 import '../../core/theme/tokens/tokens.dart';
+import '../../core/utils/bottom_navigation_reselect.dart';
 import '../../core/utils/responsive.dart';
 import '../../core/utils/string_utils.dart';
 import '../../data/models/athlete.dart';
@@ -33,13 +34,13 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
   String? _errorMessage;
   List<AthleteSummaryItem> _favoritesData = [];
   String _searchQuery = '';
-  late final FocusNode _searchFocusNode;
   bool _isSearchFocused = false;
 
   @override
   void initState() {
     super.initState();
-    _searchFocusNode = FocusNode()..addListener(_handleSearchFocusChange);
+    BottomNavigationReselect.favoritesSearchFocusNode
+        .addListener(_handleSearchFocusChange);
     FavoriteAthletesService.instance.addListener(_onFavoritesChanged);
     SelectedAthleteService.instance.addListener(_onFavoritesChanged);
     SelectedClubService.instance.addListener(_onFavoritesChanged);
@@ -48,8 +49,8 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
 
   @override
   void dispose() {
-    _searchFocusNode.removeListener(_handleSearchFocusChange);
-    _searchFocusNode.dispose();
+    BottomNavigationReselect.favoritesSearchFocusNode
+        .removeListener(_handleSearchFocusChange);
     FavoriteAthletesService.instance.removeListener(_onFavoritesChanged);
     SelectedAthleteService.instance.removeListener(_onFavoritesChanged);
     SelectedClubService.instance.removeListener(_onFavoritesChanged);
@@ -57,8 +58,13 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
   }
 
   void _handleSearchFocusChange() {
-    if (mounted && _isSearchFocused != _searchFocusNode.hasFocus) {
-      setState(() => _isSearchFocused = _searchFocusNode.hasFocus);
+    if (mounted &&
+        _isSearchFocused !=
+            BottomNavigationReselect.favoritesSearchFocusNode.hasFocus) {
+      setState(
+        () => _isSearchFocused =
+            BottomNavigationReselect.favoritesSearchFocusNode.hasFocus,
+      );
     }
   }
 
@@ -284,6 +290,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
                                   color: palette.primary,
                                   onRefresh: _loadFavorites,
                                   child: ListView(
+                                  controller: BottomNavigationReselect.favoritesScrollController,
                                   keyboardDismissBehavior:
                                       ScrollViewKeyboardDismissBehavior.onDrag,
                                   padding: EdgeInsets.fromLTRB(
@@ -329,7 +336,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
                                           AppSpacing.h12,
                                           Expanded(
                                             child: TextField(
-                                              focusNode: _searchFocusNode,
+                                              focusNode: BottomNavigationReselect.favoritesSearchFocusNode,
                                               textInputAction:
                                                   TextInputAction.search,
                                               onChanged: (val) => setState(

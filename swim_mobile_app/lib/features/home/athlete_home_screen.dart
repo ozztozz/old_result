@@ -10,6 +10,7 @@ import '../../core/components/soft_glass_panel.dart';
 import '../../core/services/selected_athlete_service.dart';
 import '../../core/theme/tokens/tokens.dart';
 import '../../core/utils/baraj_matcher.dart';
+import '../../core/utils/bottom_navigation_reselect.dart';
 import '../../core/utils/responsive.dart';
 import '../../core/utils/string_utils.dart';
 import '../../data/models/athlete.dart';
@@ -267,6 +268,8 @@ class _AthleteHomeScreenState extends State<AthleteHomeScreen> {
             onRefresh: _loadData,
             color: palette.primary,
             child: CustomScrollView(
+              controller:
+                  BottomNavigationReselect.athleteHomeScrollController,
               physics: const AlwaysScrollableScrollPhysics(),
               slivers: [
                 SliverToBoxAdapter(

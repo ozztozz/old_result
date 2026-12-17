@@ -86,6 +86,7 @@ class _FakeAthleteHomeRepository implements SwimRepository {
     String? cinsiyet,
     String? yas,
     String? stil,
+    bool eventsOnly = false,
   }) async {
     const event = BarajEventOption(
       eventId: 500,

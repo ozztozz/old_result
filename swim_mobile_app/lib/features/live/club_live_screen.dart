@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../core/components/empty_state_widget.dart';
 import '../../core/components/soft_glass_panel.dart';
+import '../../core/services/live_sse_service.dart';
 import '../../core/services/selected_club_service.dart';
 import '../../core/theme/tokens/tokens.dart';
 import '../../core/utils/string_utils.dart';
@@ -32,24 +35,56 @@ class ClubLiveScreen extends StatefulWidget {
   State<ClubLiveScreen> createState() => _ClubLiveScreenState();
 }
 
-class _ClubLiveScreenState extends State<ClubLiveScreen> {
+class _ClubLiveScreenState extends State<ClubLiveScreen>
+    with WidgetsBindingObserver {
   bool _isLoading = true;
+  bool _isAppResumed = true;
   String? _errorMessage;
   List<LiveMeetSummary> _clubMeets = [];
   List<String> _availableClubs = [];
   final Map<String, int> _clubIdsByName = {};
   final Map<int, LiveFeedResponse> _feedCache = {};
   bool _openingMeet = false;
+  LiveSseClient? _sseClient;
+  StreamSubscription<LiveSseEvent>? _sseSub;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     SelectedClubService.instance.addListener(_onClubChanged);
+    _sseClient = LiveSseClient();
+    _sseSub = _sseClient!.stream.listen((ev) {
+      if ((ev.event != 'result_update' && ev.event != 'baraj_update') ||
+          !mounted ||
+          !_isAppResumed) {
+        return;
+      }
+      final evMeetId = ev.data['meet_id'];
+      if (evMeetId is int) {
+        _feedCache.remove(evMeetId);
+      } else {
+        _feedCache.clear();
+      }
+      final rawVer = ev.data['version'];
+      final sseVersion =
+          rawVer is int ? rawVer : int.tryParse(rawVer?.toString() ?? '');
+      _loadClubMeets(silent: true, cacheVersion: sseVersion);
+    });
+    _sseClient!.connect();
     _loadClubMeets();
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _isAppResumed = state == AppLifecycleState.resumed;
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _sseSub?.cancel();
+    _sseClient?.dispose();
     SelectedClubService.instance.removeListener(_onClubChanged);
     super.dispose();
   }
@@ -60,7 +95,7 @@ class _ClubLiveScreenState extends State<ClubLiveScreen> {
     _loadClubMeets();
   }
 
-  Future<void> _loadClubMeets() async {
+  Future<void> _loadClubMeets({bool silent = false, int? cacheVersion}) async {
     final clubService = SelectedClubService.instance;
     if (!clubService.hasSelectedClub) {
       if (mounted) {
@@ -74,23 +109,27 @@ class _ClubLiveScreenState extends State<ClubLiveScreen> {
       return;
     }
 
-    setState(() {
-      _isLoading = true;
-      _errorMessage = null;
-    });
+    if (!silent) {
+      setState(() {
+        _isLoading = true;
+        _errorMessage = null;
+      });
+    }
     try {
       final meets = await widget.repository.getClubLiveMeets(
         clubId: clubService.clubId,
         clubName: clubService.clubName,
+        cacheVersion: cacheVersion,
       );
       if (!mounted) return;
       setState(() {
         _clubMeets = meets;
         _isLoading = false;
+        _errorMessage = null;
       });
       _warmUpAvailableClubs(meets);
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || silent) return;
       setState(() {
         _errorMessage = 'Canlı müsabakalar yüklenemedi.';
         _isLoading = false;
@@ -173,11 +212,12 @@ class _ClubLiveScreenState extends State<ClubLiveScreen> {
             initialResults: feed?.results ?? const [],
             repository: widget.repository,
             onRefreshFeed: meet.id > 0
-                ? () async {
+                ? ({int? cacheVersion}) async {
                     final refreshed = await widget.repository.getLiveSummary(
                       meet.id,
                       clubId: clubService.clubId,
                       clubName: clubService.clubName,
+                      cacheVersion: cacheVersion,
                     );
                     _feedCache[meet.id] = refreshed;
                     return refreshed;

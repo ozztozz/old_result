@@ -7,7 +7,9 @@ import '../../core/components/app_skeleton.dart';
 import '../../core/components/empty_state_widget.dart';
 import '../../core/components/section_header.dart';
 import '../../core/components/soft_glass_panel.dart';
+import '../../core/services/favorite_athletes_service.dart';
 import '../../core/services/live_sse_service.dart';
+import '../../core/services/selected_athlete_service.dart';
 import '../../core/services/selected_club_service.dart';
 import '../../core/theme/tokens/tokens.dart';
 import '../../core/utils/baraj_matcher.dart';
@@ -18,7 +20,6 @@ import '../../data/models/baraj_rule.dart';
 import '../../data/models/live_meet.dart';
 import '../../data/models/race_result.dart';
 import '../../data/repositories/swim_repository.dart';
-import '../../shared/widgets/collapsible_result_group.dart';
 import '../../shared/widgets/live_result_row.dart';
 import '../../shared/widgets/modern_filter_chips.dart';
 import '../../shared/widgets/status_badge.dart';
@@ -94,6 +95,8 @@ class _LiveRaceResultsScreenState extends State<LiveRaceResultsScreen> {
 
   List<RaceResult> _allResults = [];
   List<RaceResult> _filteredResults = [];
+  List<({String? title, List<RaceResult> results})> _groupedResults = const [];
+  final Map<int, int> _overallRankById = {};
 
   String _selectedStatus = 'all'; // 'all', 'finished', 'pending'
   String _searchQuery = '';
@@ -108,12 +111,18 @@ class _LiveRaceResultsScreenState extends State<LiveRaceResultsScreen> {
     super.initState();
     _searchFocusNode = FocusNode()..addListener(_handleSearchFocusChange);
     SelectedClubService.instance.addListener(_onClubChanged);
+    SelectedAthleteService.instance.addListener(_onClubChanged);
+    FavoriteAthletesService.instance.addListener(_onClubChanged);
     _loadResults();
     if (widget.live.id > 0) {
       _sseClient = LiveSseClient(meetId: widget.live.id);
       _sseSub = _sseClient!.stream.listen((ev) {
-        if (ev.event == 'result_update' && mounted) {
-          _loadResults(silent: true);
+        if ((ev.event == 'result_update' || ev.event == 'baraj_update') &&
+            mounted) {
+          final rawVer = ev.data['version'];
+          final sseVersion =
+              rawVer is int ? rawVer : int.tryParse(rawVer?.toString() ?? '');
+          _loadResults(silent: true, cacheVersion: sseVersion);
         }
       });
       _sseClient!.connect();
@@ -125,6 +134,8 @@ class _LiveRaceResultsScreenState extends State<LiveRaceResultsScreen> {
     _searchFocusNode.removeListener(_handleSearchFocusChange);
     _searchFocusNode.dispose();
     SelectedClubService.instance.removeListener(_onClubChanged);
+    SelectedAthleteService.instance.removeListener(_onClubChanged);
+    FavoriteAthletesService.instance.removeListener(_onClubChanged);
     _refreshTimer?.cancel();
     _sseSub?.cancel();
     _sseClient?.dispose();
@@ -153,7 +164,7 @@ class _LiveRaceResultsScreenState extends State<LiveRaceResultsScreen> {
     }
   }
 
-  Future<void> _loadResults({bool silent = false}) async {
+  Future<void> _loadResults({bool silent = false, int? cacheVersion}) async {
     if (!silent) {
       setState(() {
         _isLoading = true;
@@ -167,6 +178,7 @@ class _LiveRaceResultsScreenState extends State<LiveRaceResultsScreen> {
         final feed = await widget.repository.getLiveFeedResponse(
           widget.live.id,
           eventNo: widget.event.eventNo,
+          cacheVersion: cacheVersion,
         );
         list = List<RaceResult>.from(feed.results);
       } else if (widget.live.meetId != null) {
@@ -185,10 +197,17 @@ class _LiveRaceResultsScreenState extends State<LiveRaceResultsScreen> {
         list = [];
       }
       RaceResultSorter.sort(list);
+      final rankMap = <int, int>{};
+      for (var i = 0; i < list.length; i++) {
+        rankMap[list[i].id] = i + 1;
+      }
 
       if (mounted) {
         setState(() {
           _allResults = list;
+          _overallRankById
+            ..clear()
+            ..addAll(rankMap);
           _errorMessage = null;
           _isLoading = false;
         });
@@ -251,8 +270,11 @@ class _LiveRaceResultsScreenState extends State<LiveRaceResultsScreen> {
       }).toList();
     }
 
+    final grouped = RaceResultSorter.splitMultipleRankings(filtered);
+
     setState(() {
       _filteredResults = filtered;
+      _groupedResults = grouped;
     });
   }
 
@@ -264,12 +286,43 @@ class _LiveRaceResultsScreenState extends State<LiveRaceResultsScreen> {
     }).toList();
   }
 
+  /// Seçili sporcunun bu yarıştaki sonucu (varsa)
+  List<RaceResult> get _myAthleteResults {
+    final athleteService = SelectedAthleteService.instance;
+    if (!athleteService.hasSelectedAthlete) return [];
+    final targetId = athleteService.athleteId;
+    final targetName = athleteService.athleteName?.trim().toLowerCase() ?? '';
+    if (targetId != null && targetId > 0) {
+      final byId = _allResults.where((r) => r.athleteId == targetId).toList();
+      if (byId.isNotEmpty) return byId;
+    }
+    if (targetName.isNotEmpty) {
+      return _allResults
+          .where((r) => r.athleteName.trim().toLowerCase() == targetName)
+          .toList();
+    }
+    return [];
+  }
+
+  /// Favori sporcuların (seçili sporcu/kulüp listesinde olmayanların) bu yarıştaki sonuçları
+  List<RaceResult> get _myFavoriteResults {
+    final favService = FavoriteAthletesService.instance;
+    if (favService.isEmpty) return [];
+    final alreadyPinnedIds = <int>{
+      for (final r in _myAthleteResults) r.id,
+      for (final r in _myClubResults) r.id,
+    };
+    return _allResults.where((r) {
+      if (alreadyPinnedIds.contains(r.id)) return false;
+      return r.athleteId > 0 && favService.isFavorite(r.athleteId);
+    }).toList();
+  }
+
   /// Sporcunun genel yarış sıralamasındaki kesin sırası
   int? _getOverallRank(RaceResult result) {
     final parsed = int.tryParse(result.rank.replaceAll('.', '').trim());
     if (parsed != null && parsed > 0) return parsed;
-    final idx = _allResults.indexOf(result);
-    return idx >= 0 ? idx + 1 : null;
+    return _overallRankById[result.id];
   }
 
   void _openAthleteProfile(RaceResult result) {
@@ -296,6 +349,12 @@ class _LiveRaceResultsScreenState extends State<LiveRaceResultsScreen> {
 
     final myClubResults = _myClubResults;
     final hasClubAthletes = myClubResults.isNotEmpty;
+    final myAthleteResults = _myAthleteResults;
+    final hasSelectedAthlete = myAthleteResults.isNotEmpty;
+    final myFavoriteResults = _myFavoriteResults;
+    final hasFavoriteAthletes = myFavoriteResults.isNotEmpty;
+    final hasPinnedSection =
+        hasSelectedAthlete || hasClubAthletes || hasFavoriteAthletes;
 
     final statusChips = <FilterChipItem>[
       const FilterChipItem(label: 'Tümü'),
@@ -308,7 +367,93 @@ class _LiveRaceResultsScreenState extends State<LiveRaceResultsScreen> {
       _ => 'Tümü',
     };
 
-    final resultsListView = ListView(
+    final itemBuilders = <WidgetBuilder>[
+      if (!widget.asSheet)
+        (_) => Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.md),
+              child: _buildRaceSummaryHero(palette, title),
+            ),
+      (_) => Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.md),
+            child: _buildDetailTabPills(palette),
+          ),
+    ];
+
+    if (_detailTabIndex == 1) {
+      itemBuilders.add((_) => _buildRaceStatsSection(palette));
+    } else {
+      itemBuilders.add((_) => Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.s12),
+            child: _buildSearchField(palette),
+          ));
+      itemBuilders.add((_) => Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+            child: ModernFilterChipBar(
+              chips: statusChips,
+              selectedChip: selectedChipLabel,
+              onSelected: (label) {
+                HapticFeedback.selectionClick();
+                setState(() {
+                  _selectedStatus = switch (label) {
+                    'Sonuçlananlar' => 'finished',
+                    'Beklenenler' => 'pending',
+                    _ => 'all',
+                  };
+                });
+                _applyFilter();
+              },
+            ),
+          ));
+
+      if (!_isLoading && hasSelectedAthlete) {
+        itemBuilders.add((ctx) => Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+              child: _buildAthletePinnedSection(ctx, myAthleteResults),
+            ));
+      }
+      if (!_isLoading && hasClubAthletes) {
+        itemBuilders.add((ctx) => Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+              child: _buildClubPinnedSection(ctx, myClubResults),
+            ));
+      }
+      if (!_isLoading && hasFavoriteAthletes) {
+        itemBuilders.add((ctx) => Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+              child: _buildFavoritesPinnedSection(ctx, myFavoriteResults),
+            ));
+      }
+
+      itemBuilders.add((_) => Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.s12),
+            child: SectionHeader(
+              title: hasPinnedSection
+                  ? 'Tüm Yarış Sıralaması'
+                  : 'Yarış Sıralaması',
+              trailingText: '${_filteredResults.length} Sporcu',
+            ),
+          ));
+
+      if (_isLoading) {
+        itemBuilders.add((_) => _buildLoadingSkeleton());
+      } else if (_filteredResults.isEmpty) {
+        itemBuilders.add((_) => const SoftGlassPanel(
+              level: 2,
+              borderRadius: AppRadius.cardRadius,
+              padding: AppSpacing.paddingAllLg,
+              child: EmptyStateWidget(
+                title: 'Sonuç bulunamadı',
+                message: 'Kriterlere uygun yarış sonucu bulunamadı.',
+                icon: Icons.person_search_outlined,
+                compact: true,
+              ),
+            ));
+      } else {
+        _appendGroupedResultBuilders(itemBuilders, palette);
+      }
+    }
+
+    final resultsListView = ListView.builder(
       controller: widget.sheetScrollController,
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: EdgeInsets.fromLTRB(
@@ -322,163 +467,8 @@ class _LiveRaceResultsScreenState extends State<LiveRaceResultsScreen> {
                 MediaQuery.of(context).padding.bottom +
                 AppSpacing.lg),
       ),
-      children: [
-        if (!widget.asSheet) ...[
-          // 1. Level 1 Yarış Özet Kartı
-          _buildRaceSummaryHero(palette, title),
-          AppSpacing.vMd,
-        ],
-
-                            // 1.5. Seriler / İstatistik Sekme Hapları
-                            _buildDetailTabPills(palette),
-                            AppSpacing.vMd,
-
-                            if (_detailTabIndex == 1)
-                              _buildRaceStatsSection(palette)
-                            else ...[
-                              // 2. Arama Çubuğu
-                              Container(
-                                height: 46,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: AppSpacing.md,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: palette.surface,
-                                  borderRadius: AppRadius.inputRadius,
-                                  border: Border.all(
-                                    color: _isSearchFocused
-                                        ? palette.accent.withValues(alpha: 0.45)
-                                        : palette.border.withValues(alpha: 0.6),
-                                    width: 1,
-                                  ),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: palette.textPrimary
-                                          .withValues(alpha: 0.04),
-                                      blurRadius: 12,
-                                      offset: const Offset(0, 3),
-                                    ),
-                                  ],
-                                ),
-                                child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.center,
-                                children: [
-                                  Icon(
-                                    Icons.search_outlined,
-                                    color: palette.textSecondary,
-                                    size: 20,
-                                  ),
-                                  AppSpacing.h12,
-                                  Expanded(
-                                    child: TextField(
-                                      controller: _searchController,
-                                      focusNode: _searchFocusNode,
-                                      textInputAction: TextInputAction.search,
-                                      onChanged: (val) {
-                                        _searchQuery = val;
-                                        _applyFilter();
-                                      },
-                                      style: TextStyle(
-                                        fontFamily: AppTextStyles.fontFamily,
-                                        fontSize: 15,
-                                        color: palette.textPrimary,
-                                      ),
-                                      decoration: InputDecoration(
-                                        hintText: 'Sporcu veya kulüp ara...',
-                                        hintStyle: TextStyle(
-                                          fontFamily: AppTextStyles.fontFamily,
-                                          fontSize: 14.5,
-                                          fontWeight: FontWeight.w400,
-                                          color: palette.textSecondary
-                                              .withValues(alpha: 0.85),
-                                        ),
-                                        filled: false,
-                                        border: InputBorder.none,
-                                        enabledBorder: InputBorder.none,
-                                        focusedBorder: InputBorder.none,
-                                        contentPadding: EdgeInsets.zero,
-                                        isDense: true,
-                                      ),
-                                    ),
-                                  ),
-                                  if (_searchQuery.isNotEmpty)
-                                    IconButton(
-                                      tooltip: 'Aramayı temizle',
-                                      padding: EdgeInsets.zero,
-                                      constraints: const BoxConstraints(
-                                        minWidth: 40,
-                                        minHeight: 40,
-                                      ),
-                                      visualDensity: VisualDensity.compact,
-                                      onPressed: () {
-                                        _searchController.clear();
-                                        _searchQuery = '';
-                                        _applyFilter();
-                                      },
-                                      icon: Icon(
-                                        Icons.close_outlined,
-                                        size: 18,
-                                        color: palette.textSecondary,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                            AppSpacing.v12,
-
-                            // 3. Level 3 Durum Filtre Çipleri
-                            ModernFilterChipBar(
-                              chips: statusChips,
-                              selectedChip: selectedChipLabel,
-                              onSelected: (label) {
-                                HapticFeedback.selectionClick();
-                                setState(() {
-                                  _selectedStatus = switch (label) {
-                                    'Sonuçlananlar' => 'finished',
-                                    'Beklenenler' => 'pending',
-                                    _ => 'all',
-                                  };
-                                });
-                                _applyFilter();
-                              },
-                            ),
-                            AppSpacing.vLg,
-
-                            // 4. Kulüp Öne Çıkarılan Bölüm (Level 2)
-                            if (!_isLoading && hasClubAthletes) ...[
-                              _buildClubPinnedSection(context, myClubResults),
-                              AppSpacing.vLg,
-                            ],
-
-                            // 5. Genel Sonuç Listesi Başlığı
-                            SectionHeader(
-                              title: hasClubAthletes
-                                  ? 'Tüm Yarış Sıralaması'
-                                  : 'Yarış Sıralaması',
-                              trailingText: '${_filteredResults.length} Sporcu',
-                            ),
-                            AppSpacing.v12,
-
-                            // 6. Genel Sonuç Listesi Paneli (Level 2)
-                            if (_isLoading)
-                              _buildLoadingSkeleton()
-                            else if (_filteredResults.isEmpty)
-                              const SoftGlassPanel(
-                                level: 2,
-                                borderRadius: AppRadius.cardRadius,
-                                padding: AppSpacing.paddingAllLg,
-                                child: EmptyStateWidget(
-                                  title: 'Sonuç bulunamadı',
-                                  message:
-                                      'Kriterlere uygun yarış sonucu bulunamadı.',
-                                  icon: Icons.person_search_outlined,
-                                  compact: true,
-                                ),
-                              )
-                            else
-                              ..._buildGroupedResultsPanels(palette),
-                            ],
-                          ],
+      itemCount: itemBuilders.length,
+      itemBuilder: (ctx, index) => itemBuilders[index](ctx),
     );
 
     final bodyContent = Expanded(
@@ -1234,64 +1224,242 @@ class _LiveRaceResultsScreenState extends State<LiveRaceResultsScreen> {
     );
   }
 
-  List<Widget> _buildGroupedResultsPanels(AppColorPalette palette) {
-    final groups = RaceResultSorter.splitMultipleRankings(_filteredResults);
+  Widget _buildSearchField(AppColorPalette palette) {
+    return Container(
+      height: 46,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+      ),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: AppRadius.inputRadius,
+        border: Border.all(
+          color: _isSearchFocused
+              ? palette.accent.withValues(alpha: 0.45)
+              : palette.border.withValues(alpha: 0.6),
+          width: 1,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: palette.textPrimary.withValues(alpha: 0.04),
+            blurRadius: 12,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Icon(
+            Icons.search_outlined,
+            color: palette.textSecondary,
+            size: 20,
+          ),
+          AppSpacing.h12,
+          Expanded(
+            child: TextField(
+              controller: _searchController,
+              focusNode: _searchFocusNode,
+              textInputAction: TextInputAction.search,
+              onChanged: (val) {
+                _searchQuery = val;
+                _applyFilter();
+              },
+              style: TextStyle(
+                fontFamily: AppTextStyles.fontFamily,
+                fontSize: 15,
+                color: palette.textPrimary,
+              ),
+              decoration: InputDecoration(
+                hintText: 'Sporcu veya kulüp ara...',
+                hintStyle: TextStyle(
+                  fontFamily: AppTextStyles.fontFamily,
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w400,
+                  color: palette.textSecondary.withValues(alpha: 0.85),
+                ),
+                filled: false,
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                contentPadding: EdgeInsets.zero,
+                isDense: true,
+              ),
+            ),
+          ),
+          if (_searchQuery.isNotEmpty)
+            IconButton(
+              tooltip: 'Aramayı temizle',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(
+                minWidth: 40,
+                minHeight: 40,
+              ),
+              visualDensity: VisualDensity.compact,
+              onPressed: () {
+                _searchController.clear();
+                _searchQuery = '';
+                _applyFilter();
+              },
+              icon: Icon(
+                Icons.close_outlined,
+                size: 18,
+                color: palette.textSecondary,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  void _appendGroupedResultBuilders(
+    List<WidgetBuilder> itemBuilders,
+    AppColorPalette palette,
+  ) {
+    final groups = _groupedResults;
     final isMultiGroup = groups.length > 1;
-    final widgets = <Widget>[];
 
     for (var gIdx = 0; gIdx < groups.length; gIdx++) {
       final group = groups[gIdx];
-      final panel = SoftGlassPanel(
-        level: 2,
-        borderRadius: AppRadius.cardRadius,
-        padding: EdgeInsets.zero,
-        child: ClipRRect(
-          borderRadius: AppRadius.cardRadius,
-          child: Column(
-            children: group.results.asMap().entries.map((entry) {
-              final index = entry.key;
-              final result = entry.value;
-              final isLast = index == group.results.length - 1;
-              return LiveResultRow(
-                result: result,
-                rankIndex:
-                    isMultiGroup ? (index + 1) : _getOverallRank(result),
-                showDivider: !isLast,
-                eventDistance: widget.event.distance,
-                barajMatch: _evaluateBaraj(result),
-                onTap: () => _openAthleteProfile(result),
-              );
-            }).toList(),
-          ),
-        ),
-      );
+      final groupKey = '${gIdx}_${group.title}';
+      final isExpanded = !isMultiGroup || !_collapsedGroupKeys.contains(groupKey);
 
       if (isMultiGroup && group.title != null) {
-        if (gIdx > 0) widgets.add(AppSpacing.vMd);
-        final groupKey = '${gIdx}_${group.title}';
-        final isExpanded = !_collapsedGroupKeys.contains(groupKey);
-        widgets.add(
-          CollapsibleResultGroup(
-            title: group.title!,
-            count: group.results.length,
-            isExpanded: isExpanded,
-            onToggle: () {
-              setState(() {
-                if (isExpanded) {
-                  _collapsedGroupKeys.add(groupKey);
-                } else {
-                  _collapsedGroupKeys.remove(groupKey);
-                }
-              });
-            },
-            child: panel,
+        final topPad = gIdx > 0 ? AppSpacing.md : 0.0;
+        final bottomPad = isExpanded ? AppSpacing.xs : 0.0;
+        itemBuilders.add(
+          (_) => Padding(
+            padding: EdgeInsets.only(top: topPad, bottom: bottomPad),
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: () {
+                  setState(() {
+                    if (isExpanded) {
+                      _collapsedGroupKeys.add(groupKey);
+                    } else {
+                      _collapsedGroupKeys.remove(groupKey);
+                    }
+                  });
+                },
+                borderRadius: AppRadius.smallRadius,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.xs,
+                    vertical: AppSpacing.xs,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          group.title!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: AppTextStyles.displayFontFamily,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.2,
+                            color: palette.textPrimary,
+                          ),
+                        ),
+                      ),
+                      AppSpacing.hSm,
+                      Text(
+                        '${group.results.length} Sporcu',
+                        style: TextStyle(
+                          fontFamily: AppTextStyles.fontFamily,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w500,
+                          color: palette.textSecondary,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      AppSpacing.hXs,
+                      Icon(
+                        isExpanded
+                            ? Icons.keyboard_arrow_up_rounded
+                            : Icons.keyboard_arrow_down_rounded,
+                        size: 20,
+                        color: palette.textSecondary,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           ),
         );
-      } else {
-        widgets.add(panel);
+      }
+
+      if (!isExpanded) continue;
+
+      final total = group.results.length;
+      for (var index = 0; index < total; index++) {
+        final result = group.results[index];
+        final isFirst = index == 0;
+        final isLast = index == total - 1;
+        final rankIdx = isMultiGroup ? (index + 1) : _getOverallRank(result);
+
+        itemBuilders.add(
+          (_) => _buildVirtualizedResultRow(
+            palette,
+            result,
+            rankIndex: rankIdx,
+            isFirst: isFirst,
+            isLast: isLast,
+          ),
+        );
       }
     }
-    return widgets;
+  }
+
+  Widget _buildVirtualizedResultRow(
+    AppColorPalette palette,
+    RaceResult result, {
+    required int? rankIndex,
+    required bool isFirst,
+    required bool isLast,
+  }) {
+    final isDark = palette.isDark;
+    final fillColor = palette.isCrispCardTheme
+        ? palette.surface
+        : (isDark
+            ? Colors.white.withValues(alpha: 0.10)
+            : Colors.white.withValues(alpha: 0.20));
+    final borderColor = palette.isCrispCardTheme
+        ? palette.border
+        : Colors.white.withValues(alpha: isDark ? 0.18 : 0.30);
+    final side = BorderSide(color: borderColor, width: 1.0);
+    final radius = BorderRadius.vertical(
+      top: isFirst ? AppRadius.cardRadius.topLeft : Radius.zero,
+      bottom: isLast ? AppRadius.cardRadius.bottomLeft : Radius.zero,
+    );
+
+    final rowWidget = LiveResultRow(
+      result: result,
+      rankIndex: rankIndex,
+      showDivider: !isLast,
+      eventDistance: widget.event.distance,
+      barajMatch: _evaluateBaraj(result),
+      onTap: () => _openAthleteProfile(result),
+    );
+
+    return Container(
+      decoration: BoxDecoration(
+        color: fillColor,
+        borderRadius: radius,
+        border: Border(
+          left: side,
+          right: side,
+          top: isFirst ? side : BorderSide.none,
+          bottom: isLast ? side : BorderSide.none,
+        ),
+      ),
+      child: (isFirst || isLast)
+          ? ClipRRect(borderRadius: radius, child: rowWidget)
+          : rowWidget,
+    );
   }
 
   Widget _buildLoadingSkeleton() {
@@ -1302,6 +1470,101 @@ class _LiveRaceResultsScreenState extends State<LiveRaceResultsScreen> {
         AppSkeleton.card(height: 64),
         AppSpacing.v12,
         AppSkeleton.card(height: 64),
+      ],
+    );
+  }
+
+  /// Seçili Sporcunun Listenin Başında Ayrı ve Vurgulu Gösterildiği Vitrin Paneli
+  Widget _buildAthletePinnedSection(
+    BuildContext context,
+    List<RaceResult> athleteResults,
+  ) {
+    final rawClub = athleteResults.first.clubName.trim().isNotEmpty
+        ? athleteResults.first.clubName.trim()
+        : (SelectedAthleteService.instance.clubName ?? '').trim();
+    final sectionTitle = rawClub.isNotEmpty
+        ? StringUtils.toTitleCase(rawClub)
+        : 'Seçili Sporcu';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SectionHeader(
+          title: sectionTitle,
+          trailingText: '${athleteResults.length} Sporcu',
+        ),
+        AppSpacing.v12,
+        SoftGlassPanel(
+          level: 2,
+          borderRadius: AppRadius.cardRadius,
+          padding: EdgeInsets.zero,
+          child: Column(
+            children: athleteResults.asMap().entries.map((entry) {
+              final idx = entry.key;
+              final result = entry.value;
+              final isLast = idx == athleteResults.length - 1;
+              final overallRank = _getOverallRank(result);
+
+              return LiveResultRow(
+                result: result,
+                rankIndex: overallRank,
+                showDivider: !isLast,
+                isPinnedClubRow: true,
+                eventDistance: widget.event.distance,
+                barajMatch: _evaluateBaraj(result),
+                onTap: () => _openAthleteProfile(result),
+              );
+            }).toList(),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Favori Sporcuların Listenin Başında Ayrı ve Vurgulu Gösterildiği Vitrin Paneli
+  Widget _buildFavoritesPinnedSection(
+    BuildContext context,
+    List<RaceResult> favoriteResults,
+  ) {
+    final distinctClubs = favoriteResults
+        .map((r) => r.clubName.trim())
+        .where((c) => c.isNotEmpty && c.toLowerCase() != 'ferdi')
+        .toSet();
+    final sectionTitle = distinctClubs.length == 1
+        ? StringUtils.toTitleCase(distinctClubs.first)
+        : 'Favori Sporcular';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SectionHeader(
+          title: sectionTitle,
+          trailingText: '${favoriteResults.length} Sporcu',
+        ),
+        AppSpacing.v12,
+        SoftGlassPanel(
+          level: 2,
+          borderRadius: AppRadius.cardRadius,
+          padding: EdgeInsets.zero,
+          child: Column(
+            children: favoriteResults.asMap().entries.map((entry) {
+              final idx = entry.key;
+              final result = entry.value;
+              final isLast = idx == favoriteResults.length - 1;
+              final overallRank = _getOverallRank(result);
+
+              return LiveResultRow(
+                result: result,
+                rankIndex: overallRank,
+                showDivider: !isLast,
+                isPinnedClubRow: true,
+                eventDistance: widget.event.distance,
+                barajMatch: _evaluateBaraj(result),
+                onTap: () => _openAthleteProfile(result),
+              );
+            }).toList(),
+          ),
+        ),
       ],
     );
   }

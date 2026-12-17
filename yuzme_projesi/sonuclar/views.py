@@ -935,6 +935,11 @@ def canli_yaris_listesi(request):
                 tarih=tarih_val,
                 durum="BEKLIYOR"
             )
+            try:
+                from sonuclar.live_redis import bump_live_version
+                bump_live_version(yaris.id)
+            except Exception:
+                pass
             baraj_sayisi = len(parsed_barajlar.get("barajlar") or []) if isinstance(parsed_barajlar, dict) else 0
             ek_bilgi = f" ({baraj_sayisi} baraj kuralı yüklendi)" if baraj_sayisi else ""
             messages.success(request, f"Canlı yarış linki eklendi: {yaris.canli_url}{ek_bilgi}")
@@ -979,6 +984,11 @@ def canli_yaris_tara(request, pk):
     yaris.hata_mesaji = None
     yaris.son_islem_tarihi = timezone.now()
     yaris.save(update_fields=["durum", "hata_mesaji", "son_islem_tarihi"])
+    try:
+        from sonuclar.live_redis import bump_live_version
+        bump_live_version(yaris.id)
+    except Exception:
+        pass
 
     # 2. Servis arka planda değilse uyandır
     try:
@@ -1000,6 +1010,11 @@ def canli_yaris_durdur(request, pk):
     yaris.durum = "BEKLIYOR"
     yaris.son_islem_tarihi = timezone.now()
     yaris.save(update_fields=["durum", "son_islem_tarihi"])
+    try:
+        from sonuclar.live_redis import bump_live_version
+        bump_live_version(yaris.id)
+    except Exception:
+        pass
 
     # Başka aktif yarış kalmadıysa daemon'ı kapat
     has_other_active = CanliYaris.objects.filter(durum="ISLENIYOR").exists()
@@ -1067,6 +1082,22 @@ def canli_yaris_baraj_guncelle(request, pk):
             r.baraj = passed[:50]
             r.save(update_fields=["baraj"])
             updated += 1
+
+    try:
+        from sonuclar.live_redis import bump_live_version, publish_live_update
+        if updated > 0:
+            new_ver = publish_live_update(
+                yaris.id,
+                event_type="baraj_update",
+                payload={"updated_count": updated},
+            )
+            if new_ver is not None:
+                from mobile_api.views_live import warm_live_meet_snapshot
+                warm_live_meet_snapshot(yaris.id, version=new_ver)
+        else:
+            bump_live_version(yaris.id)
+    except Exception:
+        pass
 
     messages.success(
         request,
@@ -1154,6 +1185,12 @@ def canli_yaris_sil(request, pk):
                 for th in tarihceler:
                     th.toplam_yaris_sayisi = th.toplam
                 SporcuKulupTarihce.objects.bulk_update(tarihceler, ['toplam_yaris_sayisi'])
+
+        try:
+            from sonuclar.live_redis import bump_live_version
+            bump_live_version(pk)
+        except Exception:
+            pass
 
         detaylar = []
         if silinen_dosya_sayisi:
@@ -1290,13 +1327,17 @@ def heal_live_meet_records(event):
     if not needs_healing:
         return
 
+    changed = False
+
     # 1. Eksik yaris_no'ları bağlı CanliYarisDosya üzerinden doldur
-    from .models import CanliYarisDosya
+    from .models import CanliYaris, CanliYarisDosya
     for dosya in CanliYarisDosya.objects.filter(event=event).exclude(yaris_no__isnull=True).exclude(yaris_no=""):
         if dosya.yaris_no:
-            event.yaris_sonuclari.filter(
+            upd = event.yaris_sonuclari.filter(
                 canli_dosya=dosya
             ).filter(Q(yaris_no__isnull=True) | Q(yaris_no="")).update(yaris_no=dosya.yaris_no)
+            if upd:
+                changed = True
 
     # 2. Start listesi kayıtlarında derece!='Bekleniyor' olanları tek UPDATE ile hızlıca onar
     start_dosya_ids = CanliYarisDosya.objects.filter(event=event, dosya_turu="START_LISTESI").values_list("id", flat=True)
@@ -1305,18 +1346,22 @@ def heal_live_meet_records(event):
         q_start |= Q(canli_dosya_id__in=start_dosya_ids)
 
     # Giriş derecesi boş olanlarda derece bilgisini giris_derecesi'ne aktar
-    event.yaris_sonuclari.filter(q_start).filter(
+    upd_entry = event.yaris_sonuclari.filter(q_start).filter(
         Q(giris_derecesi__isnull=True) | Q(giris_derecesi="")
     ).exclude(derece="Bekleniyor").exclude(derece__isnull=True).update(giris_derecesi=F("derece"))
+    if upd_entry:
+        changed = True
 
     # Bekleyen start kayıtlarını normalize et
-    event.yaris_sonuclari.filter(q_start).exclude(derece="Bekleniyor").update(
+    upd_wait = event.yaris_sonuclari.filter(q_start).exclude(derece="Bekleniyor").update(
         derece="Bekleniyor",
         derece_saniye=None,
         sira=None,
         puan=None,
         kaynak_turu="CANLI_START_LISTESI"
     )
+    if upd_wait:
+        changed = True
 
     # 3. Hala yaris_no'su boş olan sonuçlar varsa (mesafe, stil, cinsiyet) kombinasyonuna göre sıra ata
     empty_combos = list(
@@ -1331,11 +1376,32 @@ def heal_live_meet_records(event):
             if m:
                 existing_max = max(existing_max, int(m.group()))
         for idx, r_comb in enumerate(empty_combos, start=existing_max + 1):
-            event.yaris_sonuclari.filter(
+            yno_str = str(idx)
+            upd_yno = event.yaris_sonuclari.filter(
                 mesafe=r_comb["mesafe"],
                 stil=r_comb["stil"],
                 cinsiyet=r_comb["cinsiyet"],
-            ).filter(Q(yaris_no__isnull=True) | Q(yaris_no="")).update(yaris_no=str(idx))
+            ).filter(Q(yaris_no__isnull=True) | Q(yaris_no="")).update(yaris_no=yno_str)
+            if upd_yno:
+                changed = True
+            CanliYarisDosya.objects.filter(
+                event=event,
+                mesafe=r_comb["mesafe"],
+                stil=r_comb["stil"],
+                cinsiyet=r_comb["cinsiyet"],
+            ).filter(Q(yaris_no__isnull=True) | Q(yaris_no="")).update(yaris_no=yno_str)
+
+    if changed:
+        try:
+            from .live_redis import bump_live_version
+            live_ids = list(CanliYaris.objects.filter(event=event).values_list("id", flat=True))
+            if live_ids:
+                for lid in live_ids:
+                    bump_live_version(lid)
+            else:
+                bump_live_version(None)
+        except Exception:
+            pass
 
 
 def musabaka_detay(request, pk):

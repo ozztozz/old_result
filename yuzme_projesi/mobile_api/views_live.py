@@ -2,10 +2,15 @@
 import re
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone as dt_timezone
-from django.db.models import Count, Min, Q
+from django.db.models import Count, Q
 from django.views.decorators.http import require_GET
 from sonuclar.models import BarajKurali, CanliYaris, YarisSonucu
 from sonuclar.live_engine import parse_tr_date_range
+from sonuclar.live_redis import (
+    get_live_meet_snapshot,
+    get_live_meet_version,
+    set_live_meet_snapshot,
+)
 from sonuclar.local_baraj_parser import _fold_tr, _normalize_stil, evaluate_baraj_for_result
 from .utils import (
     api_response,
@@ -385,7 +390,7 @@ def _serialize_live_meets(meets, today_tr):
 
 
 @require_GET
-@cache_api_response(10)
+@cache_api_response(300, http_max_age=10)
 def get_live_meets(request):
     """Genel canlı yarış oturumları listesi."""
     today_tr = datetime.now(TR_TIMEZONE).date()
@@ -400,7 +405,7 @@ def get_live_meets(request):
 
 
 @require_GET
-@cache_api_response(10)
+@cache_api_response(300, http_max_age=10)
 def get_club_live_meets(request):
     """Seçili kulübün (club_id veya club_name) katıldığı canlı müsabakalar."""
     filter_club_id = (request.GET.get('club_id') or '').strip()
@@ -446,232 +451,157 @@ def get_club_live_meets(request):
     return api_response({'data': _serialize_live_meets(meets, today_tr)}, request=request, cache_seconds=10)
 
 
-@require_GET
-@cache_api_response(8)
-def get_live_feed(request, live_id: int):
-    """
-    Belirli bir canlı yarışın start ve netice listesi akışı (Seri ve Kulvar detaylı).
-    Parametreler: event_no, status (all/finished/pending)
-    """
-    try:
-        live = CanliYaris.objects.select_related('event').get(pk=live_id)
-    except CanliYaris.DoesNotExist:
-        return api_error('not_found', 'Canlı yarış oturumu bulunamadı', status=404)
+def _parse_leading_int(val, default=999999):
+    if val is None:
+        return default
+    if isinstance(val, int):
+        return val
+    m = re.search(r'\d+', str(val))
+    if m:
+        try:
+            return int(m.group(0))
+        except ValueError:
+            return default
+    return default
 
+
+def _sort_live_entry(r):
+    is_dq = (r.sira or '').strip().upper() in ('DQ', 'DSQ', 'DNS', 'DNF') or (r.derece or '').strip().upper() in ('DQ', 'DSQ', 'DNS', 'DNF')
+    is_waiting = (r.derece or '').strip() == 'Bekleniyor'
+    sec = r.derece_saniye if (r.derece_saniye and r.derece_saniye > 0) else 999999.0
+    seri_val = _parse_leading_int(r.seri, default=999)
+    kulvar_val = _parse_leading_int(r.kulvar, default=999)
+    rank_val = _parse_leading_int(r.sira, default=999999)
+
+    if is_dq:
+        return (2, seri_val, kulvar_val)
+    if is_waiting or sec >= 999999.0:
+        return (1, seri_val, kulvar_val)
+    rank_score = rank_val if rank_val < 999999 else sec
+    return (0, rank_score, sec, seri_val, kulvar_val)
+
+
+def _sort_live_no_result(r):
+    return (_parse_leading_int(r.seri, default=999), _parse_leading_int(r.kulvar, default=999))
+
+
+def _norm_club_name(name: str) -> str:
+    s = _fold_tr(name or '')
+    for suf in ('spor kulubu', 'yuzme kulubu', 'kulubu', 'dernegi', 's.k.', 's.k', 'sk'):
+        s = s.replace(suf, '')
+    return ' '.join(s.split())
+
+
+def build_live_meet_snapshot(live: CanliYaris, version: int = 0) -> dict:
+    """
+    Canlı yarışın tüm yarış başlıklarını ve serileştirilmiş sonuçlarını tek seferde
+    hazırlayıp Redis'te saklanabilir kanonik anlık görüntüye (snapshot) dönüştürür.
+    """
     if not live.event:
-        return api_response({
+        return {
+            'version': version,
             'live_id': live.id,
             'status': live.durum,
             'events': [],
             'data': [],
-        }, request=request)
-
-    event_no = (request.GET.get('event_no') or '').strip()
-    events_only = (request.GET.get('events_only') or '').strip().lower() in ('1', 'true', 'yes')
-    include_events = (request.GET.get('include_events') or '1').strip().lower() not in ('0', 'false', 'no')
-    summary_only = (request.GET.get('summary') or '').strip().lower() in ('1', 'true', 'yes')
-    filter_club_id = (request.GET.get('club_id') or '').strip()
-    filter_club_name = (request.GET.get('club_name') or '').strip().lower()
-    filter_athlete_name = (request.GET.get('athlete_name') or '').strip().lower()
-
-    events_prog = []
-    event_prog_map = {}
-    if events_only or include_events:
-        # Her yarış için durum ve metadata özeti tek sorguda
-        try:
-            event_rows = (
-                live.event.yaris_sonuclari.exclude(yaris_no__isnull=True)
-                .exclude(yaris_no='')
-                .values('yaris_no', 'gun', 'mesafe', 'stil', 'cinsiyet', 'yas_grubu')
-                .annotate(
-                    total=Count('id'),
-                    finished_count=Count(
-                        'id',
-                        filter=(Q(derece_saniye__gt=0) | (~Q(derece='Bekleniyor') & ~Q(derece='') & Q(derece__isnull=False)))
-                    ),
-                    estimated_time=Min('tahmini_saat'),
-                )
-            )
-            for row in event_rows:
-                eno = str(row['yaris_no']).strip()
-                if not eno:
-                    continue
-                total_cnt = row['total'] or 0
-                finished_cnt = row['finished_count'] or 0
-                dist = row.get('mesafe')
-                gun_val = row.get('gun')
-                est_time = (row.get('estimated_time') or '').strip() or None
-                stil = (row.get('stil') or '').strip()
-                gender = (row.get('cinsiyet') or '').strip()
-                age_grp = (row.get('yas_grubu') or '').strip()
-
-                if eno not in event_prog_map:
-                    title_parts = []
-                    if dist:
-                        title_parts.append(f"{dist}m")
-                    if stil:
-                        title_parts.append(stil)
-                    name_str = " ".join(title_parts) if title_parts else "Yarış"
-                    is_pend = (finished_cnt == 0)
-                    event_prog_map[eno] = {
-                        'event_no': eno,
-                        'day': gun_val,
-                        'estimated_time': est_time,
-                        'name': name_str,
-                        'distance': dist,
-                        'stroke': map_stroke(stil),
-                        'stroke_label': stil,
-                        'gender': gender,
-                        'age_group': age_grp,
-                        'is_pending': is_pend,
-                        'status': 'Bekliyor' if is_pend else 'Sonuçlandı',
-                        'total_athletes': total_cnt,
-                    }
-                else:
-                    entry = event_prog_map[eno]
-                    entry['total_athletes'] += total_cnt
-                    if finished_cnt > 0:
-                        entry['is_pending'] = False
-                        entry['status'] = 'Sonuçlandı'
-                    if entry.get('day') is None and gun_val is not None:
-                        entry['day'] = gun_val
-                    if not entry.get('estimated_time') and est_time:
-                        entry['estimated_time'] = est_time
-                    if not entry['distance'] and dist:
-                        entry['distance'] = dist
-                    if not entry['stroke_label'] and stil:
-                        entry['stroke'] = map_stroke(stil)
-                        entry['stroke_label'] = stil
-        except Exception:
-            pass
-
-        events_prog = list(event_prog_map.values())
-        try:
-            events_prog.sort(key=lambda x: int(x['event_no']) if x['event_no'].isdigit() else 9999)
-        except Exception:
-            events_prog.sort(key=lambda x: x['name'])
-
-    if events_only:
-        return api_response({
-            'live_id': live.id,
-            'status': live.durum,
-            'events': events_prog,
-            'data': [],
-        }, request=request, cache_seconds=10)
+        }
 
     only_fields = [
         'id', 'event_id', 'yaris_no', 'gun', 'tahmini_saat', 'mesafe', 'stil', 'cinsiyet', 'seri', 'kulvar', 'sira',
         'derece', 'derece_saniye', 'giris_derecesi', 'puan', 'baraj', 'uyari_notu',
         'hesaplanan_yas', 'sporcu_yas', 'yas_grubu',
         'sporcu_id', 'sporcu__sporcu_adi', 'sporcu__dogum_yili',
-        'kulup_id', 'kulup__kulup_adi',
+        'kulup_id', 'kulup__kulup_adi', 'ara_dereceler',
     ]
-    if not summary_only:
-        only_fields.append('ara_dereceler')
+    results_raw = list(live.event.yaris_sonuclari.select_related('sporcu', 'kulup').only(*only_fields))
 
-    qs = live.event.yaris_sonuclari.select_related('sporcu', 'kulup').only(*only_fields)
+    # Yarış başlıkları özeti ve yarış bazlı gruplama (tek SQLite sorgusu üzerinden)
+    max_eno_num = 0
+    for r in results_raw:
+        raw_eno = str(r.yaris_no or '').strip()
+        if raw_eno:
+            parsed_eno = _parse_leading_int(raw_eno, default=0)
+            if parsed_eno > max_eno_num:
+                max_eno_num = parsed_eno
 
-    if event_no:
-        qs = qs.filter(yaris_no=event_no)
+    fallback_eno_by_combo = {}
+    row_eno_by_id = {}
+    for r in results_raw:
+        eno = str(r.yaris_no or '').strip()
+        if not eno:
+            combo_key = (r.mesafe, (r.stil or '').strip(), (r.cinsiyet or '').strip())
+            if combo_key not in fallback_eno_by_combo:
+                max_eno_num += 1
+                fallback_eno_by_combo[combo_key] = str(max_eno_num)
+            eno = fallback_eno_by_combo[combo_key]
+        row_eno_by_id[r.id] = eno
 
-    status = (request.GET.get('status') or 'all').strip().lower()
-    if status == 'finished':
-        qs = qs.exclude(derece='Bekleniyor')
-    elif status == 'pending':
-        qs = qs.filter(derece='Bekleniyor')
+    event_prog_map = {}
+    grouped = defaultdict(list)
+    for r in results_raw:
+        eno = row_eno_by_id[r.id]
+        grouped[eno].append(r)
+        if not eno:
+            continue
 
-    import re
+        derece_str = (r.derece or '').strip()
+        is_finished = bool((r.derece_saniye and r.derece_saniye > 0) or (derece_str and derece_str != 'Bekleniyor'))
+        dist = r.mesafe
+        gun_val = r.gun
+        est_time = (r.tahmini_saat or '').strip() or None
+        stil = (r.stil or '').strip()
+        gender = (r.cinsiyet or '').strip()
+        age_grp = (r.yas_grubu or '').strip()
 
-    def parse_leading_int(val, default=999999):
-        if val is None:
-            return default
-        if isinstance(val, int):
-            return val
-        m = re.search(r'\d+', str(val))
-        if m:
-            try:
-                return int(m.group(0))
-            except ValueError:
-                return default
-        return default
-
-    def sort_entry(r):
-        is_dq = (r.sira or '').strip().upper() in ('DQ', 'DSQ', 'DNS', 'DNF') or (r.derece or '').strip().upper() in ('DQ', 'DSQ', 'DNS', 'DNF')
-        is_waiting = (r.derece or '').strip() == 'Bekleniyor'
-        sec = r.derece_saniye if (r.derece_saniye and r.derece_saniye > 0) else 999999.0
-        seri_val = parse_leading_int(r.seri, default=999)
-        kulvar_val = parse_leading_int(r.kulvar, default=999)
-        rank_val = parse_leading_int(r.sira, default=999999)
-
-        if is_dq:
-            return (2, seri_val, kulvar_val)
-        elif is_waiting or sec >= 999999.0:
-            return (1, seri_val, kulvar_val)
+        entry = event_prog_map.get(eno)
+        if entry is None:
+            title_parts = []
+            if dist:
+                title_parts.append(f"{dist}m")
+            if stil:
+                title_parts.append(stil)
+            name_str = " ".join(title_parts) if title_parts else "Yarış"
+            event_prog_map[eno] = {
+                'event_no': eno,
+                'day': gun_val,
+                'estimated_time': est_time,
+                'name': name_str,
+                'distance': dist,
+                'stroke': map_stroke(stil),
+                'stroke_label': stil,
+                'gender': gender,
+                'age_group': age_grp,
+                'is_pending': not is_finished,
+                'status': 'Sonuçlandı' if is_finished else 'Bekliyor',
+                'total_athletes': 1,
+            }
         else:
-            rank_score = rank_val if rank_val < 999999 else sec
-            return (0, rank_score, sec, seri_val, kulvar_val)
+            entry['total_athletes'] += 1
+            if is_finished:
+                entry['is_pending'] = False
+                entry['status'] = 'Sonuçlandı'
+            if entry.get('day') is None and gun_val is not None:
+                entry['day'] = gun_val
+            if est_time and (not entry.get('estimated_time') or est_time < entry['estimated_time']):
+                entry['estimated_time'] = est_time
+            if not entry.get('distance') and dist:
+                entry['distance'] = dist
+            if not entry.get('stroke_label') and stil:
+                entry['stroke'] = map_stroke(stil)
+                entry['stroke_label'] = stil
 
-    def sort_no_result(r):
-        return (parse_leading_int(r.seri, default=999), parse_leading_int(r.kulvar, default=999))
+    events_prog = list(event_prog_map.values())
+    try:
+        events_prog.sort(key=lambda x: int(x['event_no']) if x['event_no'].isdigit() else 9999)
+    except Exception:
+        events_prog.sort(key=lambda x: x['name'])
 
-    results_raw = list(qs)
-    has_results = any((r.derece_saniye or 0) > 0 for r in results_raw)
-    if event_no:
-        if has_results:
-            results_raw.sort(key=sort_entry)
-        else:
-            results_raw.sort(key=sort_no_result)
-    elif summary_only:
-        # Özet modu: Her yarış için en fazla ilk 3 + (varsa) seçili kulüp/sporcu satırları
-        from collections import defaultdict
-        grouped = defaultdict(list)
-        for r in results_raw:
-            grouped[str(r.yaris_no or '').strip()].append(r)
-
-        def _norm_club(name: str) -> str:
-            s = _fold_tr(name or '')
-            for suf in ('spor kulubu', 'yuzme kulubu', 'kulubu', 'dernegi', 's.k.', 's.k', 'sk'):
-                s = s.replace(suf, '')
-            return ' '.join(s.split())
-
-        norm_filter_club = _norm_club(filter_club_name)
-        norm_filter_athlete = _fold_tr(filter_athlete_name)
-
-        def is_focus_row(r):
-            if filter_club_id.isdigit() and r.kulup_id == int(filter_club_id):
-                return True
-            if norm_filter_club and r.kulup:
-                nc = _norm_club(r.kulup.kulup_adi or '')
-                if nc and (norm_filter_club in nc or nc in norm_filter_club):
-                    return True
-            if norm_filter_athlete and r.sporcu and _fold_tr(r.sporcu.sporcu_adi or '') == norm_filter_athlete:
-                return True
-            return False
-
-        summarized = []
-        sorted_enos = sorted(grouped.keys(), key=lambda x: parse_leading_int(x, default=999999))
-        for eno in sorted_enos:
-            ev_rows = grouped[eno]
-            ev_has_res = any((r.derece_saniye or 0) > 0 for r in ev_rows)
-            ev_rows.sort(key=sort_entry if ev_has_res else sort_no_result)
-            kept_ids = set()
-            for r in ev_rows[:3]:
-                kept_ids.add(r.id)
-                summarized.append(r)
-            if filter_club_id or filter_club_name or filter_athlete_name:
-                for r in ev_rows[3:]:
-                    if r.id not in kept_ids and is_focus_row(r):
-                        kept_ids.add(r.id)
-                        summarized.append(r)
-        results_raw = summarized
-    else:
-        # Tüm müsabaka akışı: Önce yarış numarası (sayısal), sonra yarış içi sıralama
-        def sort_full_meet(r):
-            eno_val = parse_leading_int(r.yaris_no, default=999999)
-            sub_sort = sort_entry(r) if has_results else sort_no_result(r)
-            return (eno_val, sub_sort)
-
-        results_raw.sort(key=sort_full_meet)
+    ordered_results = []
+    for eno in sorted(grouped.keys(), key=lambda x: _parse_leading_int(x, default=999999)):
+        ev_rows = grouped[eno]
+        ev_has_res = any((r.derece_saniye or 0) > 0 for r in ev_rows)
+        ev_rows.sort(key=_sort_live_entry if ev_has_res else _sort_live_no_result)
+        ordered_results.extend(ev_rows)
 
     event_year = None
     if live.event and live.event.yaris_tarihi_baslangic and len(str(live.event.yaris_tarihi_baslangic)) >= 4:
@@ -689,16 +619,15 @@ def get_live_feed(request, live_id: int):
     )
     course_code = 'SC' if course_source == '25m' else ('LC' if course_source == '50m' else detect_course(course_source))
     course_label = '25m' if course_code == 'SC' else '50m'
-    baraj_rule_index = _build_baraj_rule_index(course_label, meet_start_iso) if results_raw else {}
+    baraj_rule_index = _build_baraj_rule_index(course_label, meet_start_iso) if ordered_results else {}
     pb_map = (
-        build_athlete_pb_map([r.sporcu_id for r in results_raw], target_course=course_code)
-        if (results_raw and not summary_only)
+        build_athlete_pb_map([r.sporcu_id for r in ordered_results], target_course=course_code)
+        if ordered_results
         else {}
     )
 
     feed_data = []
-
-    for r in results_raw:
+    for r in ordered_results:
         time_cs = seconds_to_cs(r.derece_saniye or r.derece)
         seed_cs = seconds_to_cs(r.giris_derecesi)
         res_status = map_result_status(r.derece, r.sira)
@@ -708,28 +637,153 @@ def get_live_feed(request, live_id: int):
             if res_status == 'OK'
             else None
         )
-
         pb_entry = pb_map.get((r.sporcu_id, r.mesafe, map_stroke(r.stil), course_code))
-        feed_data.append(
-            serialize_race_result(
-                r,
-                time_cs=time_cs,
-                seed_cs=seed_cs,
-                res_status=res_status,
-                qualifying_standard=qualifying_standard,
-                pb_time=pb_entry[0] if pb_entry else None,
-                pb_time_cs=pb_entry[1] if pb_entry else None,
-                source='live',
-                include_splits=not summary_only,
-                age_group=age_group_label,
-                age_group_order=age_group_order,
-            )
+        serialized = serialize_race_result(
+            r,
+            time_cs=time_cs,
+            seed_cs=seed_cs,
+            res_status=res_status,
+            qualifying_standard=qualifying_standard,
+            pb_time=pb_entry[0] if pb_entry else None,
+            pb_time_cs=pb_entry[1] if pb_entry else None,
+            source='live',
+            include_splits=True,
+            age_group=age_group_label,
+            age_group_order=age_group_order,
         )
+        if not serialized.get('event_no'):
+            serialized['event_no'] = row_eno_by_id.get(r.id, '')
+        feed_data.append(serialized)
 
-    return api_response({
+    return {
+        'version': version,
         'live_id': live.id,
         'status': live.durum,
         'events': events_prog,
         'data': feed_data,
-    }, request=request, cache_seconds=10)
+    }
+
+
+def warm_live_meet_snapshot(live_id: int, version: int = None, ttl: int = 1800) -> bool:
+    """Belirtilen canlı yarışın anlık görüntüsünü oluşturup Redis'e yazar."""
+    try:
+        live = CanliYaris.objects.select_related('event').get(pk=live_id)
+    except CanliYaris.DoesNotExist:
+        return False
+    target_ver = get_live_meet_version(live_id) if version is None else version
+    snapshot = build_live_meet_snapshot(live, version=target_ver)
+    return set_live_meet_snapshot(live_id, snapshot, ttl=ttl)
+
+
+@require_GET
+@cache_api_response(600, http_max_age=5)
+def get_live_feed(request, live_id: int):
+    """
+    Belirli bir canlı yarışın start ve netice listesi akışı (Seri ve Kulvar detaylı).
+    Öncelikle Redis'teki sürüm kontrollü snapshot'tan servis eder; yoksa SQLite'tan üretip Redis'e yazar.
+    """
+    current_ver = get_live_meet_version(live_id)
+    snapshot = get_live_meet_snapshot(live_id, expected_version=current_ver)
+    data_source = 'redis-snapshot'
+
+    if snapshot is None:
+        try:
+            live = CanliYaris.objects.select_related('event').get(pk=live_id)
+        except CanliYaris.DoesNotExist:
+            return api_error('not_found', 'Canlı yarış oturumu bulunamadı', status=404)
+
+        snapshot = build_live_meet_snapshot(live, version=current_ver)
+        set_live_meet_snapshot(live.id, snapshot, ttl=1800)
+        data_source = 'sqlite-built'
+
+    event_no = (request.GET.get('event_no') or '').strip()
+    events_only = (request.GET.get('events_only') or '').strip().lower() in ('1', 'true', 'yes')
+    include_events = (request.GET.get('include_events') or '1').strip().lower() not in ('0', 'false', 'no')
+    summary_only = (request.GET.get('summary') or '').strip().lower() in ('1', 'true', 'yes')
+    filter_club_id = (request.GET.get('club_id') or '').strip()
+    filter_club_name = (request.GET.get('club_name') or '').strip().lower()
+    filter_athlete_name = (request.GET.get('athlete_name') or '').strip().lower()
+    raw_athlete_ids = (request.GET.get('athlete_ids') or '').strip()
+    filter_athlete_ids = {
+        int(tok) for tok in raw_athlete_ids.split(',') if tok.strip().isdigit()
+    } if raw_athlete_ids else set()
+
+    if events_only:
+        resp = api_response({
+            'live_id': snapshot['live_id'],
+            'status': snapshot['status'],
+            'events': snapshot['events'],
+            'data': [],
+        }, request=request, cache_seconds=5)
+        resp['X-Data-Source'] = data_source
+        resp['X-Live-Version'] = str(snapshot.get('version', current_ver))
+        return resp
+
+    rows = snapshot['data']
+    if event_no:
+        rows = [item for item in rows if item.get('event_no') == event_no]
+
+    status = (request.GET.get('status') or 'all').strip().lower()
+    if status == 'finished':
+        rows = [
+            item for item in rows
+            if not (item.get('result_status') == 'WAITING' and item.get('time') is None)
+        ]
+    elif status == 'pending':
+        rows = [
+            item for item in rows
+            if item.get('result_status') == 'WAITING' and item.get('time') is None
+        ]
+
+    if not event_no and summary_only:
+        grouped = defaultdict(list)
+        for item in rows:
+            grouped[item.get('event_no') or ''].append(item)
+
+        norm_filter_club = _norm_club_name(filter_club_name)
+        norm_filter_athlete = _fold_tr(filter_athlete_name)
+        has_focus_filter = bool(
+            filter_club_id or filter_club_name or filter_athlete_name or filter_athlete_ids
+        )
+
+        def is_focus_item(item):
+            club_obj = item.get('club') or {}
+            athlete_obj = item.get('athlete') or {}
+            if filter_club_id.isdigit() and club_obj.get('id') == int(filter_club_id):
+                return True
+            if norm_filter_club and club_obj.get('name'):
+                nc = _norm_club_name(club_obj['name'])
+                if nc and (norm_filter_club in nc or nc in norm_filter_club):
+                    return True
+            if filter_athlete_ids and athlete_obj.get('id') in filter_athlete_ids:
+                return True
+            if norm_filter_athlete and athlete_obj.get('name'):
+                if _fold_tr(athlete_obj['name']) == norm_filter_athlete:
+                    return True
+            return False
+
+        summarized = []
+        for eno in sorted(grouped.keys(), key=lambda x: _parse_leading_int(x, default=999999)):
+            ev_rows = grouped[eno]
+            kept_ids = set()
+            for item in ev_rows[:3]:
+                kept_ids.add(item['id'])
+                summarized.append(item)
+            if has_focus_filter:
+                for item in ev_rows[3:]:
+                    if item['id'] not in kept_ids and is_focus_item(item):
+                        kept_ids.add(item['id'])
+                        summarized.append(item)
+
+        rows = [{**item, 'split_times': None} for item in summarized]
+
+    resp = api_response({
+        'live_id': snapshot['live_id'],
+        'status': snapshot['status'],
+        'events': snapshot['events'] if include_events else [],
+        'data': rows,
+    }, request=request, cache_seconds=5)
+    resp['X-Data-Source'] = data_source
+    resp['X-Live-Version'] = str(snapshot.get('version', current_ver))
+    return resp
 

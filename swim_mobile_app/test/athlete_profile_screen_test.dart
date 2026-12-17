@@ -73,6 +73,7 @@ class MockSwimRepository implements SwimRepository {
     String? havuz,
     String? stil,
     String? barajTuru,
+    bool eventsOnly = false,
   }) async =>
       const BarajFeedResponse(rules: [], barajNames: [], ageLabels: []);
 
@@ -306,6 +307,7 @@ class _FiveEventsMockRepository implements SwimRepository {
     String? havuz,
     String? stil,
     String? barajTuru,
+    bool eventsOnly = false,
   }) async =>
       const BarajFeedResponse(rules: [], barajNames: [], ageLabels: []);
 
@@ -357,6 +359,7 @@ class _LongEmptyMockRepository implements SwimRepository {
     String? havuz,
     String? stil,
     String? barajTuru,
+    bool eventsOnly = false,
   }) async =>
       const BarajFeedResponse(rules: [], barajNames: [], ageLabels: []);
 

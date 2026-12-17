@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../../core/components/soft_glass_panel.dart';
+import '../../core/services/live_sse_service.dart';
 import '../../core/services/selected_club_service.dart';
 import '../../core/theme/tokens/tokens.dart';
 import '../../core/utils/string_utils.dart';
@@ -20,7 +23,7 @@ class LiveClubMeetScreen extends StatefulWidget {
   final List<LiveEventProgramItem> initialEvents;
   final List<RaceResult> initialResults;
   final SwimRepository repository;
-  final Future<LiveFeedResponse?> Function()? onRefreshFeed;
+  final Future<LiveFeedResponse?> Function({int? cacheVersion})? onRefreshFeed;
 
   const LiveClubMeetScreen({
     super.key,
@@ -35,10 +38,14 @@ class LiveClubMeetScreen extends StatefulWidget {
   State<LiveClubMeetScreen> createState() => _LiveClubMeetScreenState();
 }
 
-class _LiveClubMeetScreenState extends State<LiveClubMeetScreen> {
+class _LiveClubMeetScreenState extends State<LiveClubMeetScreen>
+    with WidgetsBindingObserver {
   late List<LiveEventProgramItem> _events;
   late List<RaceResult> _results;
   bool _isRefreshing = false;
+  bool _isAppResumed = true;
+  LiveSseClient? _sseClient;
+  StreamSubscription<LiveSseEvent>? _sseSub;
 
   String _groupBy = 'athlete'; // 'athlete' | 'race'
   int _raceStatusTabIndex = 0; // 0: Beklenen, 1: Sonuçlanan
@@ -85,22 +92,51 @@ class _LiveClubMeetScreenState extends State<LiveClubMeetScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _events = widget.initialEvents;
     _results = widget.initialResults;
+    if (widget.meet.id > 0) {
+      _sseClient = LiveSseClient(meetId: widget.meet.id);
+      _sseSub = _sseClient!.stream.listen((ev) {
+        if ((ev.event != 'result_update' && ev.event != 'baraj_update') ||
+            !mounted ||
+            !_isAppResumed) {
+          return;
+        }
+        final rawVer = ev.data['version'];
+        final sseVersion =
+            rawVer is int ? rawVer : int.tryParse(rawVer?.toString() ?? '');
+        _handleRefresh(silent: true, cacheVersion: sseVersion);
+      });
+      _sseClient!.connect();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _isAppResumed = state == AppLifecycleState.resumed;
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _sseSub?.cancel();
+    _sseClient?.dispose();
     _searchController.dispose();
     super.dispose();
   }
 
-  Future<void> _handleRefresh() async {
+  Future<void> _handleRefresh({bool silent = false, int? cacheVersion}) async {
     if (_isRefreshing) return;
-    setState(() => _isRefreshing = true);
+    if (!silent) {
+      setState(() => _isRefreshing = true);
+    } else {
+      _isRefreshing = true;
+    }
     try {
+      _eventDetailsCache.clear();
       if (widget.onRefreshFeed != null) {
-        final updated = await widget.onRefreshFeed!();
+        final updated = await widget.onRefreshFeed!(cacheVersion: cacheVersion);
         if (updated != null && mounted) {
           setState(() {
             _events = updated.events;
@@ -113,6 +149,7 @@ class _LiveClubMeetScreenState extends State<LiveClubMeetScreen> {
           widget.meet.id,
           clubId: clubService.clubId,
           clubName: clubService.clubName,
+          cacheVersion: cacheVersion,
         );
         if (mounted) {
           setState(() {
@@ -124,8 +161,9 @@ class _LiveClubMeetScreenState extends State<LiveClubMeetScreen> {
     } catch (_) {
       // Sessizce mevcut veriyi koru
     } finally {
-      if (mounted) {
-        setState(() => _isRefreshing = false);
+      _isRefreshing = false;
+      if (mounted && !silent) {
+        setState(() {});
       }
     }
   }

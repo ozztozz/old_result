@@ -34,7 +34,7 @@ def _resolve_active_club(tarihce_list, fallback_club):
 
 
 @require_GET
-@cache_api_response(60)
+@cache_api_response(600, http_max_age=30)
 def get_athlete_detail(request, athlete_id: int):
     """
     Sporcu profil kartı, 25m/50m Kişisel En İyi (PB) dereceleri ve kariyer özeti.
@@ -244,11 +244,11 @@ def get_athlete_detail(request, athlete_id: int):
                 'course_25m': pbs_sc,
             }
         }
-    }, request=request, cache_seconds=60)
+    }, request=request, cache_seconds=30)
 
 
 @require_GET
-@cache_api_response(30)
+@cache_api_response(600, http_max_age=30)
 def get_athlete_races(request, athlete_id: int):
     """Sporcunun kronolojik tüm yarış geçmişi (Filtreli ve sayfalı)."""
     try:
@@ -393,7 +393,7 @@ def get_athlete_races(request, athlete_id: int):
 
 
 @require_GET
-@cache_api_response(300)
+@cache_api_response(600, http_max_age=60)
 def get_athlete_clubs(request, athlete_id: int):
     """Sporcunun kulüp lisans tarihçesi."""
     try:
@@ -419,11 +419,11 @@ def get_athlete_clubs(request, athlete_id: int):
 
     return api_response({
         'data': history_data
-    }, request=request, cache_seconds=300)
+    }, request=request, cache_seconds=60)
 
 
 @require_GET
-@cache_api_response(30)
+@cache_api_response(300, http_max_age=20)
 def get_athletes_summary(request):
     """
     Favoriler ekranı için toplu sporcu özeti (N+1 isteklerini önler).
@@ -516,11 +516,11 @@ def get_athletes_summary(request):
             } if best_race else None,
         })
 
-    return api_response({'data': summary_data}, request=request, cache_seconds=30)
+    return api_response({'data': summary_data}, request=request, cache_seconds=20)
 
 
 @require_GET
-@cache_api_response(20)
+@cache_api_response(600, http_max_age=30)
 def get_athlete_baraj_targets(request, athlete_id: int):
     """
     Sporcunun cinsiyeti ve doğum yılına göre tanımlı reglaman barajlarını
@@ -530,6 +530,8 @@ def get_athlete_baraj_targets(request, athlete_id: int):
         athlete = Sporcu.objects.get(pk=athlete_id)
     except Sporcu.DoesNotExist:
         return api_error('not_found', 'Sporcu bulunamadı', status=404)
+
+    include_notes = (request.GET.get('include_notes') or '').strip().lower() in ('1', 'true', 'yes')
 
     stroke_param = (request.GET.get('stroke') or '').strip().lower()
     distance_param = (request.GET.get('distance') or '').strip()
@@ -555,6 +557,7 @@ def get_athlete_baraj_targets(request, athlete_id: int):
     birth_year = athlete.dogum_yili
 
     targets = []
+    documents_map = {}
     seen_rules = set()
 
     # Sporcunun branş/havuz bazlı yarış sonuçları: (havuz, mesafe, stil) -> [(event_date, cs), ...]
@@ -650,7 +653,15 @@ def get_athlete_baraj_targets(request, athlete_id: int):
                     pdf_url = bk.belge.yerel_dosya.url
             if not pdf_url:
                 pdf_url = bk.belge.kaynak_url or ''
-        targets.append({
+        if bk.belge and bk.belge_id and str(bk.belge_id) not in documents_map:
+            doc_ozet = bk.belge.ozet or ''
+            doc_notes = bk.belge.onemli_notlar or []
+            if doc_ozet or doc_notes:
+                documents_map[str(bk.belge_id)] = {
+                    'ozet': doc_ozet,
+                    'onemli_notlar': doc_notes,
+                }
+        row_payload = {
             'belge_id': bk.belge_id,
             'event_id': bk.event_id,
             'meet_name': meet_name,
@@ -674,9 +685,11 @@ def get_athlete_baraj_targets(request, athlete_id: int):
             'baraj_gecerlilik_baslangic': g_start,
             'baraj_gecerlilik_bitis': g_end,
             'pdf_url': pdf_url,
-            'ozet': (bk.belge.ozet or '') if bk.belge else '',
-            'onemli_notlar': (bk.belge.onemli_notlar or []) if bk.belge else [],
-        })
+        }
+        if include_notes:
+            row_payload['ozet'] = (bk.belge.ozet or '') if bk.belge else ''
+            row_payload['onemli_notlar'] = (bk.belge.onemli_notlar or []) if bk.belge else []
+        targets.append(row_payload)
 
     # 2. CanliYaris JSON barajlarını birleştir
     for cy in CanliYaris.objects.exclude(barajlar__isnull=True).only('id', 'musabaka_adi', 'barajlar').order_by('-id'):
@@ -720,5 +733,5 @@ def get_athlete_baraj_targets(request, athlete_id: int):
             })
 
     targets.sort(key=lambda t: (t.get('start_date') or '9999-99-99', t.get('meet_name') or ''))
-    return api_response({'data': targets}, request=request, cache_seconds=20)
+    return api_response({'data': targets, 'documents': documents_map}, request=request, cache_seconds=30)
 

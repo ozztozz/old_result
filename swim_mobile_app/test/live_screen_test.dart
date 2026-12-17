@@ -64,10 +64,14 @@ class _FakeLiveScreenRepository implements SwimRepository {
   }
 
   @override
-  Future<List<LiveMeetSummary>> getLiveMeets() async => meets;
+  Future<List<LiveMeetSummary>> getLiveMeets({int? cacheVersion}) async => meets;
 
   @override
-  Future<List<LiveMeetSummary>> getClubLiveMeets({int? clubId, String? clubName}) async => meets;
+  Future<List<LiveMeetSummary>> getClubLiveMeets({
+    int? clubId,
+    String? clubName,
+    int? cacheVersion,
+  }) async => meets;
 
   @override
   Future<LiveFeedResponse> getLiveSummary(
@@ -76,6 +80,7 @@ class _FakeLiveScreenRepository implements SwimRepository {
     String? clubName,
     String? athleteName,
     List<int>? athleteIds,
+    int? cacheVersion,
   }) async {
     getLiveSummaryCalls++;
     return LiveFeedResponse(
@@ -99,7 +104,10 @@ class _FakeLiveScreenRepository implements SwimRepository {
   }
 
   @override
-  Future<LiveFeedResponse> getLiveEvents(int liveMeetId) async {
+  Future<LiveFeedResponse> getLiveEvents(
+    int liveMeetId, {
+    int? cacheVersion,
+  }) async {
     getLiveEventsCalls++;
     return LiveFeedResponse(
       liveId: liveMeetId,
@@ -126,6 +134,7 @@ class _FakeLiveScreenRepository implements SwimRepository {
     int liveMeetId, {
     String? eventNo,
     String? status,
+    int? cacheVersion,
   }) async {
     if (eventNo == null || eventNo.isEmpty) {
       getLiveFeedFullCalls++;
