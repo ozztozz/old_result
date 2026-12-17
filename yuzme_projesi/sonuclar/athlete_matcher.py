@@ -203,7 +203,7 @@ def match_masked_athlete_exact(
 
     target_year = parse_year(birth_year)
     clean_club = clean_club_name_tags(club)
-    norm_club = normalize_tr(clean_club) if clean_club else None
+    norm_club = normalize_tr(clean_club, keep_asterisks=True) if clean_club else None
 
     target_gender = None
     if gender:
@@ -291,6 +291,17 @@ def match_masked_athlete_exact(
             elif len(norm_m_tokens) == 2 and len(norm_c_tokens) >= 3:
                 if token_1to1_match(norm_m_tokens[0], norm_c_tokens[0], strict=strict) and token_1to1_match(norm_m_tokens[-1], norm_c_tokens[-1], strict=strict):
                     is_match = True
+            # Senaryo 3: OCR bölünmesi nedeniyle maskeli listede 1 fazla token varsa bitişik iki tokenı birleştirip dene
+            elif not strict and len(norm_m_tokens) == len(norm_c_tokens) + 1:
+                for join_idx in range(len(norm_m_tokens) - 1):
+                    merged_m = (
+                        norm_m_tokens[:join_idx]
+                        + [norm_m_tokens[join_idx] + norm_m_tokens[join_idx + 1]]
+                        + norm_m_tokens[join_idx + 2:]
+                    )
+                    if all(token_1to1_match(mt, ct, strict=False) for mt, ct in zip(merged_m, norm_c_tokens)):
+                        is_match = True
+                        break
 
             if is_match:
                 matched_ids.append(cand_id)
@@ -338,11 +349,22 @@ def match_masked_athlete_exact(
         }
     elif len(matched_cands) > 1:
         if norm_club:
-            # 1. Adım: Takım birebir eşleşmesi
-            exact_club_matched = [
-                sp for sp in matched_cands
-                if any(c and (norm_club in c or c in norm_club) for c in _cand_clubs_for(sp))
-            ]
+            if "*" in norm_club:
+                m_club_toks = [t for t in norm_club.split() if t]
+                exact_club_matched = [
+                    sp for sp in matched_cands
+                    if any(
+                        c and len(m_club_toks) <= len(c.split())
+                        and all(token_1to1_match(mt, ct, strict=False) for mt, ct in zip(m_club_toks, c.split()))
+                        for c in _cand_clubs_for(sp)
+                    )
+                ]
+            else:
+                # 1. Adım: Takım birebir eşleşmesi
+                exact_club_matched = [
+                    sp for sp in matched_cands
+                    if any(c and (norm_club in c or c in norm_club) for c in _cand_clubs_for(sp))
+                ]
             if len(exact_club_matched) == 1:
                 sp = exact_club_matched[0]
                 return {

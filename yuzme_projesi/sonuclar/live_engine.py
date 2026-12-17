@@ -1269,6 +1269,26 @@ def _extract_city_tag_for_lookup(name: str) -> Optional[Tuple[str, str]]:
     return None
 
 
+def _masked_token_overlap(mask_a: str, mask_b: str) -> int:
+    """İki maskeli isim deseninin aynı uzunluk/token yapısında uyumlu olup olmadığını kontrol eder.
+    Uyumluysa ortak görünür harf sayısını, çelişki varsa 0 döner."""
+    from sonuclar.athlete_matcher import normalize_tr
+    ta = [normalize_tr(t, keep_asterisks=True) for t in mask_a.split() if t]
+    tb = [normalize_tr(t, keep_asterisks=True) for t in mask_b.split() if t]
+    if not ta or len(ta) != len(tb):
+        return 0
+    common = 0
+    for wa, wb in zip(ta, tb):
+        if len(wa) != len(wb):
+            return 0
+        for ca, cb in zip(wa, wb):
+            if ca != "*" and cb != "*":
+                if ca != cb:
+                    return 0
+                common += 1
+    return common
+
+
 def _is_masked_or_invalid_club(name: str) -> bool:
     """KVKK maskeli ('*' içeren) veya harf bütünlüğü bozuk ('t *', 's y', '*') kulüp metinlerini tespit eder."""
     s = (name or "").strip()
@@ -1490,6 +1510,19 @@ def _process_single_race_payload(payload: dict) -> dict:
             else:
                 club, _ = get_or_resolve_canonical_club(clean_club_str or raw_club, is_school=is_school, il=event.sehir)
 
+            # 2b. Çoklu maskeli aday varsa çözümlenmiş kanonik kulüp üzerinden tekilleştir
+            if not athlete and club and match_res.get("muhtemel_eslesmeler"):
+                cand_ids = [m["id"] for m in match_res["muhtemel_eslesmeler"] if m.get("id")]
+                if cand_ids:
+                    from django.db.models import Q
+                    club_cands = list(
+                        Sporcu.objects.filter(id__in=cand_ids).filter(
+                            Q(birincil_kulup=club) | Q(kulup_tarihcesi__kulup=club)
+                        ).distinct()
+                    )
+                    if len(club_cands) == 1:
+                        athlete = club_cands[0]
+
             if not athlete:
                 if '*' in clean_name:
                     sp_target_name = f"Maskeli sporcu ({clean_name})"
@@ -1506,6 +1539,22 @@ def _process_single_race_payload(payload: dict) -> dict:
                 athlete = Sporcu.objects.filter(**filter_kwargs).first()
                 if not athlete and (birth_year or gender):
                     athlete = Sporcu.objects.filter(sporcu_adi=sp_target_name).first()
+
+                # Aynı kulüp + doğum yılındaki uyumlu mevcut Maskeli sporcu kaydını yeniden kullan
+                if not athlete and '*' in clean_name and club and birth_year:
+                    db_masks = Sporcu.objects.filter(
+                        sporcu_adi__startswith="Maskeli sporcu (",
+                        birincil_kulup=club,
+                        dogum_yili=birth_year,
+                    )
+                    compat = []
+                    for m_sp in db_masks:
+                        inner = m_sp.sporcu_adi[len("Maskeli sporcu ("):-1] if m_sp.sporcu_adi.endswith(")") else m_sp.sporcu_adi
+                        ov = _masked_token_overlap(clean_name, inner)
+                        if ov >= 2:
+                            compat.append((ov, m_sp))
+                    if len(compat) == 1:
+                        athlete = compat[0][1]
 
                 if not athlete:
                     athlete = Sporcu.objects.create(

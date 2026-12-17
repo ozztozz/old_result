@@ -342,5 +342,41 @@ def test_get_or_resolve_canonical_club_never_creates_all_caps_and_matches_existi
         assert cr_bad is False
         assert m_bad.id == new_ferdi.id
 
+    # 7. Maskeli sporcu eşleştirmesi (OCR bölünmüş token, maskeli kulüp daraltma, DB maske yeniden kullanımı)
+    from sonuclar.live_engine import _masked_token_overlap
+    from sonuclar.athlete_matcher import match_masked_athlete_exact
+    from sonuclar.models import Sporcu
+
+    assert _masked_token_overlap("Şaan *l *a*da", "Ş*an *l *a*da") >= 2
+    assert _masked_token_overlap("Şaan *l *a*da", "Şban *l *a*da") == 0
+
+    sp_real_1 = Sporcu.objects.create(
+        sporcu_adi="Deniz Yılmaz",
+        dogum_yili=2013,
+        cinsiyet="ERKEK",
+        birincil_kulup=vamos,
+    )
+    other_club = Kulup.objects.create(kulup_adi="Atlas Yüzme Kulübü", okul_mu=0)
+    Sporcu.objects.create(
+        sporcu_adi="Deniz Yılmaz",
+        dogum_yili=2013,
+        cinsiyet="ERKEK",
+        birincil_kulup=other_club,
+    )
+    # Maskeli kulüp adı ('*am*s') ile iki aday arasından doğru adayı seçebilmeli
+    res_m = match_masked_athlete_exact("De*iz Yıl**z", birth_year=2013, gender="ERKEK", club="*am*s")
+    assert res_m["bulunan_id"] == sp_real_1.id
+
+    # OCR birleşik/bölünmüş token (len(m_tokens) == len(c_tokens) + 1)
+    sp_split = Sporcu.objects.create(
+        sporcu_adi="Şaban Aladağ",
+        dogum_yili=2014,
+        cinsiyet="ERKEK",
+        birincil_kulup=vamos,
+    )
+    res_split = match_masked_athlete_exact("Şa*an *la da*", birth_year=2014, gender="ERKEK", club="Vamos")
+    assert res_split["bulunan_id"] == sp_split.id
+
+
 
 
