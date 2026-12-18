@@ -117,12 +117,14 @@ if _importlib_util.find_spec("django_redis") is not None:
             "KEY_PREFIX": "yuzme",
             "OPTIONS": {
                 "CLIENT_CLASS": "django_redis.client.DefaultClient",
+                "COMPRESSOR": "django_redis.compressors.zlib.ZlibCompressor",
                 "IGNORE_EXCEPTIONS": True,
                 "SOCKET_CONNECT_TIMEOUT": 1,
                 "SOCKET_TIMEOUT": 1,
                 "CONNECTION_POOL_KWARGS": {
                     "max_connections": 64,
                     "retry_on_timeout": True,
+                    "health_check_interval": 30,
                 },
             },
         }

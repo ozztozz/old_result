@@ -17,6 +17,8 @@ logger = logging.getLogger(__name__)
 
 _REDIS_URL = os.environ.get("REDIS_URL", "redis://127.0.0.1:6379/0")
 _CLIENT_CACHE: Dict[bool, Any] = {}
+_ASYNC_CLIENT_CACHE: Dict[bool, Any] = {}
+_VERSION_TTL_SECONDS = 7 * 86400  # 7 gün
 
 
 def get_redis_url() -> str:
@@ -24,7 +26,7 @@ def get_redis_url() -> str:
 
 
 def get_redis_client(decode_responses: bool = True):
-    """Kısa timeout'lu Redis istemcisi döner; hata durumunda None döner."""
+    """Kısa timeout'lu, sağlık kontrollü Redis istemcisi döner; hata durumunda None döner."""
     try:
         import redis
     except ImportError:
@@ -39,10 +41,37 @@ def get_redis_client(decode_responses: bool = True):
                 socket_connect_timeout=1.0,
                 socket_timeout=1.0,
                 retry_on_timeout=False,
+                health_check_interval=30,
+                max_connections=32,
             )
             _CLIENT_CACHE[decode_responses] = client
         except Exception as exc:
             logger.debug("Redis istemcisi oluşturulamadı: %s", exc)
+            return None
+    return client
+
+
+def get_async_redis_client(decode_responses: bool = True):
+    """SSE (ASGI) uçları için paylaşımlı async Redis havuzu döner (istek başına yeni pool açmaz)."""
+    try:
+        import redis.asyncio as aioredis
+    except ImportError:
+        return None
+
+    client = _ASYNC_CLIENT_CACHE.get(decode_responses)
+    if client is None:
+        try:
+            client = aioredis.from_url(
+                get_redis_url(),
+                decode_responses=decode_responses,
+                socket_connect_timeout=2.0,
+                socket_timeout=25.0,
+                health_check_interval=30,
+                max_connections=64,
+            )
+            _ASYNC_CLIENT_CACHE[decode_responses] = client
+        except Exception as exc:
+            logger.debug("Async Redis istemcisi oluşturulamadı: %s", exc)
             return None
     return client
 
@@ -103,11 +132,11 @@ def bump_live_version(meet_id: Optional[int] = None) -> Optional[int]:
         pipe = client.pipeline(transaction=False)
         g_ver_key = live_global_version_key()
         pipe.incr(g_ver_key)
-        pipe.expire(g_ver_key, 86400)
+        pipe.expire(g_ver_key, _VERSION_TTL_SECONDS)
         if meet_id is not None:
             ver_key = live_meet_version_key(meet_id)
             pipe.incr(ver_key)
-            pipe.expire(ver_key, 86400)
+            pipe.expire(ver_key, _VERSION_TTL_SECONDS)
             pipe.delete(live_meet_snapshot_key(meet_id))
         results = pipe.execute()
         if meet_id is not None and len(results) >= 3:
@@ -191,9 +220,9 @@ def publish_live_update(
         ver_key = live_meet_version_key(meet_id)
         g_ver_key = live_global_version_key()
         pipe.incr(ver_key)
-        pipe.expire(ver_key, 86400)
+        pipe.expire(ver_key, _VERSION_TTL_SECONDS)
         pipe.incr(g_ver_key)
-        pipe.expire(g_ver_key, 86400)
+        pipe.expire(g_ver_key, _VERSION_TTL_SECONDS)
         pipe.delete(live_meet_snapshot_key(meet_id))
         results = pipe.execute()
         new_version = int(results[0]) if results else int(time.time())

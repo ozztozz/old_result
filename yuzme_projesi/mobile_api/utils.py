@@ -166,12 +166,22 @@ def cache_api_response(ttl: int, http_max_age: Optional[int] = None):
                 return view_func(request, *args, **kwargs)
 
             raw_key = f"{request.scheme}://{request.get_host()}{request.get_full_path()}"
-            if '/live/' in request.path or '/athletes/' in request.path:
+            effective_ttl = ttl
+            if '/live/' in request.path:
                 try:
-                    from sonuclar.live_redis import get_live_global_version
-                    raw_key = f"{raw_key}|lv={get_live_global_version()}"
+                    m_live = re.search(r'/live/(\d+)/', request.path)
+                    if m_live:
+                        from sonuclar.live_redis import get_live_meet_version
+                        raw_key = f"{raw_key}|mv={get_live_meet_version(int(m_live.group(1)))}"
+                    else:
+                        from sonuclar.live_redis import get_live_global_version
+                        raw_key = f"{raw_key}|lv={get_live_global_version()}"
                 except Exception:
                     pass
+            elif '/athletes/' in request.path:
+                # Global canlı yarış sürümü tüm sporcu profillerini her 5 sn'de bir patlatmamalı;
+                # en fazla 120 sn'lik taze TTL ile sporcu önbelleği yüksek hit oranında tutulur.
+                effective_ttl = min(ttl, 120)
             cache_key = f"mobile_api:v1:{hashlib.md5(raw_key.encode('utf-8')).hexdigest()}"
             cached = cache.get(cache_key)
             if cached is not None:
@@ -197,7 +207,7 @@ def cache_api_response(ttl: int, http_max_age: Optional[int] = None):
 
             resp = view_func(request, *args, **kwargs)
             if resp.status_code == 200 and resp.content:
-                cache.set(cache_key, (resp.content, resp.get('ETag', ''), 200), ttl)
+                cache.set(cache_key, (resp.content, resp.get('ETag', ''), 200), effective_ttl)
                 resp['X-Cache'] = 'MISS'
             return resp
         return _wrapped

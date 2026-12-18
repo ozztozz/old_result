@@ -1,30 +1,35 @@
 # -*- coding: utf-8 -*-
 """
-Veritabanındaki sık kullanılan yüzme verilerini Redis'e önceden yükler (Cache Warmup).
-Hem ilk isteklerin RAM'den milisaniyede yanıtlanmasını sağlar hem de Oracle Cloud
-Free Tier RAM kullanımını idle barajının (%20) üzerinde güvenli bir tabanda tutar.
+Uygulamanın gerçekten okuduğu sıcak verileri Redis'e önceden yükler (Cache Warmup):
+1. Aktif canlı yarışların sıkıştırılmış snapshot önbellekleri (`yuzme:live:meet:<id>:snapshot`)
+2. TYF performans motoru indeksleri (`warm_perf_engine_redis` -> `yuzme:perf:*`)
+3. Oracle Cloud Free Tier RAM barajı için hedef bellek tabanı (`yuzme:warm:ram_anchor:*`)
+
+Eski okunmayan ham tablo JSON dump'larını (`yuzme:warm:event:*`, `yuzme:warm:sporcular:*` vb.)
+temizleyerek gereksiz SQLite/CPU yükünü ortadan kaldırır.
 """
 
-import json
 import time
-from typing import Any, Dict, List
 
 from django.core.management.base import BaseCommand
-from django.forms.models import model_to_dict
 
-from sonuclar.live_redis import get_redis_client
-from sonuclar.models import BarajKurali, CanliYaris, Event, Kulup, Sporcu, YarisSonucu
+from sonuclar.live_redis import (
+    get_live_meet_version,
+    get_redis_client,
+    set_live_meet_snapshot,
+)
+from sonuclar.models import CanliYaris
 
 
 class Command(BaseCommand):
-    help = "Sık kullanılan veritabanı verilerini Redis önbelleğine yükler ve RAM tabanını hazırlar."
+    help = "Aktif canlı yarış snapshot'larını ve performans motoru önbelleğini Redis'e önceden yükler."
 
     def add_arguments(self, parser):
         parser.add_argument(
             "--target-mb",
             type=int,
             default=5500,
-            help="Redis içinde hedeflenen minimum bellek (MB). 0 verilirse sadece DB verisi yüklenir. Varsayılan: 5500",
+            help="Redis içinde hedeflenen minimum bellek (MB). 0 verilirse ram_anchor atlanır. Varsayılan: 5500",
         )
         parser.add_argument(
             "--ttl",
@@ -49,78 +54,46 @@ class Command(BaseCommand):
             self.stderr.write(self.style.WARNING(f"Redis bağlantısı kurulamadı ({exc}), warmup atlandı."))
             return
 
-        pipe = client.pipeline(transaction=False)
-        loaded_keys = 0
+        # 1. Eski okunmayan yuzme:warm:* ham tablo dump'larını temizle (ram_anchor hariç)
+        cleaned_legacy = 0
+        legacy_keys = []
+        for k in client.scan_iter(match=b"yuzme:warm:*", count=500):
+            if not k.startswith(b"yuzme:warm:ram_anchor:"):
+                legacy_keys.append(k)
+            if len(legacy_keys) >= 200:
+                cleaned_legacy += client.delete(*legacy_keys)
+                legacy_keys.clear()
+        if legacy_keys:
+            cleaned_legacy += client.delete(*legacy_keys)
 
-        # 1. Kulüpler
-        kulupler = list(Kulup.objects.values())
-        pipe.set("yuzme:warm:kulupler", json.dumps(kulupler, ensure_ascii=False, default=str).encode("utf-8"), ex=ttl)
-        loaded_keys += 1
+        # 2. Aktif canlı yarışların gerçek snapshot'larını önceden ısıt
+        warmed_snapshots = 0
+        try:
+            from mobile_api.views_live import build_live_meet_snapshot
+            active_lives = CanliYaris.objects.filter(
+                durum__in=["ISLENIYOR", "BEKLEMEDE", "BEKLIYOR"]
+            ).select_related("event")
+            for live in active_lives:
+                ver = get_live_meet_version(live.id)
+                snap = build_live_meet_snapshot(live, version=ver)
+                if set_live_meet_snapshot(live.id, snap, ttl=1800):
+                    warmed_snapshots += 1
+        except Exception as exc:
+            self.stderr.write(self.style.WARNING(f"Canlı snapshot warmup uyarısı: {exc}"))
 
-        # 2. Müsabakalar (Event)
-        events = list(Event.objects.values())
-        pipe.set("yuzme:warm:events", json.dumps(events, ensure_ascii=False, default=str).encode("utf-8"), ex=ttl)
-        loaded_keys += 1
+        # 3. TYF performans motoru indekslerini ısıt
+        perf_counts = {}
+        try:
+            from tyf_perf_engine.api_bridge import warm_perf_engine_redis
+            perf_counts = warm_perf_engine_redis()
+        except Exception as exc:
+            self.stderr.write(self.style.WARNING(f"perf_engine warmup uyarısı: {exc}"))
 
-        # 3. Baraj Kuralları
-        barajlar = [model_to_dict(b) for b in BarajKurali.objects.all()]
-        pipe.set("yuzme:warm:baraj_kurallari", json.dumps(barajlar, ensure_ascii=False, default=str).encode("utf-8"), ex=ttl)
-        loaded_keys += 1
-
-        # 4. Canlı Yarışlar
-        canli_list = list(CanliYaris.objects.values())
-        pipe.set("yuzme:warm:canli_yarislar", json.dumps(canli_list, ensure_ascii=False, default=str).encode("utf-8"), ex=ttl)
-        loaded_keys += 1
-        pipe.execute()
-
-        # 5. Sporcular (chunked)
-        sporcu_batch: List[Dict[str, Any]] = []
-        sporcu_count = 0
-        for sp in Sporcu.objects.values().iterator(chunk_size=2000):
-            sporcu_batch.append(sp)
-            sporcu_count += 1
-            if len(sporcu_batch) >= 500:
-                chunk_idx = sporcu_count // 500
-                pipe.set(
-                    f"yuzme:warm:sporcular:chunk:{chunk_idx}",
-                    json.dumps(sporcu_batch, ensure_ascii=False, default=str).encode("utf-8"),
-                    ex=ttl,
-                )
-                loaded_keys += 1
-                sporcu_batch = []
-                if loaded_keys % 20 == 0:
-                    pipe.execute()
-        if sporcu_batch:
-            pipe.set(
-                "yuzme:warm:sporcular:chunk:last",
-                json.dumps(sporcu_batch, ensure_ascii=False, default=str).encode("utf-8"),
-                ex=ttl,
-            )
-            loaded_keys += 1
-        pipe.execute()
-
-        # 6. Son 150 Müsabakanın Yarış Sonuçları
-        recent_event_ids = list(
-            Event.objects.order_by("-yaris_tarihi_baslangic", "-id").values_list("id", flat=True)[:150]
-        )
-        for ev_id in recent_event_ids:
-            rows = list(YarisSonucu.objects.filter(event_id=ev_id).values())
-            if rows:
-                pipe.set(
-                    f"yuzme:warm:event:{ev_id}:sonuclar",
-                    json.dumps(rows, ensure_ascii=False, default=str).encode("utf-8"),
-                    ex=ttl,
-                )
-                loaded_keys += 1
-                if loaded_keys % 25 == 0:
-                    pipe.execute()
-        pipe.execute()
-
-        # 7. Oracle Cloud Free Tier RAM barajı için hedef bellek doluluğu
+        # 4. Oracle Cloud Free Tier RAM tabanı için hedef bellek doluluğu
+        anchor_blocks = 0
         mem_info = client.info("memory")
         used_mb = mem_info.get("used_memory", 0) / (1024 * 1024)
         if target_mb > 0 and used_mb < target_mb:
-            # maxmemory'nin %85'ini aşmayacak şekilde sınırla
             max_mem = int(mem_info.get("maxmemory", 0) or 0)
             if max_mem > 0:
                 safe_cap_mb = int((max_mem * 0.85) / (1024 * 1024))
@@ -130,24 +103,18 @@ class Command(BaseCommand):
 
             deficit_mb = int(effective_target_mb - used_mb)
             if deficit_mb > 0:
-                # 16 MB'lık bloklar halinde RAM tabanı oluştur (TTL ile güvenli, allkeys-lru ile ezilebilir)
                 block = b"0" * (16 * 1024 * 1024)
                 num_blocks = max(0, deficit_mb // 16)
                 for idx in range(num_blocks):
                     client.set(f"yuzme:warm:ram_anchor:{idx}", block, ex=ttl)
-                loaded_keys += num_blocks
+                anchor_blocks = num_blocks
 
         final_mem = client.info("memory").get("used_memory_human", "?")
-        perf_counts = {}
-        try:
-            from tyf_perf_engine.api_bridge import warm_perf_engine_redis
-            perf_counts = warm_perf_engine_redis()
-        except Exception:
-            pass
         elapsed = time.time() - t0
         self.stdout.write(
             self.style.SUCCESS(
-                f"Redis warmup tamamlandı: {loaded_keys} anahtar, {sporcu_count} sporcu, "
-                f"perf_engine={perf_counts}, Redis bellek={final_mem}, süre={elapsed:.2f}s"
+                f"Redis warmup tamamlandı ({elapsed:.2f}s): "
+                f"canlı_snapshot={warmed_snapshots}, perf_engine={perf_counts}, "
+                f"temizlenen_eski={cleaned_legacy}, ram_anchor={anchor_blocks}, bellek={final_mem}"
             )
         )

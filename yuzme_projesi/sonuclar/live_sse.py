@@ -13,36 +13,37 @@ from typing import AsyncGenerator, Optional
 from django.http import StreamingHttpResponse
 
 from sonuclar.live_redis import (
-    get_live_global_version,
-    get_live_meet_version,
-    get_redis_url,
+    get_async_redis_client,
     live_global_channel,
+    live_global_version_key,
     live_meet_channel,
+    live_meet_version_key,
 )
 
 
 async def _sse_event_generator(meet_id: Optional[int] = None) -> AsyncGenerator[bytes, None]:
     channel_name = live_meet_channel(meet_id) if meet_id is not None else live_global_channel()
-    init_ver = get_live_meet_version(meet_id) if meet_id is not None else get_live_global_version()
+    ver_key = live_meet_version_key(meet_id) if meet_id is not None else live_global_version_key()
+
+    client = get_async_redis_client(decode_responses=True)
+    if client is None:
+        init_payload = json.dumps({"meet_id": meet_id, "version": 0}, ensure_ascii=False)
+        yield f"event: init\ndata: {init_payload}\n\n".encode("utf-8")
+        yield b'event: fallback\ndata: {"reason": "redis_asyncio_missing"}\n\n'
+        return
+
+    init_ver = 0
+    try:
+        raw_ver = await client.get(ver_key)
+        init_ver = int(raw_ver) if raw_ver else 0
+    except Exception:
+        init_ver = 0
 
     init_payload = json.dumps({"meet_id": meet_id, "version": init_ver}, ensure_ascii=False)
     yield f"event: init\ndata: {init_payload}\n\n".encode("utf-8")
 
-    try:
-        import redis.asyncio as aioredis
-    except ImportError:
-        yield b"event: fallback\ndata: {\"reason\": \"redis_asyncio_missing\"}\n\n"
-        return
-
-    client = None
     pubsub = None
     try:
-        client = aioredis.from_url(
-            get_redis_url(),
-            decode_responses=True,
-            socket_connect_timeout=2.0,
-            socket_timeout=25.0,
-        )
         pubsub = client.pubsub()
         await pubsub.subscribe(channel_name)
 
@@ -60,17 +61,12 @@ async def _sse_event_generator(meet_id: Optional[int] = None) -> AsyncGenerator[
                 yield b": keepalive\n\n"
                 await asyncio.sleep(2.0)
     except Exception:
-        yield b"event: fallback\ndata: {\"reason\": \"redis_unavailable\"}\n\n"
+        yield b'event: fallback\ndata: {"reason": "redis_unavailable"}\n\n'
     finally:
         if pubsub is not None:
             try:
                 await pubsub.unsubscribe(channel_name)
                 await pubsub.close()
-            except Exception:
-                pass
-        if client is not None:
-            try:
-                await client.close()
             except Exception:
                 pass
 
