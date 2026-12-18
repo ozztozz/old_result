@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'core/components/friendly_error_view.dart';
 import 'core/network/api_client.dart';
 import 'core/services/favorite_athletes_service.dart';
 import 'core/services/favorite_live_meets_service.dart';
@@ -88,6 +89,7 @@ Future<void> main() async {
   });
   unawaited(resolveClubIdIfNeeded());
 
+  ErrorWidget.builder = (details) => FriendlyErrorView(details: details);
   runApp(SwimApp(repository: repository));
 }
 

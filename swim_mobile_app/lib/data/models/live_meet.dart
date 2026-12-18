@@ -87,6 +87,7 @@ class LiveMeetSummary {
 
 class LiveEventProgramItem {
   final String eventNo;
+  final String? round;
   final int? day;
   final String? estimatedTime;
   final String name;
@@ -101,6 +102,7 @@ class LiveEventProgramItem {
 
   LiveEventProgramItem({
     required this.eventNo,
+    this.round,
     this.day,
     this.estimatedTime,
     required this.name,
@@ -121,6 +123,7 @@ class LiveEventProgramItem {
 
     return LiveEventProgramItem(
       eventNo: json['event_no'] as String? ?? '',
+      round: json['round'] as String?,
       day: (json['day'] as num?)?.toInt(),
       estimatedTime: json['estimated_time'] as String?,
       name: json['name'] as String? ?? (defaultName.isNotEmpty ? defaultName : 'Yarış'),
@@ -135,12 +138,16 @@ class LiveEventProgramItem {
     );
   }
 
-  /// Temiz yarış başlığı (Mesafe + Stil, örn: "50m Serbest")
+  /// Temiz yarış başlığı (Mesafe + Stil + varsa Tur, örn: "50m Serbest (Final)")
   String get displayTitle {
     final parts = <String>[];
     if (distance != null && distance! > 0) parts.add('${distance}m');
     if (strokeLabel.isNotEmpty) parts.add(strokeLabel);
-    return parts.isNotEmpty ? parts.join(' ') : name;
+    final base = parts.isNotEmpty ? parts.join(' ') : name;
+    if (round != null && round!.isNotEmpty && !base.contains(round!)) {
+      return '$base ($round)';
+    }
+    return base;
   }
 
   /// Cinsiyet Etiketi (Erkekler / Kadınlar)

@@ -957,6 +957,7 @@ class _LiveClubMeetScreenState extends State<LiveClubMeetScreen>
     AppColorPalette palette, {
     required WidgetBuilder builder,
   }) {
+    FocusManager.instance.primaryFocus?.unfocus();
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -1018,8 +1019,8 @@ class _LiveClubMeetScreenState extends State<LiveClubMeetScreen>
       builder: (sheetCtx) {
         return ConstrainedBox(
           constraints: BoxConstraints(
-            minHeight: MediaQuery.of(sheetCtx).size.height * 0.62,
-            maxHeight: MediaQuery.of(sheetCtx).size.height * 0.85,
+            minHeight: MediaQuery.sizeOf(sheetCtx).height * 0.62,
+            maxHeight: MediaQuery.sizeOf(sheetCtx).height * 0.85,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -1167,8 +1168,8 @@ class _LiveClubMeetScreenState extends State<LiveClubMeetScreen>
       builder: (sheetCtx) {
         return ConstrainedBox(
           constraints: BoxConstraints(
-            minHeight: MediaQuery.of(sheetCtx).size.height * 0.62,
-            maxHeight: MediaQuery.of(sheetCtx).size.height * 0.85,
+            minHeight: MediaQuery.sizeOf(sheetCtx).height * 0.62,
+            maxHeight: MediaQuery.sizeOf(sheetCtx).height * 0.85,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,

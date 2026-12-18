@@ -44,6 +44,7 @@ class ClubSearchScreen extends StatefulWidget {
         SelectedClubService.instance.matches(club.name, club.id);
     final displayName = StringUtils.toTitleCase(club.name);
 
+    FocusManager.instance.primaryFocus?.unfocus();
     return AppBottomSheet.show<void>(
       context,
       builder: (sheetCtx) => AppBottomSheet(

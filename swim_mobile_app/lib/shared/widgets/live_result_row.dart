@@ -879,9 +879,6 @@ class _LiveResultRowState extends State<LiveResultRow> {
         !_didAttemptLoadSplits;
     final showExpandButton = splits.isNotEmpty || canLazyLoadSplits;
     final isExpanded = splits.isNotEmpty && _isExpanded;
-    final screenWidth = MediaQuery.sizeOf(context).width;
-    final isCompact = screenWidth < 380;
-    final trailingWidth = screenWidth < 360 ? 94.0 : 108.0;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -897,12 +894,17 @@ class _LiveResultRowState extends State<LiveResultRow> {
                 onTap: widget.onTap,
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(minHeight: 48),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.s12,
-                      vertical: AppSpacing.s12,
-                    ),
-                    child: Row(
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final maxWidth = constraints.maxWidth;
+                      final isCompact = maxWidth < 380;
+                      final trailingWidth = maxWidth < 360 ? 94.0 : 108.0;
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.s12,
+                          vertical: AppSpacing.s12,
+                        ),
+                        child: Row(
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         Container(
@@ -1046,81 +1048,136 @@ class _LiveResultRowState extends State<LiveResultRow> {
                                         overflow: TextOverflow.ellipsis,
                                       ),
                               ],
-                              if (isCompleted &&
-                                  result.qualifyingStandard != null &&
-                                  result.qualifyingStandard!.passed &&
-                                  result.qualifyingStandard!.badge
-                                      .trim()
-                                      .isNotEmpty) ...[
+                              if ((widget.barajMatch != null &&
+                                      isCompleted &&
+                                      result.qualifyingStandard != null &&
+                                      result.qualifyingStandard!.passed &&
+                                      result.qualifyingStandard!.badge
+                                          .trim()
+                                          .isNotEmpty) ||
+                                  (!isDsq &&
+                                      RegExp(r'^[ABC] Final$').hasMatch(
+                                        (result.warningNote ?? '').trim(),
+                                      ))) ...[
                                 const SizedBox(height: 4),
-                                Builder(
-                                  builder: (ctx) {
-                                    final qs = result.qualifyingStandard!;
-                                    final badgeTitle = StringUtils.toTitleCase(
-                                      qs.badge.trim(),
-                                    );
-                                    final countSuffix = qs.details.length > 1
-                                        ? ' (${qs.details.length})'
-                                        : '';
-                                    return InkWell(
-                                      onTap: () => _showQualifyingInfoSheet(
-                                        ctx,
-                                        palette,
-                                        qs,
-                                        primaryTitle,
-                                        formattedTime,
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 4,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    if (widget.barajMatch != null &&
+                                        isCompleted &&
+                                        result.qualifyingStandard != null &&
+                                        result.qualifyingStandard!.passed &&
+                                        result.qualifyingStandard!.badge
+                                            .trim()
+                                            .isNotEmpty)
+                                      Builder(
+                                        builder: (ctx) {
+                                          final qs = result.qualifyingStandard!;
+                                          final badgeTitle =
+                                              StringUtils.toTitleCase(
+                                            qs.badge.trim(),
+                                          );
+                                          final countSuffix =
+                                              qs.details.length > 1
+                                                  ? ' (${qs.details.length})'
+                                                  : '';
+                                          return InkWell(
+                                            onTap: () =>
+                                                _showQualifyingInfoSheet(
+                                              ctx,
+                                              palette,
+                                              qs,
+                                              primaryTitle,
+                                              formattedTime,
+                                            ),
+                                            borderRadius:
+                                                BorderRadius.circular(5),
+                                            child: Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 6,
+                                                vertical: 2,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: palette.statusSuccess
+                                                    .withValues(alpha: 0.12),
+                                                borderRadius:
+                                                    BorderRadius.circular(5),
+                                                border: Border.all(
+                                                  color: palette.statusSuccess
+                                                      .withValues(alpha: 0.30),
+                                                  width: 0.8,
+                                                ),
+                                              ),
+                                              child: Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Icon(
+                                                    Icons.check_circle_rounded,
+                                                    size: 11,
+                                                    color:
+                                                        palette.statusSuccess,
+                                                  ),
+                                                  const SizedBox(width: 4),
+                                                  Flexible(
+                                                    child: Text(
+                                                      '$badgeTitle$countSuffix',
+                                                      style: TextStyle(
+                                                        fontFamily: AppTextStyles
+                                                            .fontFamily,
+                                                        fontSize: 10.5,
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                        color: palette
+                                                            .statusSuccess,
+                                                      ),
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 4),
+                                                  Icon(
+                                                    Icons.info_outline_rounded,
+                                                    size: 11,
+                                                    color:
+                                                        palette.statusSuccess,
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          );
+                                        },
                                       ),
-                                      borderRadius: BorderRadius.circular(5),
-                                      child: Container(
+                                    if (!isDsq &&
+                                        RegExp(r'^[ABC] Final$').hasMatch(
+                                          (result.warningNote ?? '').trim(),
+                                        ))
+                                      Container(
                                         padding: const EdgeInsets.symmetric(
-                                          horizontal: 6,
+                                          horizontal: 7,
                                           vertical: 2,
                                         ),
                                         decoration: BoxDecoration(
-                                          color: palette.statusSuccess
+                                          color: palette.accent
                                               .withValues(alpha: 0.12),
                                           borderRadius:
-                                              BorderRadius.circular(5),
-                                          border: Border.all(
-                                            color: palette.statusSuccess
-                                                .withValues(alpha: 0.30),
-                                            width: 0.8,
+                                              BorderRadius.circular(6),
+                                        ),
+                                        child: Text(
+                                          result.warningNote!.trim(),
+                                          style: TextStyle(
+                                            fontFamily:
+                                                AppTextStyles.fontFamily,
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: palette.accent,
                                           ),
                                         ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Icon(
-                                              Icons.check_circle_rounded,
-                                              size: 11,
-                                              color: palette.statusSuccess,
-                                            ),
-                                            const SizedBox(width: 4),
-                                            Flexible(
-                                              child: Text(
-                                                '$badgeTitle$countSuffix',
-                                                style: TextStyle(
-                                                  fontFamily:
-                                                      AppTextStyles.fontFamily,
-                                                  fontSize: 10.5,
-                                                  fontWeight: FontWeight.w600,
-                                                  color: palette.statusSuccess,
-                                                ),
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                              ),
-                                            ),
-                                            const SizedBox(width: 4),
-                                            Icon(
-                                              Icons.info_outline_rounded,
-                                              size: 11,
-                                              color: palette.statusSuccess,
-                                            ),
-                                          ],
-                                        ),
                                       ),
-                                    );
-                                  },
+                                  ],
                                 ),
                               ],
                             ],
@@ -1181,6 +1238,8 @@ class _LiveResultRowState extends State<LiveResultRow> {
                         ),
                       ],
                     ),
+                  );
+                    },
                   ),
                 ),
               ),

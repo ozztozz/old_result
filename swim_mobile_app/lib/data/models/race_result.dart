@@ -53,6 +53,7 @@ class QualifyingStandard {
 class RaceResult {
   final int id;
   final String eventNo;
+  final String? round;
   final int? day;
   final String? estimatedTime;
   final int? distance;
@@ -85,6 +86,7 @@ class RaceResult {
   RaceResult({
     required this.id,
     required this.eventNo,
+    this.round,
     this.day,
     this.estimatedTime,
     this.distance,
@@ -130,6 +132,7 @@ class RaceResult {
     return RaceResult(
       id: json['id'] as int,
       eventNo: json['event_no'] as String? ?? '',
+      round: json['round'] as String?,
       day: (json['day'] as num?)?.toInt(),
       estimatedTime: json['estimated_time'] as String?,
       distance: json['distance'] as int?,

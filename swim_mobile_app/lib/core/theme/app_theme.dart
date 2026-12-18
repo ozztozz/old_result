@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'tokens/tokens.dart';
 
@@ -191,15 +192,7 @@ abstract final class AppTheme {
         ),
         shape: RoundedRectangleBorder(borderRadius: AppRadius.medium),
       ),
-      pageTransitionsTheme: const PageTransitionsTheme(
-        builders: {
-          TargetPlatform.android: _SmoothFadeSlidePageTransitionsBuilder(),
-          TargetPlatform.iOS: _SmoothFadeSlidePageTransitionsBuilder(),
-          TargetPlatform.windows: _SmoothFadeSlidePageTransitionsBuilder(),
-          TargetPlatform.macOS: _SmoothFadeSlidePageTransitionsBuilder(),
-          TargetPlatform.linux: _SmoothFadeSlidePageTransitionsBuilder(),
-        },
-      ),
+      pageTransitionsTheme: _appPageTransitionsTheme,
 
       // Tipografi
       textTheme: AppTextStyles.textTheme.apply(
@@ -218,6 +211,42 @@ abstract final class AppTheme {
 }
 
 /// Sayfa geçişlerinde yumuşak fade + hafif yatay kayma animasyonu sağlar.
+const PageTransitionsTheme _appPageTransitionsTheme = PageTransitionsTheme(
+  builders: {
+    TargetPlatform.android: kIsWeb
+        ? _NoPageTransitionsBuilder()
+        : _SmoothFadeSlidePageTransitionsBuilder(),
+    TargetPlatform.iOS: kIsWeb
+        ? _NoPageTransitionsBuilder()
+        : _SmoothFadeSlidePageTransitionsBuilder(),
+    TargetPlatform.macOS: _NoPageTransitionsBuilder(),
+    TargetPlatform.windows: _NoPageTransitionsBuilder(),
+    TargetPlatform.linux: _NoPageTransitionsBuilder(),
+    TargetPlatform.fuchsia: _NoPageTransitionsBuilder(),
+  },
+);
+
+class _NoPageTransitionsBuilder extends PageTransitionsBuilder {
+  const _NoPageTransitionsBuilder();
+
+  @override
+  Duration get transitionDuration => Duration.zero;
+
+  @override
+  Duration get reverseTransitionDuration => Duration.zero;
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    return child;
+  }
+}
+
 class _SmoothFadeSlidePageTransitionsBuilder extends PageTransitionsBuilder {
   const _SmoothFadeSlidePageTransitionsBuilder();
 

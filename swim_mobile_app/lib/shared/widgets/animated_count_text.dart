@@ -107,7 +107,7 @@ class _AnimatedCountTextState extends State<AnimatedCountText>
   @override
   Widget build(BuildContext context) {
     final disableAnimations =
-        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
     final effectiveStyle = (widget.style ?? const TextStyle()).copyWith(
       fontFeatures:

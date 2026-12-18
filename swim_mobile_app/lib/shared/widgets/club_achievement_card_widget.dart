@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
+import '../../core/utils/haptics_helper.dart';
 
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -987,6 +989,7 @@ class _ClubCardImagePreviewSheetState extends State<ClubCardImagePreviewSheet> {
     if (uri == null) return;
     final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
     if (!launched && mounted) {
+      unawaited(HapticsHelper.error());
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Görsel bağlantısı açılamadı.')),
       );

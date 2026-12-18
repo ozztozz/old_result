@@ -113,6 +113,7 @@ class LocalStartListParser:
                 "sehir": header_info.get("sehir"),
                 "tarih": header_info.get("tarih"),
                 "yaris": header_info.get("yaris"),
+                "tur": header_info.get("tur"),
                 "cinsiyet": header_info.get("cinsiyet"),
                 "mesafe": header_info.get("mesafe"),
                 "stil": header_info.get("stil"),
@@ -136,6 +137,7 @@ class LocalStartListParser:
             "sehir": None,
             "tarih": None,
             "yaris": None,
+            "tur": None,
             "cinsiyet": None,
             "mesafe": None,
             "stil": None,
@@ -192,6 +194,13 @@ class LocalStartListParser:
                         else:
                             info["stil"] = raw_stil
                     info["yaris"] = f"{info['cinsiyet']} {info['mesafe']}m {info['stil']}"
+
+            if not info["tur"] and l != info["musabaka_adi"]:
+                if not re.search(r"\b(?:m[üu]sabaka|[şs]ampiyona|se[çc]me|ligi|turnuva)\b", l, re.IGNORECASE):
+                    from sonuclar.local_resultlist_parser import extract_race_round
+                    detected_round = extract_race_round(l)
+                    if detected_round:
+                        info["tur"] = detected_round
 
         return info
 

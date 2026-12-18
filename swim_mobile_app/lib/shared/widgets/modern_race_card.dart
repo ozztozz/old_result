@@ -159,6 +159,7 @@ class ModernRaceCard extends StatelessWidget {
 
           // 4. Favori Yıldız Butonu
           GestureDetector(
+            behavior: HitTestBehavior.opaque,
             onTap: onFavoriteToggle,
             child: Icon(
               race.isFavorite ? Icons.star_rounded : Icons.star_outline_rounded,

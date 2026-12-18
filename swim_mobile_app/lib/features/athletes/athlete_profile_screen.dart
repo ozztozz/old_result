@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../core/utils/haptics_helper.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/components/ambient_canvas.dart';
 import '../../core/components/app_bottom_sheet.dart';
@@ -61,7 +62,7 @@ class AthleteProfileScreen extends StatefulWidget {
     return AppBottomSheet.show(
       context,
       builder: (sheetCtx) => SizedBox(
-        height: MediaQuery.of(sheetCtx).size.height * 0.85,
+        height: MediaQuery.sizeOf(sheetCtx).height * 0.85,
         child: AppBottomSheet(
           scrollable: false,
           child: AthleteProfileScreen(
@@ -170,6 +171,7 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
         await FavoriteAthletesService.instance.toggleFavorite(widget.athleteId);
     if (!mounted) return;
     setState(() => _isFavorite = added);
+    unawaited(added ? HapticsHelper.success() : HapticsHelper.light());
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(

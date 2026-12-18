@@ -278,6 +278,12 @@
       "languageVersion": "2.12"
     },
     {
+      "name": "haptic_feedback",
+      "rootUri": "file:///C:/Users/OZDEN/AppData/Local/Pub/Cache/hosted/pub.dev/haptic_feedback-0.6.5",
+      "packageUri": "lib/",
+      "languageVersion": "3.0"
+    },
+    {
       "name": "hooks",
       "rootUri": "file:///C:/Users/OZDEN/AppData/Local/Pub/Cache/hosted/pub.dev/hooks-2.0.2",
       "packageUri": "lib/",

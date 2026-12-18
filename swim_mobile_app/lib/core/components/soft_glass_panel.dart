@@ -349,11 +349,10 @@ class _SoftGlassPanelState extends State<SoftGlassPanel> {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final media = MediaQuery.maybeOf(context);
-    final disableMotion = media?.disableAnimations ?? false;
+    final disableMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     final reducedTransparency = widget.reduceTransparency ||
         SoftGlassPanel.forceReduceTransparency ||
-        (media?.highContrast ?? false);
+        (MediaQuery.maybeHighContrastOf(context) ?? false);
     final topHighlightAlpha =
         reducedTransparency ? null : _topHighlightAlpha(palette);
 

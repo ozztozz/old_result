@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../../core/components/soft_glass_panel.dart';
 import '../../core/theme/tokens/tokens.dart';
+import '../../core/utils/haptics_helper.dart';
 import '../../core/utils/responsive.dart';
 
 /// TYF Yüzme Sonuçları — Yüzen Yarı Saydam Cam Navigasyon Kabuğu
@@ -108,7 +111,10 @@ class AppScaffold extends StatelessWidget {
     return NavigationRail(
       extended: extended,
       selectedIndex: currentIndex,
-      onDestinationSelected: onNavigationChanged,
+      onDestinationSelected: (index) {
+        unawaited(HapticsHelper.light());
+        onNavigationChanged(index);
+      },
       backgroundColor: palette.navFill,
       indicatorColor: activeBg,
       indicatorShape: RoundedRectangleBorder(
@@ -212,7 +218,10 @@ class AppScaffold extends StatelessWidget {
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          onTap: () => onNavigationChanged(index),
+          onTap: () {
+            unawaited(HapticsHelper.light());
+            onNavigationChanged(index);
+          },
           borderRadius: BorderRadius.circular(12),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 220),

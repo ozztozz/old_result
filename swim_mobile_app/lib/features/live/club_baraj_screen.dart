@@ -157,6 +157,7 @@ class _ClubBarajScreenState extends State<ClubBarajScreen> {
   }
 
   Future<void> _openClubPicker() async {
+    FocusManager.instance.primaryFocus?.unfocus();
     await ClubSelectionSheet.show(
       context,
       availableClubs: widget.availableClubs,
@@ -480,6 +481,7 @@ class _ClubBarajScreenState extends State<ClubBarajScreen> {
       child: InkWell(
         borderRadius: AppRadius.cardRadius,
         onTap: () {
+          FocusManager.instance.primaryFocus?.unfocus();
           AppBottomSheet.show(
             context,
             builder: (_) => _buildAthleteBarajSheet(context, palette, athlete),

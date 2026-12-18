@@ -536,6 +536,7 @@ class _MeetSearchScreenState extends State<MeetSearchScreen> {
                       _clubController.text.trim().isEmpty) ...[
                     AppSpacing.vSm,
                     GestureDetector(
+                      behavior: HitTestBehavior.opaque,
                       onTap: () {
                         final selectedName =
                             (SelectedClubService.instance.clubName ?? '').trim();

@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../core/utils/haptics_helper.dart';
+import '../../core/utils/ui_essentials.dart';
 
 import '../../core/components/empty_state_widget.dart';
 import '../../core/components/soft_glass_panel.dart';
@@ -228,6 +230,7 @@ class _ClubLiveScreenState extends State<ClubLiveScreen>
       );
     } catch (_) {
       if (!mounted) return;
+      unawaited(HapticsHelper.error());
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Müsabaka kulüp verileri yüklenemedi.'),
@@ -425,7 +428,12 @@ class _ClubLiveScreenState extends State<ClubLiveScreen>
       },
       child: ListView.separated(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          4,
+          16,
+          BottomPadding.of(context, minimum: 24),
+        ),
         itemCount: _clubMeets.length,
         separatorBuilder: (_, __) => const SizedBox(height: 10),
         itemBuilder: (context, index) {

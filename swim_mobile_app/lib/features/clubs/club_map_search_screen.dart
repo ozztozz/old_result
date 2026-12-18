@@ -7,6 +7,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import '../../core/components/soft_glass_panel.dart';
 import '../../core/theme/tokens/tokens.dart';
+import '../../core/utils/haptics_helper.dart';
 import '../../core/utils/string_utils.dart';
 import '../../data/models/athlete.dart';
 import '../../data/models/meet.dart';
@@ -116,6 +117,7 @@ class _ClubMapSearchScreenState extends State<ClubMapSearchScreen> {
       final enabled = await Geolocator.isLocationServiceEnabled();
       if (!enabled) {
         if (!silent && mounted) {
+          unawaited(HapticsHelper.warning());
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('Konum servisi kapalı.')),
           );
@@ -129,6 +131,7 @@ class _ClubMapSearchScreenState extends State<ClubMapSearchScreen> {
       if (perm == LocationPermission.denied ||
           perm == LocationPermission.deniedForever) {
         if (!silent && mounted) {
+          unawaited(HapticsHelper.warning());
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('Konum izni gerekli.')),
           );
@@ -147,6 +150,7 @@ class _ClubMapSearchScreenState extends State<ClubMapSearchScreen> {
       _mapController.move(point, 12.5);
     } catch (_) {
       if (!silent && mounted) {
+        unawaited(HapticsHelper.error());
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Konum alınamadı.')),
         );
@@ -343,7 +347,7 @@ class _ClubMapSearchScreenState extends State<ClubMapSearchScreen> {
             Positioned(
               left: 16,
               right: 16,
-              bottom: 24 + MediaQuery.of(context).padding.bottom,
+              bottom: 24 + MediaQuery.paddingOf(context).bottom,
               child: SoftGlassPanel(
                 level: 1,
                 borderRadius: BorderRadius.circular(18),
@@ -518,6 +522,7 @@ class _ClubMapSearchScreenState extends State<ClubMapSearchScreen> {
               height: 40,
               alignment: Alignment.center,
               child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
                 onTap: () {
                   _mapController.move(
                     center,

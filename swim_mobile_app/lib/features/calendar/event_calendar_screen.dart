@@ -185,6 +185,7 @@ class _EventCalendarScreenState extends State<EventCalendarScreen>
       return;
     }
 
+    FocusManager.instance.primaryFocus?.unfocus();
     showModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
@@ -410,6 +411,8 @@ class _EventCalendarScreenState extends State<EventCalendarScreen>
                         if (_cities.isNotEmpty) ...[
                           const SizedBox(width: 10),
                           PopupMenuButton<String>(
+                            onOpened: () =>
+                                FocusManager.instance.primaryFocus?.unfocus(),
                             onSelected: (val) {
                               setState(() => _selectedCity = val);
                               _loadCalendar();

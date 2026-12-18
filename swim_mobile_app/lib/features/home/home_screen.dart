@@ -729,11 +729,13 @@ class _HomeScreenState extends State<HomeScreen>
       },
     );
 
-    final isFourCol = context.screenWidth >= 720;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isFourCol = constraints.maxWidth >= 720;
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: isFourCol
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: isFourCol
           ? Row(
               children: [
                 Expanded(child: barajlarCard),
@@ -764,6 +766,8 @@ class _HomeScreenState extends State<HomeScreen>
                 ),
               ],
             ),
+        );
+      },
     );
   }
 

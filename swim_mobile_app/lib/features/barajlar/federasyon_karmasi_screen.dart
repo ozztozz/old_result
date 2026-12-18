@@ -348,6 +348,7 @@ class _FederasyonKarmasiScreenState extends State<FederasyonKarmasiScreen>
     required VoidCallback onTap,
   }) {
     return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 40),

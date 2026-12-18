@@ -1,5 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../../core/theme/swim_theme.dart';
+import '../../core/utils/haptics_helper.dart';
+import '../../core/utils/ui_essentials.dart';
 import '../../data/models/race_result.dart';
 import 'live_result_row.dart';
 import 'status_badge.dart';
@@ -29,6 +33,7 @@ class _ComponentGalleryScreenState extends State<ComponentGalleryScreen> {
             IconButton(
               icon: const Icon(Icons.info_outline),
               onPressed: () {
+                unawaited(HapticsHelper.light());
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(content: Text('WCAG AA Uyumlu Yüzme Tasarım Sistemi')),
                 );
@@ -37,7 +42,9 @@ class _ComponentGalleryScreenState extends State<ComponentGalleryScreen> {
           ],
         ),
         body: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(16).copyWith(
+            bottom: BottomPadding.of(context, minimum: 16),
+          ),
           children: [
             // 1. Dinamik Yazı Boyutu Testi (Accessibility Slider)
             Card(

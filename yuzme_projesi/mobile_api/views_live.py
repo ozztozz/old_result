@@ -507,7 +507,7 @@ def build_live_meet_snapshot(live: CanliYaris, version: int = 0) -> dict:
         }
 
     only_fields = [
-        'id', 'event_id', 'yaris_no', 'gun', 'tahmini_saat', 'mesafe', 'stil', 'cinsiyet', 'seri', 'kulvar', 'sira',
+        'id', 'event_id', 'yaris_no', 'tur', 'gun', 'tahmini_saat', 'mesafe', 'stil', 'cinsiyet', 'seri', 'kulvar', 'sira',
         'derece', 'derece_saniye', 'giris_derecesi', 'puan', 'baraj', 'uyari_notu',
         'hesaplanan_yas', 'sporcu_yas', 'yas_grubu',
         'sporcu_id', 'sporcu__sporcu_adi', 'sporcu__dogum_yili',
@@ -536,11 +536,21 @@ def build_live_meet_snapshot(live: CanliYaris, version: int = 0) -> dict:
             eno = fallback_eno_by_combo[combo_key]
         row_eno_by_id[r.id] = eno
 
+    rounds_by_eno = defaultdict(set)
+    for r in results_raw:
+        eno = row_eno_by_id[r.id]
+        tur_str = (getattr(r, 'tur', None) or '').strip()
+        if eno and tur_str:
+            rounds_by_eno[eno].add(tur_str)
+
     event_prog_map = {}
     grouped = defaultdict(list)
     for r in results_raw:
         eno = row_eno_by_id[r.id]
-        grouped[eno].append(r)
+        tur_str = (getattr(r, 'tur', None) or '').strip()
+        has_multi_round = len(rounds_by_eno.get(eno, ())) > 1
+        gkey = f"{eno}::{tur_str}" if (has_multi_round and tur_str) else eno
+        grouped[gkey].append(r)
         if not eno:
             continue
 
@@ -553,7 +563,7 @@ def build_live_meet_snapshot(live: CanliYaris, version: int = 0) -> dict:
         gender = (r.cinsiyet or '').strip()
         age_grp = (r.yas_grubu or '').strip()
 
-        entry = event_prog_map.get(eno)
+        entry = event_prog_map.get(gkey)
         if entry is None:
             title_parts = []
             if dist:
@@ -561,8 +571,11 @@ def build_live_meet_snapshot(live: CanliYaris, version: int = 0) -> dict:
             if stil:
                 title_parts.append(stil)
             name_str = " ".join(title_parts) if title_parts else "Yarış"
-            event_prog_map[eno] = {
+            if tur_str and has_multi_round:
+                name_str = f"{name_str} ({tur_str})"
+            event_prog_map[gkey] = {
                 'event_no': eno,
+                'round': tur_str or None,
                 'day': gun_val,
                 'estimated_time': est_time,
                 'name': name_str,
@@ -591,10 +604,16 @@ def build_live_meet_snapshot(live: CanliYaris, version: int = 0) -> dict:
                 entry['stroke_label'] = stil
 
     events_prog = list(event_prog_map.values())
+    def _round_session_rank(rnd: Optional[str]) -> int:
+        r_low = (rnd or '').strip().lower()
+        if r_low in ('hızlı seri', 'yarı final', 'b final', 'a final', 'final', 'swim-off'):
+            return 1
+        return 0
+
     try:
-        events_prog.sort(key=lambda x: int(x['event_no']) if x['event_no'].isdigit() else 9999)
+        events_prog.sort(key=lambda x: (x.get('day') or 999, _round_session_rank(x.get('round')), int(x['event_no']) if x['event_no'].isdigit() else 9999, x.get('round') or ''))
     except Exception:
-        events_prog.sort(key=lambda x: x['name'])
+        events_prog.sort(key=lambda x: (x.get('day') or 999, _round_session_rank(x.get('round')), x['name'], x.get('round') or ''))
 
     ordered_results = []
     for eno in sorted(grouped.keys(), key=lambda x: _parse_leading_int(x, default=999999)):
@@ -653,6 +672,7 @@ def build_live_meet_snapshot(live: CanliYaris, version: int = 0) -> dict:
         )
         if not serialized.get('event_no'):
             serialized['event_no'] = row_eno_by_id.get(r.id, '')
+        serialized['round'] = (getattr(r, 'tur', None) or '').strip() or None
         feed_data.append(serialized)
 
     return {

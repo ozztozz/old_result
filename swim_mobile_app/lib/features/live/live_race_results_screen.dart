@@ -58,6 +58,7 @@ class LiveRaceResultsScreen extends StatefulWidget {
     String? selectedBarajName,
     List<BarajRule> selectedBarajRules = const [],
   }) {
+    FocusManager.instance.primaryFocus?.unfocus();
     return AppBottomSheet.show<void>(
       context,
       builder: (ctx) => DraggableScrollableSheet(
@@ -180,7 +181,12 @@ class _LiveRaceResultsScreenState extends State<LiveRaceResultsScreen> {
           eventNo: widget.event.eventNo,
           cacheVersion: cacheVersion,
         );
-        list = List<RaceResult>.from(feed.results);
+        final targetRound = widget.event.round?.trim();
+        list = List<RaceResult>.from(
+          targetRound != null && targetRound.isNotEmpty
+              ? feed.results.where((r) => (r.round ?? '').trim() == targetRound)
+              : feed.results,
+        );
       } else if (widget.live.meetId != null) {
         final collected = <RaceResult>[];
         for (var page = 1; page <= 5; page++) {
@@ -464,7 +470,7 @@ class _LiveRaceResultsScreenState extends State<LiveRaceResultsScreen> {
             ? (AppSpacing.lg + MediaQuery.viewPaddingOf(context).bottom)
             : (64 +
                 AppSpacing.md +
-                MediaQuery.of(context).padding.bottom +
+                MediaQuery.paddingOf(context).bottom +
                 AppSpacing.lg),
       ),
       itemCount: itemBuilders.length,
@@ -696,6 +702,7 @@ class _LiveRaceResultsScreenState extends State<LiveRaceResultsScreen> {
             child: Padding(
               padding: EdgeInsets.only(right: tab.$1 == 0 ? 8 : 0),
               child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
                 onTap: () {
                   if (_detailTabIndex != tab.$1) {
                     HapticFeedback.selectionClick();

@@ -96,7 +96,7 @@ from sonuclar.turkish_names import standardize_turkish_athlete_name
 from sonuclar.club_sync import sync_event_athlete_clubs
 from sonuclar.fina_calculator import calculate_fina_points, detect_course
 from sonuclar.local_startlist_parser import LocalStartListParser
-from sonuclar.local_resultlist_parser import LocalResultListParser
+from sonuclar.local_resultlist_parser import LocalResultListParser, extract_race_round
 from sonuclar.local_baraj_parser import (
     fetch_and_parse_reglaman_barajlar,
     evaluate_baraj_for_result,
@@ -660,15 +660,16 @@ class LocalLiveEngine:
             m_tab_gun = re.match(r"^tab-gun(\d+)$", tab_id, re.IGNORECASE)
             tab_gun = int(m_tab_gun.group(1)) if m_tab_gun else None
 
-            cols = [c.get_text(strip=True) for c in tr.find_all(["td", "th"])]
-            if not (cols and cols[0].isdigit()):
+            cols = [c.get_text(" ", strip=True) for c in tr.find_all(["td", "th"])]
+            m_col0 = re.match(r"^(\d{1,3})(?:\s*\d{2}:\d{2})?$", cols[0]) if cols else None
+            if not m_col0:
                 row_txt = " ".join(cols)
                 m_row_gun = re.search(r"\b(\d+)\.\s*G[ÜU]N\b", row_txt, re.IGNORECASE)
                 if m_row_gun:
                     current_gun = int(m_row_gun.group(1))
                 continue
 
-            row_yno = cols[0]
+            row_yno = m_col0.group(1)
             row_gun = tab_gun if tab_gun is not None else current_gun
             for a in tr.find_all("a", href=True):
                 ch = a["href"].split("?")[0].strip()
@@ -699,7 +700,7 @@ class LocalLiveEngine:
             hint = ""
             tr = a.find_parent("tr")
             if tr:
-                cols = [c.get_text(strip=True) for c in tr.find_all(["td", "th"])]
+                cols = [c.get_text(" ", strip=True) for c in tr.find_all(["td", "th"])]
                 hint = " | ".join([c for c in cols if c and c not in ["Start List.", "Sonuçlar"]])
 
             m_id = re.search(r"\d+", fname)
@@ -717,6 +718,7 @@ class LocalLiveEngine:
                 "hint": hint,
                 "yaris_no": str(yaris_no),
                 "gun": pdf_gun_map.get(fname) or pdf_gun_map.get(file_id),
+                "tur": extract_race_round(hint),
             })
 
         plain_text = soup.get_text("\n", strip=True)
@@ -1373,6 +1375,7 @@ class LocalLiveEngine:
         yaris_no = str(item.get("yaris_no") or parsed.get("yaris_no") or "")
         raw_gun = item.get("gun")
         gun = int(raw_gun) if raw_gun is not None and str(raw_gun).isdigit() else None
+        tur_val = (item.get("tur") or parsed.get("tur") or "").strip() or None
         is_bayrak = bool("bayrak" in (stil or "").lower() or "4x" in (str(parsed.get("yaris") or "")).lower())
 
         dosya_turu_str = "START_LISTESI" if doc_type == "start_listesi" else "SONUC_LISTESI"
@@ -1382,6 +1385,7 @@ class LocalLiveEngine:
             "dosya_turu": dosya_turu_str,
             "yaris_no": yaris_no,
             "gun": gun,
+            "tur": tur_val,
             "tahmini_saat": parsed.get("tahmini_saat") or None,
             "mesafe": mesafe,
             "stil": stil,
@@ -1542,6 +1546,8 @@ class LocalLiveEngine:
                 ).select_related("sporcu", "kulup", "sporcu__birincil_kulup")
                 if yaris_no:
                     pre_qs = pre_qs.filter(Q(yaris_no=yaris_no) | Q(yaris_no="") | Q(yaris_no__isnull=True))
+                if tur_val:
+                    pre_qs = pre_qs.filter(Q(tur=tur_val) | Q(tur="") | Q(tur__isnull=True))
                 if doc_type == "start_listesi":
                     res_counterpart = re.sub(r"^StartList_", "ResultList_", filename, flags=re.IGNORECASE)
                     pre_qs = pre_qs.filter(
@@ -1620,7 +1626,7 @@ class LocalLiveEngine:
                             m_key = normalize_tr(row.sporcu_maskeli, keep_asterisks=True)
                             if m_key:
                                 cross_by_masked.setdefault(m_key, []).append(cand_tuple)
-                        if row.kulvar:
+                        if row.kulvar is not None:
                             if s_num and (s_num, row.kulvar) not in cross_unmasked:
                                 cross_unmasked[(s_num, row.kulvar)] = (
                                     row.sporcu,
@@ -1922,6 +1928,7 @@ class LocalLiveEngine:
                         defaults_dict = {
                             "yaris_no": yaris_no,
                             "gun": gun,
+                            "tur": tur_val,
                             "tahmini_saat": s.get("tahmini_saat") or None,
                             "dosya_adi": filename,
                             "kulup": club,
@@ -1949,6 +1956,7 @@ class LocalLiveEngine:
                         defaults_dict = {
                             "yaris_no": yaris_no,
                             "gun": gun,
+                            "tur": tur_val,
                             "dosya_adi": filename,
                             "kulup": club,
                             "derece": final_derece,
@@ -1966,7 +1974,10 @@ class LocalLiveEngine:
                             reason = s.get("notlar") or ""
                             defaults_dict["uyari_notu"] = f"{durum_val} - {reason}".strip(" -")
                         else:
-                            defaults_dict["uyari_notu"] = ""
+                            final_kodu = (s.get("final_kodu") or "").strip().upper()
+                            defaults_dict["uyari_notu"] = (
+                                f"{final_kodu} Final" if final_kodu in ("A", "B", "C") else ""
+                            )
                             if baraj_note:
                                 defaults_dict["baraj"] = baraj_note[:50]
                             elif yaris.barajlar and derece_sn and not is_bayrak:
@@ -1991,6 +2002,8 @@ class LocalLiveEngine:
                     }
                     if yaris_no:
                         lookup_dict["yaris_no"] = yaris_no
+                    if tur_val:
+                        lookup_dict["tur"] = tur_val
 
                     existing = None
                     if not is_relay_entry:

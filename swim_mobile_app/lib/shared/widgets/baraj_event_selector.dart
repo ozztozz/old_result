@@ -432,7 +432,7 @@ class BarajEventSelector extends StatelessWidget {
         return SafeArea(
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              maxHeight: MediaQuery.of(ctx).size.height * 0.72,
+              maxHeight: MediaQuery.sizeOf(ctx).height * 0.72,
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,

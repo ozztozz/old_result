@@ -86,7 +86,7 @@
                     <option value="">🏆 Tüm Müsabaka (Genel Özet)</option>
                     {% for y in yaris_programi %}
                         <option value="{{ y.yaris_no }}" {% if secili_yaris_no == y.yaris_no %}selected{% endif %}>
-                            Yarış #{{ y.yaris_no }}: {{ y.mesafe }}m {{ y.stil }} ({{ y.cinsiyet }}{% if y.yas_grubu %}, {{ y.yas_grubu }}{% endif %}) - {{ y.toplam }} sporcu
+                            Yarış #{{ y.yaris_no }}: {{ y.mesafe }}m {{ y.stil }}{% if y.tur %} [{{ y.tur }}]{% endif %} ({{ y.cinsiyet }}{% if y.yas_grubu %}, {{ y.yas_grubu }}{% endif %}) - {{ y.toplam }} sporcu
                         </option>
                     {% endfor %}
                 </select>

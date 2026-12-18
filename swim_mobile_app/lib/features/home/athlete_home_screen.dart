@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/components/ambient_canvas.dart';
+import '../../core/utils/ui_essentials.dart';
 import '../../core/components/app_bottom_sheet.dart';
 import '../../core/components/app_skeleton.dart';
 import '../../core/components/empty_state_widget.dart';
@@ -281,7 +282,7 @@ class _AthleteHomeScreenState extends State<AthleteHomeScreen> {
                           horizontalPadding,
                           AppSpacing.md,
                           horizontalPadding,
-                          110,
+                          90 + BottomPadding.of(context, minimum: 20),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -429,7 +430,7 @@ class _AthleteHomeScreenState extends State<AthleteHomeScreen> {
       builder: (sheetCtx) {
         final palette = sheetCtx.palette;
         return SizedBox(
-          height: MediaQuery.of(sheetCtx).size.height * 0.85,
+          height: MediaQuery.sizeOf(sheetCtx).height * 0.85,
           child: AppBottomSheet(
             scrollable: false,
             child: Column(
@@ -531,8 +532,10 @@ class _AthleteHomeScreenState extends State<AthleteHomeScreen> {
       },
     );
 
-    if (context.screenWidth >= 720) {
-      return Row(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth >= 720) {
+          return Row(
         children: [
           Expanded(child: pbCard),
           const SizedBox(width: 12),
@@ -563,6 +566,8 @@ class _AthleteHomeScreenState extends State<AthleteHomeScreen> {
           ],
         ),
       ],
+    );
+      },
     );
   }
 

@@ -822,7 +822,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
           AppSpacing.s20,
           AppSpacing.lg,
           AppSpacing.s20,
-          64 + AppSpacing.md + MediaQuery.of(context).padding.bottom + AppSpacing.lg,
+          64 + AppSpacing.md + MediaQuery.paddingOf(context).bottom + AppSpacing.lg,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,

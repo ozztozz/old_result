@@ -72,7 +72,7 @@
     <!-- Mobilde ve Masaüstünde Sıfır Kaydırma ile Liste Düzeni -->
     <div class="swim-divide">
         {% for y in yaris_programi %}
-        <div hx-get="{% url 'sonuclar:musabaka_detay' event.id %}?yaris_no={{ y.no }}&target=modalContent{% if secili_kulup %}&kulup={{ secili_kulup }}{% endif %}{% if secili_durum %}&durum={{ secili_durum }}{% endif %}" 
+        <div hx-get="{% url 'sonuclar:musabaka_detay' event.id %}?yaris_no={{ y.no }}{% if y.tur %}&tur={{ y.tur|urlencode }}{% endif %}&target=modalContent{% if secili_kulup %}&kulup={{ secili_kulup }}{% endif %}{% if secili_durum %}&durum={{ secili_durum }}{% endif %}" 
              hx-target="#yarisSonuclarModalContent" 
              data-swim-modal="#yarisSonuclarModal"
              class="swim-mobile-card flex justify-between items-center gap-3 cursor-pointer">
@@ -87,6 +87,9 @@
                     <!-- Mesafe & Stil -->
                     <div class="font-bold swim-text-main text-sm sm:text-base truncate flex items-center gap-1.5">
                         <span>{{ y.mesafe }}m {{ y.stil }}</span>
+                        {% if y.tur %}
+                            <span class="swim-badge swim-badge-neutral text-[0.68rem] px-1.5 py-0 font-medium">{{ y.tur }}</span>
+                        {% endif %}
                         <span class="swim-text-primary text-xs font-normal hidden sm:inline">&bull; Sonuçları Gör &rarr;</span>
                     </div>
                     <!-- Kategori & Cinsiyet -->

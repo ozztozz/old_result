@@ -95,29 +95,24 @@ class ThemePickerSheet extends StatelessWidget {
               AppSpacing.vMd,
 
               // Tema Kartları Izgarası
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  final crossAxisCount = constraints.maxWidth >= 520 ? 3 : 2;
-                  return GridView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: AppThemePreset.values.length,
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: crossAxisCount,
-                      crossAxisSpacing: AppSpacing.s12,
-                      mainAxisSpacing: AppSpacing.s12,
-                      childAspectRatio: 1.08,
-                    ),
-                    itemBuilder: (context, index) {
-                      final preset = AppThemePreset.values[index];
-                      final isSelected = preset == activePreset;
-                      return _ThemePresetCard(
-                        preset: preset,
-                        isSelected: isSelected,
-                        palette: palette,
-                        onTap: () => ThemeService.instance.setPreset(preset),
-                      );
-                    },
+              GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: AppThemePreset.values.length,
+                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                  maxCrossAxisExtent: 220,
+                  crossAxisSpacing: AppSpacing.s12,
+                  mainAxisSpacing: AppSpacing.s12,
+                  childAspectRatio: 1.08,
+                ),
+                itemBuilder: (context, index) {
+                  final preset = AppThemePreset.values[index];
+                  final isSelected = preset == activePreset;
+                  return _ThemePresetCard(
+                    preset: preset,
+                    isSelected: isSelected,
+                    palette: palette,
+                    onTap: () => ThemeService.instance.setPreset(preset),
                   );
                 },
               ),

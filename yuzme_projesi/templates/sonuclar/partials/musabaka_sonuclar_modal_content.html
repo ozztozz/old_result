@@ -8,6 +8,11 @@
                 <h3 class="text-base sm:text-lg font-bold text-white tracking-wide">
                     {{ secili_yaris_detay.mesafe }}m {{ secili_yaris_detay.stil }}
                 </h3>
+                {% if secili_yaris_detay.tur %}
+                    <span class="swim-badge swim-badge-neutral text-xs font-semibold px-2 py-0.5">
+                        {{ secili_yaris_detay.tur }}
+                    </span>
+                {% endif %}
                 {% if secili_yaris_detay.cinsiyet %}
                     <span class="swim-badge swim-badge-neutral text-xs font-semibold px-2 py-0.5">
                         <i class="bi bi-gender-ambiguous me-1"></i>{{ secili_yaris_detay.cinsiyet }}
@@ -356,11 +361,14 @@
                                                 <span class="swim-text-subtle">-</span>
                                             {% endif %}
                                         </td>
-                                        <!-- Baraj -->
+                                        <!-- Baraj / Final -->
                                         <td class="swim-td text-right whitespace-nowrap">
+                                            {% if r.uyari_notu == 'A Final' or r.uyari_notu == 'B Final' or r.uyari_notu == 'C Final' %}
+                                                <span class="swim-badge swim-badge-primary text-xs">{{ r.uyari_notu }}</span>
+                                            {% endif %}
                                             {% if r.baraj and r.baraj != '-' and r.baraj|upper != 'HAYIR' and r.baraj|upper != 'GEÇMEDİ' and r.baraj|upper != 'GECMEDI' and r.baraj|upper != 'YOK' %}
                                                 <span class="swim-badge swim-badge-success text-xs">{{ r.baraj }}</span>
-                                            {% else %}
+                                            {% elif r.uyari_notu != 'A Final' and r.uyari_notu != 'B Final' and r.uyari_notu != 'C Final' %}
                                                 <span class="swim-text-subtle">-</span>
                                             {% endif %}
                                         </td>

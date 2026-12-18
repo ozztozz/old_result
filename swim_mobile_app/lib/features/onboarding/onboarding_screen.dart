@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../core/utils/ui_essentials.dart';
 
 import '../../core/components/ambient_canvas.dart';
 import '../../core/components/empty_state_widget.dart';
@@ -192,6 +193,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       backgroundColor: palette.background,
       body: AmbientBackground(
         child: SafeArea(
+          bottom: false,
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 560),
@@ -273,9 +275,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
     return SingleChildScrollView(
       key: const ValueKey('role-selection'),
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.lg,
-        vertical: AppSpacing.lg,
+      padding: EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.lg,
+        AppSpacing.lg,
+        BottomPadding.of(context, minimum: AppSpacing.lg),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -586,6 +590,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
     return ListView.separated(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      padding: EdgeInsets.only(bottom: BottomPadding.of(context, minimum: AppSpacing.lg)),
       itemCount: itemCount,
       separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.sm),
       itemBuilder: (context, index) {

@@ -137,7 +137,7 @@ class _MeetClubCardsScreenState extends State<MeetClubCardsScreen> {
                   AppSpacing.md,
                 ),
                 child: SizedBox(
-                  height: MediaQuery.of(ctx).size.height * 0.65,
+                  height: MediaQuery.sizeOf(ctx).height * 0.65,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -163,6 +163,8 @@ class _MeetClubCardsScreenState extends State<MeetClubCardsScreen> {
                       AppSpacing.vSm,
                       Expanded(
                         child: ListView.separated(
+                          keyboardDismissBehavior:
+                              ScrollViewKeyboardDismissBehavior.onDrag,
                           itemCount: filtered.length,
                           separatorBuilder: (_, __) => Divider(height: 1, color: palette.divider),
                           itemBuilder: (_, i) {
@@ -247,7 +249,10 @@ class _MeetClubCardsScreenState extends State<MeetClubCardsScreen> {
                     actions: [
                       GestureDetector(
                         behavior: HitTestBehavior.opaque,
-                        onTap: () => ClubCardsMetricGuideSheet.show(context),
+                        onTap: () {
+                          FocusManager.instance.primaryFocus?.unfocus();
+                          ClubCardsMetricGuideSheet.show(context);
+                        },
                         child: Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: AppSpacing.s12,

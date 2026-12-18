@@ -52,7 +52,7 @@ class AppDialog extends StatelessWidget {
       ),
       transitionBuilder: (dialogContext, animation, _, child) {
         final disableAnimations =
-            MediaQuery.maybeOf(dialogContext)?.disableAnimations ?? false;
+            MediaQuery.maybeDisableAnimationsOf(dialogContext) ?? false;
         final fadeCurve = CurvedAnimation(
           parent: animation,
           curve: Curves.easeOutCubic,

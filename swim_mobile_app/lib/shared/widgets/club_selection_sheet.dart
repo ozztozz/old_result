@@ -223,6 +223,8 @@ class _ClubSelectionSheetState extends State<ClubSelectionSheet> {
                     ),
                   )
                 : ListView.separated(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
                     padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
                     itemCount: clubs.length,
                     separatorBuilder: (_, __) => Divider(

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/components/empty_state_widget.dart';
+import '../../core/utils/ui_essentials.dart';
 import '../../core/components/soft_glass_panel.dart';
 import '../../core/theme/tokens/tokens.dart';
 import '../../data/models/baraj_rule.dart';
@@ -425,11 +426,11 @@ class _BarajlarScreenState extends State<BarajlarScreen> {
                                     builder: (context, constraints) {
                                       if (constraints.maxWidth < 720) {
                                         return ListView.builder(
-                                          padding: const EdgeInsets.fromLTRB(
+                                          padding: EdgeInsets.fromLTRB(
                                             16,
                                             4,
                                             16,
-                                            28,
+                                            BottomPadding.of(context, minimum: 28),
                                           ),
                                           itemCount: strokes.length,
                                           itemBuilder: (context, idx) {
@@ -455,11 +456,11 @@ class _BarajlarScreenState extends State<BarajlarScreen> {
                                       return SingleChildScrollView(
                                         physics:
                                             const AlwaysScrollableScrollPhysics(),
-                                        padding: const EdgeInsets.fromLTRB(
+                                        padding: EdgeInsets.fromLTRB(
                                           16,
                                           4,
                                           16,
-                                          28,
+                                          BottomPadding.of(context, minimum: 28),
                                         ),
                                         child: Wrap(
                                           spacing: spacing,

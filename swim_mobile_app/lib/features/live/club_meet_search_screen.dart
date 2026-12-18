@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../core/utils/haptics_helper.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/components/empty_state_widget.dart';
@@ -142,6 +143,7 @@ class _ClubMeetSearchScreenState extends State<ClubMeetSearchScreen> {
   }
 
   Future<void> _openClubPicker() async {
+    FocusManager.instance.primaryFocus?.unfocus();
     await ClubSelectionSheet.show(
       context,
       availableClubs: widget.availableClubs,
@@ -236,6 +238,7 @@ class _ClubMeetSearchScreenState extends State<ClubMeetSearchScreen> {
       );
     } catch (_) {
       if (!mounted) return;
+      unawaited(HapticsHelper.error());
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Müsabaka kulüp sonuçları yüklenemedi.'),

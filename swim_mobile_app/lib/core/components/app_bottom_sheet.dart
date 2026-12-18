@@ -21,7 +21,7 @@ class AppBottomSheet extends StatelessWidget {
   }) {
     final palette = context.palette;
     final disableAnimations =
-        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
     return showModalBottomSheet<T>(
       context: context,
@@ -43,10 +43,10 @@ class AppBottomSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final disableAnimations =
-        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-    final maxHeight = MediaQuery.of(context).size.height * 0.85;
-    final bottomInset = MediaQuery.of(context).padding.bottom;
-    final viewInsetsBottom = MediaQuery.of(context).viewInsets.bottom;
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final maxHeight = MediaQuery.sizeOf(context).height * 0.85;
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final viewInsetsBottom = MediaQuery.viewInsetsOf(context).bottom;
 
     final bodyContent = scrollable
         ? Flexible(

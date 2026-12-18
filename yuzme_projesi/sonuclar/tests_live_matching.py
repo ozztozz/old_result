@@ -590,6 +590,159 @@ class StartResultMatchingTests(TransactionTestCase):
         self.assertEqual(row_res.yaris_no, "1")
         self.assertEqual(row_res.derece, "35.90")
 
+    def test_rankless_1500m_multiline_splits_and_points_parsed(self):
+        from sonuclar.local_resultlist_parser import LocalResultListParser
+
+        rl_parser = LocalResultListParser()
+        header = {"stil": "Serbest", "yaris": "Kadınlar 1500m Serbest"}
+        lines = [
+            "K/S", "Sporcu", "D.Yılı", "Derece", "Aqua",
+            "0/2", "2014", "598", "enekşnur *u u**u*", "Yıldırım Belediyesi Jimnastik S.K.", "18:54.26",
+            "50m 31.47 | 100m 1:06.10 | 150m 1:41.29 | 200m 2:16.68 | 250m 2:52.20 | 300m 3:27.75 |",
+            "350m 4:03.22 | 400m 4:39.05 | 450m 5:14.84 | 500m 5:50.73 | 550m 6:26.86 | 600m 7:03.11",
+            "| 650m 7:39.41 | 700m 8:15.92 | 750m 8:52.52 | 800m 9:29.32 | 850m 10:05.93 | 900m",
+            "10:42.78 | 950m 11:19.43 | 1000m 11:56.48 | 1050m 12:33.32 | 1100m 13:10.34 | 1150m",
+            "13:47.83 | 1200m 14:24.88 | 1250m 15:03.37 | 1300m 15:41.15 | 1350m 16:18.74 | 1400m",
+            "16:56.09 | 1450m 17:32.91 | 1500m 18:54.26",
+        ]
+        res = rl_parser._extract_results([lines], header)
+        self.assertEqual(len(res), 1)
+        row = res[0]
+        self.assertEqual(row["kulvar"], 0)
+        self.assertEqual(row["seri"], 2)
+        self.assertEqual(row["puan"], 598)
+        self.assertEqual(row["kulup"], "Yıldırım Belediyesi Jimnastik S.K.")
+        self.assertIsNotNone(row["ara_dereceler"])
+        self.assertEqual(len(row["ara_dereceler"]), 30)
+        self.assertEqual(row["ara_dereceler"]["50m"], "31.47")
+        self.assertEqual(row["ara_dereceler"]["650m"], "7:39.41")
+        self.assertEqual(row["ara_dereceler"]["900m"], "10:42.78")
+        self.assertEqual(row["ara_dereceler"]["1500m"], "18:54.26")
+
+    def test_lane_zero_cross_matching_and_splits_saved(self):
+        self._run_prefetched(
+            "StartList_2101.pdf",
+            "start_listesi",
+            "21",
+            [{"seri": "Seri 2/4", "kulvar": 0, "sporcu": "Elif Ö**ü B*s*a*", "dogum_yili": 2018, "kulup": "Ankara Üniversitesi S.K.", "giris_derecesi": "18:50.00"}],
+        )
+        self._run_prefetched(
+            "ResultList_2101.pdf",
+            "sonuc_listesi",
+            "21",
+            [{
+                "seri": 2,
+                "kulvar": 0,
+                "sporcu": "lif *y*ü *o*t**",
+                "dogum_yili": 2018,
+                "kulup": "Ankara Üniversitesi S.K.",
+                "derece": "18:54.26",
+                "sira": 1,
+                "puan": 598,
+                "ara_dereceler": {"50m": "31.47", "1500m": "18:54.26"},
+            }],
+        )
+        rows = list(YarisSonucu.objects.filter(event=self.event, yaris_no="21"))
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0].sporcu_id, self.sp_elif.id)
+        self.assertEqual(rows[0].kulvar, 0)
+        self.assertEqual(rows[0].derece, "18:54.26")
+        self.assertEqual(rows[0].ara_dereceler, {"50m": "31.47", "1500m": "18:54.26"})
+
+    def test_round_extraction_and_prelim_final_same_swimmer_preserved(self):
+        from sonuclar.local_resultlist_parser import LocalResultListParser, extract_race_round
+        from sonuclar.local_startlist_parser import LocalStartListParser
+
+        self.assertEqual(extract_race_round("1 17:00 1500m Serbest Timed Final Kadınlar"), "Timed Final")
+        self.assertEqual(extract_race_round("1 00:00 1500m Serbest Hızlı Seri Kadınlar"), "Hızlı Seri")
+        self.assertEqual(extract_race_round("1 10:00 800m Serbest Yavaş Seri Kadınlar"), "Yavaş Seri")
+        self.assertEqual(extract_race_round("50m Serbest Swim-Off"), "Swim-Off")
+        self.assertEqual(extract_race_round("100m Serbest Ön Eleme"), "Ön Eleme")
+        self.assertEqual(extract_race_round("100m Serbest A Final"), "A Final")
+        self.assertEqual(extract_race_round("100m Serbest Yarı Final"), "Yarı Final")
+
+        # Müsabaka adındaki "FİNAL" kelimesi yarış turu olarak algılanmamalı
+        rl_header = LocalResultListParser()._extract_header([
+            ["11-12 YAŞ ULUSAL GELİŞİM LİGİ FİNAL SEÇME", "Sonuçlar | 21.11.2026", "Kadınlar 100m Serbest", "Ön Eleme"]
+        ])
+        self.assertEqual(rl_header["tur"], "Ön Eleme")
+        sl_header = LocalStartListParser()._extract_header_info([
+            ["11-12 YAŞ ULUSAL GELİŞİM LİGİ FİNAL SEÇME", "Start Listesi | 21.11.2026", "Kadınlar 100m Serbest", "Timed Final"]
+        ])
+        self.assertEqual(sl_header["tur"], "Timed Final")
+
+        # Aynı sporcu hem Ön Eleme hem Final'de yüzebilmeli ve iki ayrı kayıt oluşmalı
+        for item_fn, tur_name, time_val, yno in [
+            ("ResultList_3001.pdf", "Ön Eleme", "1:02.50", "5"),
+            ("ResultList_3002.pdf", "Final", "1:00.80", "5"),
+        ]:
+            pref = {
+                "parsed": {
+                    "cinsiyet": "Kadın",
+                    "mesafe": 100,
+                    "stil": "Serbest",
+                    "yas_grubu": "Açık",
+                    "yaris": "Kadın 100m Serbest",
+                    "tur": tur_name,
+                    "yaris_no": yno,
+                    "sonuclar": [
+                        {
+                            "sira": 1,
+                            "kulvar": 4,
+                            "seri": 1,
+                            "dogum_yili": 2018,
+                            "sporcu": "Elif Öykü BOSTAN",
+                            "kulup": "Ankara Üniversitesi S.K.",
+                            "derece": time_val,
+                            "puan": 650,
+                            "durum": "OK",
+                            "notlar": None,
+                        }
+                    ],
+                },
+                "file_size": 1000,
+                "etag": item_fn,
+                "last_modified": "",
+            }
+            self.engine._process_single_pdf(
+                self.yaris,
+                self.event,
+                {
+                    "filename": item_fn,
+                    "url": f"https://canli.tyf.gov.tr/live/2026/9999999/{item_fn}?v=1",
+                    "doc_type": "sonuc_listesi",
+                    "yaris_no": yno,
+                    "tur": tur_name,
+                },
+                "sonuc_listesi",
+                prefetched=pref,
+            )
+
+        rows = list(YarisSonucu.objects.filter(event=self.event, sporcu=self.sp_elif, mesafe=100, stil="Serbest").order_by("id"))
+        self.assertEqual(len(rows), 2)
+        self.assertEqual([(r.tur, r.derece) for r in rows], [("Ön Eleme", "1:02.50"), ("Final", "1:00.80")])
+
+    def test_prelim_final_qualification_abc_and_splits_parsed(self):
+        from sonuclar.local_resultlist_parser import LocalResultListParser
+
+        rl_parser = LocalResultListParser()
+        header = {"stil": "Serbest", "yaris": "Kadınlar 200m Serbest", "tur": "Ön Eleme"}
+        lines = [
+            "Sıra", "K/S", "Sporcu", "D.Yılı", "Derece", "Aqua",
+            "1", "4/6", "2011", "774", "Bri **ğ*ı", "Galatasaray Spor Kulübü", "2:02.23", "A",
+            "50m 28.80 | 100m 59.46 | 150m 1:30.96 | 200m 2:02.23",
+            "12", "7/8", "2010", "668", "Ei A*", "Fenerbahçe Spor Kulübü", "2:07.96", "B",
+            "50m 30.00 | 100m 1:02.18 | 150m 1:35.54 | 200m 2:07.96",
+            "22", "1/5", "2012", "610", "Deniz K*", "Enka Spor Kulübü", "2:12.10", "C",
+            "50m 31.00 | 100m 1:04.50 | 150m 1:38.20 | 200m 2:12.10",
+        ]
+        res = rl_parser._extract_results([lines], header)
+        self.assertEqual(len(res), 3)
+        self.assertEqual([r["final_kodu"] for r in res], ["A", "B", "C"])
+        for r in res:
+            self.assertIsNotNone(r["ara_dereceler"])
+            self.assertEqual(len(r["ara_dereceler"]), 4)
+
 
 
 

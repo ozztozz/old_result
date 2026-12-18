@@ -1413,6 +1413,7 @@ def musabaka_detay(request, pk):
 
     # Filtreleme (Yarış No, Durum, Kulüp/Takım & Sporcu)
     secili_yaris_no = request.GET.get('yaris_no', '').strip()
+    secili_tur = request.GET.get('tur', '').strip()
     secili_durum = request.GET.get('durum', '').strip()
     secili_kulup = request.GET.get('kulup', '').strip()
     secili_sporcu = request.GET.get('sporcu', '').strip()
@@ -1470,7 +1471,7 @@ def musabaka_detay(request, pk):
     # 3. Yarış programı ve anlık durum istatistikleri (Tek toplu ORM sorgusu)
     races_qs = (
         event.yaris_sonuclari.exclude(yaris_no__isnull=True).exclude(yaris_no='')
-        .values('yaris_no', 'mesafe', 'stil', 'cinsiyet', 'yas_grubu')
+        .values('yaris_no', 'tur', 'mesafe', 'stil', 'cinsiyet', 'yas_grubu')
         .annotate(
             toplam=Count('id'),
             tamamlanan=Count('id', filter=~Q(derece='Bekleniyor')),
@@ -1478,23 +1479,36 @@ def musabaka_detay(request, pk):
         )
     )
 
+    races_list = list(races_qs)
+    rounds_by_yno = {}
+    for r in races_list:
+        yno = str(r['yaris_no']).strip()
+        tur_val = (r.get('tur') or '').strip()
+        if yno and tur_val:
+            rounds_by_yno.setdefault(yno, set()).add(tur_val)
+
     yaris_dict = {}
     event_toplam_tamamlanan = 0
     event_toplam_bekleyen = 0
     event_hesaplanan_yaris_sayisi = 0
 
-    for r in races_qs:
+    for r in races_list:
         yno = str(r['yaris_no']).strip()
         if not yno:
             continue
+        tur_str = (r.get('tur') or '').strip()
+        has_multi_round = len(rounds_by_yno.get(yno, ())) > 1
+        ykey = (yno, tur_str) if (has_multi_round and tur_str) else (yno, '')
+
         event_toplam_tamamlanan += r['tamamlanan']
         event_toplam_bekleyen += r['bekleyen']
         event_hesaplanan_yaris_sayisi += r['toplam']
 
-        if yno not in yaris_dict:
-            yaris_dict[yno] = {
+        if ykey not in yaris_dict:
+            yaris_dict[ykey] = {
                 'no': yno,
                 'yaris_no': yno,
+                'tur': tur_str,
                 'mesafe': r['mesafe'],
                 'stil': (r['stil'] or '').strip(),
                 'cinsiyet': (r['cinsiyet'] or '').strip(),
@@ -1504,22 +1518,25 @@ def musabaka_detay(request, pk):
                 'bekleyen': r['bekleyen'],
             }
         else:
-            yaris_dict[yno]['toplam'] += r['toplam']
-            yaris_dict[yno]['tamamlanan'] += r['tamamlanan']
-            yaris_dict[yno]['bekleyen'] += r['bekleyen']
-            if not yaris_dict[yno]['mesafe'] and r['mesafe']:
-                yaris_dict[yno]['mesafe'] = r['mesafe']
-            if not yaris_dict[yno]['stil'] and r['stil']:
-                yaris_dict[yno]['stil'] = (r['stil'] or '').strip()
-            if not yaris_dict[yno]['cinsiyet'] and r['cinsiyet']:
-                yaris_dict[yno]['cinsiyet'] = (r['cinsiyet'] or '').strip()
+            yaris_dict[ykey]['toplam'] += r['toplam']
+            yaris_dict[ykey]['tamamlanan'] += r['tamamlanan']
+            yaris_dict[ykey]['bekleyen'] += r['bekleyen']
+            if not yaris_dict[ykey]['tur'] and tur_str:
+                yaris_dict[ykey]['tur'] = tur_str
+            if not yaris_dict[ykey]['mesafe'] and r['mesafe']:
+                yaris_dict[ykey]['mesafe'] = r['mesafe']
+            if not yaris_dict[ykey]['stil'] and r['stil']:
+                yaris_dict[ykey]['stil'] = (r['stil'] or '').strip()
+            if not yaris_dict[ykey]['cinsiyet'] and r['cinsiyet']:
+                yaris_dict[ykey]['cinsiyet'] = (r['cinsiyet'] or '').strip()
 
     yaris_programi = []
     toplam_biten_yaris = 0
     toplam_bekleyen_yaris = 0
     toplam_canli_yaris = 0
 
-    for yno, data in yaris_dict.items():
+    for (_, _), data in yaris_dict.items():
+        yno = data['no']
         tamamlanan = data['tamamlanan']
 
         # Kural: Eğer en az 1 sonuç varsa 'Sonuçlandı', hiç sonuç yoksa 'Start Listesi'
@@ -1566,7 +1583,10 @@ def musabaka_detay(request, pk):
 
     yaris_programi.sort(key=_sort_yaris)
 
-    secili_yaris_detay = next((y for y in yaris_programi if y['no'] == secili_yaris_no), None)
+    secili_yaris_detay = next(
+        (y for y in yaris_programi if y['no'] == secili_yaris_no and (not secili_tur or y.get('tur') == secili_tur)),
+        None,
+    )
     canli_yaris = CanliYaris.objects.filter(event_id=event.id).first()
 
     event_toplam_yaris = event.toplam_yaris_sayisi or event_hesaplanan_yaris_sayisi
@@ -1583,6 +1603,8 @@ def musabaka_detay(request, pk):
         sonuclar_qs = event.yaris_sonuclari.select_related('sporcu', 'kulup')
         if secili_yaris_no:
             sonuclar_qs = sonuclar_qs.filter(yaris_no=secili_yaris_no)
+        if secili_tur:
+            sonuclar_qs = sonuclar_qs.filter(tur=secili_tur)
         if secili_kulup_id:
             sonuclar_qs = sonuclar_qs.filter(kulup_id=secili_kulup_id)
         if secili_sporcu and secili_sporcu.isdigit():
@@ -1757,6 +1779,7 @@ def musabaka_detay(request, pk):
         'katilan_kulupler': katilan_kulupler,
         'katilan_sporcular': [],
         'secili_yaris_no': secili_yaris_no,
+        'secili_tur': secili_tur,
         'secili_durum': secili_durum,
         'secili_kulup': int(secili_kulup) if secili_kulup.isdigit() else '',
         'secili_kulup_obj': secili_kulup_obj,
@@ -2059,12 +2082,13 @@ def musabaka_analiz(request, pk):
     event = get_object_or_404(Event, pk=pk)
 
     secili_yaris_no = request.GET.get('yaris_no', '').strip()
+    secili_tur = request.GET.get('tur', '').strip()
     cinsiyet_filtre = request.GET.get('cinsiyet', '').strip()
 
     # 1. Yarış Programı (Dropdown seçimi için tek hızlı GROUP BY)
     races_qs = (
         event.yaris_sonuclari.exclude(yaris_no__isnull=True).exclude(yaris_no='')
-        .values('yaris_no', 'mesafe', 'stil', 'cinsiyet', 'yas_grubu')
+        .values('yaris_no', 'tur', 'mesafe', 'stil', 'cinsiyet', 'yas_grubu')
         .annotate(
             toplam=Count('id'),
             puanli_sayisi=Count('id', filter=Q(puan__gt=0))
@@ -2481,6 +2505,7 @@ def musabaka_analiz(request, pk):
         'event': event,
         'yaris_programi': yaris_programi,
         'secili_yaris_no': secili_yaris_no,
+        'secili_tur': secili_tur,
         'secili_yaris_detay': secili_yaris_detay,
         'cinsiyet_filtre': cinsiyet_filtre,
         'toplam_puan': toplam_puan,

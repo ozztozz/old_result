@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import '../../core/utils/haptics_helper.dart';
+import '../../core/utils/ui_essentials.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/components/ambient_canvas.dart';
@@ -1049,7 +1051,7 @@ class _LiveScreenState extends State<LiveScreen>
     LiveMeetSummary selected,
   ) {
     return ListView.separated(
-      padding: const EdgeInsets.only(bottom: 24),
+      padding: EdgeInsets.only(bottom: BottomPadding.of(context, minimum: 24)),
       itemCount: meets.length,
       separatorBuilder: (_, __) => const SizedBox(height: 8),
       itemBuilder: (context, index) {
@@ -1356,9 +1358,14 @@ class _LiveScreenState extends State<LiveScreen>
 
     final resultsByEvent = <String, List<RaceResult>>{};
     for (final r in results) {
-      final key = r.eventNo;
-      if (key.isEmpty) continue;
+      final eno = r.eventNo;
+      if (eno.isEmpty) continue;
+      final rRound = r.round?.trim();
+      final key = (rRound != null && rRound.isNotEmpty) ? '$eno::$rRound' : eno;
       resultsByEvent.putIfAbsent(key, () => []).add(r);
+      if (key != eno) {
+        resultsByEvent.putIfAbsent(eno, () => []).add(r);
+      }
     }
 
     final st = _statusOf(meet);
@@ -1488,6 +1495,7 @@ class _LiveScreenState extends State<LiveScreen>
                               : next
                                   ? 'Favori canlı yarış bildirimleri açıldı.'
                                   : 'Canlı yarış bildirimleri kapatıldı.';
+                          unawaited(HapticsHelper.light());
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
                               content: Text(msg),
@@ -1877,6 +1885,7 @@ class _LiveScreenState extends State<LiveScreen>
             )
           else if (events.isEmpty)
             GestureDetector(
+              behavior: HitTestBehavior.opaque,
               onTap: () => _loadSelectedFeed(meet.id, forceRefresh: true),
               child: Container(
                 width: double.infinity,
@@ -1961,18 +1970,47 @@ class _LiveScreenState extends State<LiveScreen>
                       })
                       .toList();
 
+                  int roundSessionRank(LiveEventProgramItem e) {
+                    final r = (e.round ?? '').trim().toLowerCase();
+                    if (r == 'hızlı seri' ||
+                        r == 'yarı final' ||
+                        r == 'b final' ||
+                        r == 'a final' ||
+                        r == 'final' ||
+                        r == 'swim-off') {
+                      return 1;
+                    }
+                    return 0;
+                  }
+
+                  int comparePending(LiveEventProgramItem a, LiveEventProgramItem b) {
+                    final dA = (a.day != null && a.day! > 0) ? a.day! : 999;
+                    final dB = (b.day != null && b.day! > 0) ? b.day! : 999;
+                    if (dA != dB) return dA.compareTo(dB);
+                    final sCmp = roundSessionRank(a).compareTo(roundSessionRank(b));
+                    if (sCmp != 0) return sCmp;
+                    final oCmp = parseEventOrder(a).compareTo(parseEventOrder(b));
+                    if (oCmp != 0) return oCmp;
+                    return (a.round ?? '').compareTo(b.round ?? '');
+                  }
+
+                  int compareCompleted(LiveEventProgramItem a, LiveEventProgramItem b) {
+                    final dA = (a.day != null && a.day! > 0) ? a.day! : 0;
+                    final dB = (b.day != null && b.day! > 0) ? b.day! : 0;
+                    if (dA != dB) return dB.compareTo(dA);
+                    final sCmp = roundSessionRank(b).compareTo(roundSessionRank(a));
+                    if (sCmp != 0) return sCmp;
+                    final oCmp = parseEventOrder(b).compareTo(parseEventOrder(a));
+                    if (oCmp != 0) return oCmp;
+                    return (a.round ?? '').compareTo(b.round ?? '');
+                  }
+
                   final completedEvents =
                       visibleEvents.where(isEventDone).toList()
-                        ..sort(
-                          (a, b) =>
-                              parseEventOrder(b).compareTo(parseEventOrder(a)),
-                        );
+                        ..sort(compareCompleted);
                   final pendingEvents =
                       visibleEvents.where((e) => !isEventDone(e)).toList()
-                        ..sort(
-                          (a, b) =>
-                              parseEventOrder(a).compareTo(parseEventOrder(b)),
-                        );
+                        ..sort(comparePending);
 
                   List<LiveEventProgramItem> eventsForTab(int tabIndex) {
                     if (tabIndex == 0) {
@@ -2060,7 +2098,7 @@ class _LiveScreenState extends State<LiveScreen>
                                                   : 'Bu sekmede yarış bulunmuyor.';
                                   final listBottomPadding = 64 +
                                       16 +
-                                      MediaQuery.of(context).padding.bottom;
+                                      MediaQuery.paddingOf(context).bottom;
 
                                   return RefreshIndicator(
                                     color: palette.primary,
@@ -2153,13 +2191,18 @@ class _LiveScreenState extends State<LiveScreen>
                                                     );
                                                   }
                                                   final ev = row.event!;
+                                                  final evRound = ev.round?.trim();
+                                                  final hasEvRound = evRound != null && evRound.isNotEmpty;
+                                                  final evKey = hasEvRound
+                                                      ? '${ev.eventNo}::$evRound'
+                                                      : ev.eventNo;
                                                   return _buildInlineEventFeedCard(
                                                     palette,
                                                     meet,
                                                     ev,
-                                                    resultsByEvent[
-                                                            ev.eventNo] ??
-                                                        const [],
+                                                    hasEvRound
+                                                        ? (resultsByEvent[evKey] ?? const [])
+                                                        : (resultsByEvent[ev.eventNo] ?? const []),
                                                     showDayChip: pageIndex == 0,
                                                     sectionTag: pageIndex == 0
                                                         ? ((ev.isPending &&
@@ -3433,7 +3476,7 @@ class _KheloLiveOnTapScaleState extends State<_KheloLiveOnTapScale> {
   @override
   Widget build(BuildContext context) {
     final disableMotion =
-        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     return GestureDetector(
       onTapDown: (_) => setState(() => _pressed = true),
       onTapUp: (_) => setState(() => _pressed = false),

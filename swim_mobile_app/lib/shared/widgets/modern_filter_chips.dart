@@ -34,7 +34,7 @@ class ModernFilterChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final disableMotion =
-        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
     if (softRaised) {
       final fillColor = isSelected

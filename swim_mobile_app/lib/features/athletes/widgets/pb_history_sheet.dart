@@ -258,6 +258,7 @@ class _PbHistorySheetState extends State<PbHistorySheet> {
               ),
               const SizedBox(width: 8),
               GestureDetector(
+                behavior: HitTestBehavior.opaque,
                 onTap: () => Navigator.pop(context),
                 child: Container(
                   width: 34,
@@ -306,7 +307,7 @@ class _PbHistorySheetState extends State<PbHistorySheet> {
                         padding: EdgeInsets.only(
                           top: AppSpacing.md,
                           bottom: AppSpacing.lg +
-                              MediaQuery.of(context).padding.bottom,
+                              MediaQuery.paddingOf(context).bottom,
                         ),
                         children: [
                           // Özet KPI Kartları
