@@ -1546,7 +1546,11 @@ class LocalLiveEngine:
                 ).select_related("sporcu", "kulup", "sporcu__birincil_kulup")
                 if yaris_no:
                     pre_qs = pre_qs.filter(Q(yaris_no=yaris_no) | Q(yaris_no="") | Q(yaris_no__isnull=True))
-                if tur_val:
+                if tur_val in ("Yavaş Seri", "Hızlı Seri"):
+                    pre_qs = pre_qs.filter(
+                        Q(tur__in=["Yavaş Seri", "Hızlı Seri"]) | Q(tur="") | Q(tur__isnull=True)
+                    )
+                elif tur_val:
                     pre_qs = pre_qs.filter(Q(tur=tur_val) | Q(tur="") | Q(tur__isnull=True))
                 if doc_type == "start_listesi":
                     res_counterpart = re.sub(r"^StartList_", "ResultList_", filename, flags=re.IGNORECASE)
@@ -2036,6 +2040,8 @@ class LocalLiveEngine:
                                 defaults_dict.pop("kulvar", None)
                             if existing.yaris_no:
                                 defaults_dict.pop("yaris_no", None)
+                            if existing.tur:
+                                defaults_dict.pop("tur", None)
                             if existing.sporcu_maskeli:
                                 defaults_dict.pop("sporcu_maskeli", None)
                         elif not club and club_lookup_str:

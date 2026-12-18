@@ -139,6 +139,46 @@ def _compile_masked_token_regexes(m_tok: str) -> Tuple[re.Pattern, Optional[re.P
     return rx_exact, rx_prefix
 
 
+def _token_match_tier(m_tok: str, c_tok: str, strict: bool = False) -> int:
+    """
+    Maskeli token eşleşme kalitesini döndürür:
+    - 2: Tam token / rx_exact (uzunluk ve tüm görünür harfler tam uyumlu)
+    - 1: Kırpılmış uzun soyad/ad önek eşleşmesi (rx_prefix / startswith)
+    - 0: Eşleşme yok
+    """
+    if not m_tok or not c_tok:
+        return 0
+
+    if '*' not in m_tok:
+        if m_tok == c_tok:
+            return 2
+        if not strict and c_tok.startswith(m_tok) and len(m_tok) >= 4:
+            return 1
+        return 0
+
+    if len(m_tok) == len(c_tok) and all(m == '*' or m == c for m, c in zip(m_tok, c_tok)):
+        return 2
+
+    if strict:
+        return 0
+
+    try:
+        rx_exact, rx_prefix = _compile_masked_token_regexes(m_tok)
+    except Exception:
+        return 0
+
+    # 1. Tam bitiş eşleşmesi
+    if rx_exact.match(c_tok):
+        return 2
+
+    # 2. PDF tarafından kesilmiş/kırpılmış uzun soyadlar için önek (prefix) eşleşmesi (en az 4 karakter)
+    if rx_prefix is not None and len(c_tok) > len(m_tok) and len(m_tok) >= 4:
+        if rx_prefix.match(c_tok):
+            return 1
+
+    return 0
+
+
 def token_1to1_match(m_tok: str, c_tok: str, strict: bool = False) -> bool:
     """
     Maskeli token eşleştirmesi:
@@ -149,34 +189,7 @@ def token_1to1_match(m_tok: str, c_tok: str, strict: bool = False) -> bool:
     3. PDF tarafından kırpılmış/kesilmiş uzun soyadlar için (örn: '*EL**O*MAN' vs 'DELIORMANLI')
        önek (prefix) eşleşmesine izin verilir.
     """
-    if not m_tok or not c_tok:
-        return False
-
-    if '*' not in m_tok:
-        return m_tok == c_tok or (not strict and c_tok.startswith(m_tok) and len(m_tok) >= 4)
-
-    if len(m_tok) == len(c_tok):
-        if all(m == '*' or m == c for m, c in zip(m_tok, c_tok)):
-            return True
-
-    if strict:
-        return False
-
-    try:
-        rx_exact, rx_prefix = _compile_masked_token_regexes(m_tok)
-    except Exception:
-        return False
-
-    # 1. Tam bitiş eşleşmesi
-    if rx_exact.match(c_tok):
-        return True
-
-    # 2. PDF tarafından kesilmiş/kırpılmış uzun soyadlar için önek (prefix) eşleşmesi (en az 4 karakter)
-    if rx_prefix is not None and len(c_tok) > len(m_tok) and len(m_tok) >= 4:
-        if rx_prefix.match(c_tok):
-            return True
-
-    return False
+    return _token_match_tier(m_tok, c_tok, strict=strict) > 0
 
 
 def match_masked_athlete_exact(
@@ -265,7 +278,8 @@ def match_masked_athlete_exact(
 
     def _search_in_pool(year_filter, gender_filter, strict=True):
         pool, by_first_token = _get_masked_pool(year_filter, gender_filter)
-        matched_ids: List[int] = []
+        tier2_ids: List[int] = []
+        tier1_ids: List[int] = []
 
         first_m_tok = norm_m_tokens[0]
         if "*" not in first_m_tok:
@@ -282,15 +296,19 @@ def match_masked_athlete_exact(
 
         for cand_id, norm_c_tokens in search_pool:
             # Senaryo 1: Token sayısı birebir aynı (Örn: 'D***Z K**T' vs 'DENIZ KURT' veya 'HANZADE **O**N' vs 'HANZADE DOGAN')
-            is_match = False
+            match_tier = 0
             if len(norm_m_tokens) == len(norm_c_tokens):
-                if all(token_1to1_match(mt, ct, strict=strict) for mt, ct in zip(norm_m_tokens, norm_c_tokens)):
-                    is_match = True
+                tiers = [_token_match_tier(mt, ct, strict=strict) for mt, ct in zip(norm_m_tokens, norm_c_tokens)]
+                if all(t > 0 for t in tiers):
+                    match_tier = 2 if all(t == 2 for t in tiers) else 1
             # Senaryo 2: Maskeli listede 2 isim varken veritabanında sporcunun birden fazla ilk adı olabilir
             # (Örn: 'M**** K**A' vs 'MEHMET CAN KAYA')
             elif len(norm_m_tokens) == 2 and len(norm_c_tokens) >= 3:
-                if token_1to1_match(norm_m_tokens[0], norm_c_tokens[0], strict=strict) and token_1to1_match(norm_m_tokens[-1], norm_c_tokens[-1], strict=strict):
-                    is_match = True
+                if (
+                    _token_match_tier(norm_m_tokens[0], norm_c_tokens[0], strict=strict) > 0
+                    and _token_match_tier(norm_m_tokens[-1], norm_c_tokens[-1], strict=strict) > 0
+                ):
+                    match_tier = 1
             # Senaryo 3: OCR bölünmesi nedeniyle maskeli listede 1 fazla token varsa bitişik iki tokenı birleştirip dene
             elif not strict and len(norm_m_tokens) == len(norm_c_tokens) + 1:
                 for join_idx in range(len(norm_m_tokens) - 1):
@@ -299,13 +317,16 @@ def match_masked_athlete_exact(
                         + [norm_m_tokens[join_idx] + norm_m_tokens[join_idx + 1]]
                         + norm_m_tokens[join_idx + 2:]
                     )
-                    if all(token_1to1_match(mt, ct, strict=False) for mt, ct in zip(merged_m, norm_c_tokens)):
-                        is_match = True
+                    if all(_token_match_tier(mt, ct, strict=False) > 0 for mt, ct in zip(merged_m, norm_c_tokens)):
+                        match_tier = 1
                         break
 
-            if is_match:
-                matched_ids.append(cand_id)
+            if match_tier == 2:
+                tier2_ids.append(cand_id)
+            elif match_tier == 1:
+                tier1_ids.append(cand_id)
 
+        matched_ids = tier2_ids if tier2_ids else tier1_ids
         if not matched_ids:
             return []
         return list(
