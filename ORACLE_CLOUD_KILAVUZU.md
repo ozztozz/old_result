@@ -226,6 +226,11 @@ python manage.py canli_sonuc_denetle --event-id 822
 python manage.py canli_sonuc_denetle --son-gun 1 --apply
 ```
 
+Aktif sunucu `crontab` satırı (her akşam 20:10 TR saatinde `flock` kilidiyle tekil çalışır):
+```bash
+10 20 * * * flock -n /tmp/canli_sonuc_denetle.lock -c 'cd /home/ubuntu/app/yuzme_projesi && /home/ubuntu/app/venv/bin/python manage.py canli_sonuc_denetle --son-gun 1 --apply >> /home/ubuntu/app/logs/canli_sonuc_denetle.log 2>&1'
+```
+
 #### Çalışıp Çalışmadığı Nasıl Kontrol Edilir?
 1. **Motorun kendi durum komutu ile:**
    ```bash
