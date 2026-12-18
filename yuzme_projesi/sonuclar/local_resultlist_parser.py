@@ -73,7 +73,7 @@ class LocalResultListParser:
     """
 
     RE_TIME = re.compile(r"^(?:(\d{1,2}):)?(\d{2})[.,](\d{2})$")
-    RE_KS = re.compile(r"^(\d+)/(\d+)$")
+    RE_KS = re.compile(r"^(\d+)/(\d+|[ABC])$")
     RE_INT = re.compile(r"^\d+$")
     RE_YEAR = re.compile(r"^(19\d\d|20[01]\d|202[0-2]|\d{2})$")
     RE_YEAR_PREFIX = re.compile(r"^(19\d\d|20[01]\d|202[0-2])([A-Za-zçğıöşüÇĞİÖŞÜ*].*)$")
@@ -310,11 +310,17 @@ class LocalResultListParser:
 
             kulvar_val: Optional[int] = None
             seri_val: Optional[int] = None
+            final_kodu_val: Optional[str] = None
             d_yili_val: Optional[str] = None
 
-            m_ks = re.match(r"^(\d+)/(\d+)\s+(.*)$", rest)
+            m_ks = re.match(r"^(\d+)/(\d+|[ABC])\s+(.*)$", rest)
             if m_ks:
-                kulvar_val, seri_val = int(m_ks.group(1)), int(m_ks.group(2))
+                kulvar_val = int(m_ks.group(1))
+                s_part = m_ks.group(2)
+                if s_part.isdigit():
+                    seri_val = int(s_part)
+                else:
+                    final_kodu_val = s_part
                 rest = m_ks.group(3).strip()
 
             m_dy = re.match(r"^(19\d\d|20\d\d)\s+(.*)$", rest)
@@ -355,6 +361,7 @@ class LocalResultListParser:
                 "puan": None,
                 "durum": status,
                 "notlar": reason,
+                "final_kodu": final_kodu_val,
                 "sayfa": page_no,
             })
         return results
@@ -595,6 +602,14 @@ class LocalResultListParser:
             return True
         return False
 
+    @classmethod
+    def _parse_ks_token(cls, token: str) -> tuple:
+        """'4/2' -> (4, 2, None); '4/A' -> (4, None, 'A') biçiminde ayrıştırır."""
+        k_str, s_str = token.split("/", 1)
+        if s_str.isdigit():
+            return int(k_str), int(s_str), None
+        return int(k_str), None, s_str.upper()
+
     def _parse_individual_tail(
         self,
         lines: List[str],
@@ -783,8 +798,7 @@ class LocalResultListParser:
                         nxt1 = lines[idx + 1]
                         if self.RE_INT.match(nxt1) or self.RE_KS.match(nxt1):
                             if self.RE_KS.match(nxt1):
-                                k_str, s_str = nxt1.split("/")
-                                kulvar, seri = int(k_str), int(s_str)
+                                kulvar, seri, _ = self._parse_ks_token(nxt1)
                             else:
                                 kulvar, seri = int(nxt1), None
                             relay_row, next_idx = self._parse_relay_after_lane(
@@ -802,13 +816,13 @@ class LocalResultListParser:
 
                         kulvar: Optional[int] = None
                         seri: Optional[int] = None
+                        ks_final_kodu: Optional[str] = None
                         d_yili: Optional[str] = None
                         prefixed_name_part: Optional[str] = None
                         cur = idx + 1
 
                         if self.RE_KS.match(nxt1):
-                            k_str, s_str = nxt1.split("/")
-                            kulvar, seri = int(k_str), int(s_str)
+                            kulvar, seri, ks_final_kodu = self._parse_ks_token(nxt1)
                             cur = idx + 2
                             if cur < n_lines:
                                 if self.RE_YEAR.match(lines[cur]):
@@ -822,8 +836,7 @@ class LocalResultListParser:
                                         cur += 1
                         elif self.RE_YEAR.match(nxt1) and self.RE_KS.match(nxt2):
                             d_yili = nxt1
-                            k_str, s_str = nxt2.split("/")
-                            kulvar, seri = int(k_str), int(s_str)
+                            kulvar, seri, ks_final_kodu = self._parse_ks_token(nxt2)
                             cur = idx + 3
                         elif self.RE_INT.match(nxt1) and 0 <= int(nxt1) <= 10:
                             if self.RE_YEAR.match(nxt2):
@@ -843,6 +856,8 @@ class LocalResultListParser:
                                 lines, cur, n_lines, sira, kulvar, seri, d_yili, prefixed_name_part, pno
                             )
                             if ind_row is not None:
+                                if ks_final_kodu and not ind_row.get("final_kodu"):
+                                    ind_row["final_kodu"] = ks_final_kodu
                                 results.append(ind_row)
                                 idx = next_idx
                                 continue
@@ -851,13 +866,13 @@ class LocalResultListParser:
                 #    K/S (ör. "4/1") veya Kulvar (0..10) + D.Yılı/Derece
                 rankless_kulvar: Optional[int] = None
                 rankless_seri: Optional[int] = None
+                rankless_final_kodu: Optional[str] = None
                 rankless_d_yili: Optional[str] = None
                 rankless_prefix: Optional[str] = None
                 rankless_cur: Optional[int] = None
 
                 if self.RE_KS.match(line):
-                    k_str, s_str = line.split("/")
-                    rankless_kulvar, rankless_seri = int(k_str), int(s_str)
+                    rankless_kulvar, rankless_seri, rankless_final_kodu = self._parse_ks_token(line)
                     rankless_cur = idx + 1
                 elif self.RE_INT.match(line) and 0 <= int(line) <= 10 and idx + 1 < n_lines:
                     nxt1 = lines[idx + 1]
@@ -892,6 +907,8 @@ class LocalResultListParser:
                             lines, rankless_cur, n_lines, None, rankless_kulvar, rankless_seri, rankless_d_yili, rankless_prefix, pno
                         )
                         if ind_row is not None:
+                            if rankless_final_kodu and not ind_row.get("final_kodu"):
+                                ind_row["final_kodu"] = rankless_final_kodu
                             results.append(ind_row)
                             idx = next_idx
                             continue
