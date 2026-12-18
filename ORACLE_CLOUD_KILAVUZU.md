@@ -9,27 +9,35 @@ Bu kılavuz, Oracle Cloud üzerinde çalışan **Yüzme Projesi (Sonuçlar & Can
 - **Sunucu IP Adresi:** `130.61.177.72`
 - **Varsayılan Kullanıcı:** `ubuntu`
 - **Web Adresleri:**
-  - 🏊 **Yüzme Projesi:** [https://yuzme.duckdns.org](https://yuzme.duckdns.org) *(veya http://130.61.177.72)*
+  - 🏊 **Yüzme Projesi (Web):** [https://yuzme.duckdns.org](https://yuzme.duckdns.org) *(veya http://130.61.177.72)*
+  - 📱 **Yüzme Mobil / Flutter Web:** [https://yuzme.duckdns.org/app/](https://yuzme.duckdns.org/app/)
   - 🏆 **Kulüp Yönetim Sistemi:** [https://fkalpha.duckdns.org](https://fkalpha.duckdns.org)
 
 ### SSH ile Sunucuya Bağlanma
 Bilgisayarınızın terminalinden (PowerShell veya Bash):
 ```bash
 ssh -i /path/to/your-private-key.key ubuntu@130.61.177.72
-ssh -i .\ssh-key-2026-10-28.key  ubuntu@130.61.177.72  
+ssh -i .\env\ssh-key-2026-10-28.key ubuntu@130.61.177.72
 ```
 
 ---
 
 ## 2. Dizin Yapısı ve Mimarisi
 
-Sunucu üzerinde iki ana proje bağımsız Gunicorn servisleri ve ortak Nginx ters vekili (reverse proxy) üzerinden çalışmaktadır:
+Sunucu üzerinde iki ana proje bağımsız Gunicorn servisleri (Yüzme Projesi **ASGI `UvicornWorker`** ile) ve ortak Nginx ters vekili (reverse proxy) üzerinden çalışmaktadır:
 
 | Proje | Dizin | Sanal Ortam (venv) | Veritabanı | Systemd Servisi |
 | :--- | :--- | :--- | :--- | :--- |
-| **Yüzme Projesi** | `/home/ubuntu/app/yuzme_projesi` | `/home/ubuntu/app/venv` | `/home/ubuntu/database/yuzme_veritabani.db` | `yuzme.service` |
+| **Yüzme Projesi (ASGI)** | `/home/ubuntu/app/yuzme_projesi` | `/home/ubuntu/app/venv` | `/home/ubuntu/app/database/yuzme_veritabani.db` | `yuzme.service` *(8 × `UvicornWorker`)* |
+| **Canlı SSE Yayını** | `/home/ubuntu/app/yuzme_projesi` | `/home/ubuntu/app/venv` | Redis Pub/Sub (`127.0.0.1:8001`) | `yuzme-stream.service` |
+| **Flutter Web (`/app/`)** | `/home/ubuntu/app/swim_web/` *(untracked)* | - | Statik Nginx `alias /app/` | `nginx` |
 | **Kulüp Yönetimi** | `/home/ubuntu/kulup_yonetim/swim_club_project` | `/home/ubuntu/kulup_yonetim/venv` | `/home/ubuntu/kulup_yonetim/swim_club_project/db.sqlite3` | `kulup.service` |
 | **Yedekler** | `/home/ubuntu/backups/` | - | Otomatik gzip'li SQLite .db yedekleri | Cron job (`backup_db.sh`) |
+
+> [!WARNING]
+> `/home/ubuntu/app/swim_web/` klasörü Git tarafından izlenmeyen (**untracked**) Flutter Web derleme çıktısını tutar. Sunucuda `git stash -u` veya `git clean` çalıştırmak `/app/` yolunda **404** hatasına yol açar; gerekirse sadece `git stash` (bayraksız) kullanın.
+>
+> `yuzme.service`'in eski WSGI (`gthread`) yedeği `/etc/systemd/system/yuzme.service.wsgi.bak` konumunda saklanır.
 
 ---
 
@@ -196,10 +204,26 @@ python sonuclar/local_live_engine.py --daemon
 python sonuclar/local_live_engine.py --url "https://canli.tyf.gov.tr/live/2026/1005817/" --force
 ```
 
-#### Saatlik Cron Kurulumu (İsteğe Bağlı)
-`crontab -e` ile her saat başında otomatik kontrol için:
+#### 5 Dakikalık Cron Kurulumu (Aktif Sunucu Yapılandırması)
+`crontab -e` içinde 08:00–20:00 arasında her 5 dakikada bir otomatik kontrol için:
 ```bash
-0 * * * * cd /home/ubuntu/app/yuzme_projesi && /home/ubuntu/app/venv/bin/python sonuclar/local_live_engine.py --cron >> /home/ubuntu/app/local_live_cron.log 2>&1
+*/5 8-20 * * * cd /home/ubuntu/app/yuzme_projesi && /home/ubuntu/app/venv/bin/python manage.py run_local_live --cron >> /home/ubuntu/app/live_cron.log 2>&1
+```
+
+#### İkincil Sonuç Doğrulama ve Onarım (`canli_sonuc_denetle`)
+Canlı 5 sn akışındaki hızlı `LocalResultListParser` (~3 ms/PDF) çıktılarını, boş zamanlarda vektör-hücre + font-stili tabanlı `VectorResultListParser` (~19 ms/PDF) ile çapraz denetlemek ve eksik/hatalı PDF'leri onarmak için:
+```bash
+cd /home/ubuntu/app/yuzme_projesi
+source ../venv/bin/activate
+
+# 1. Son 2 günün sonuçlarını salt-okunur (dry-run) denetle
+python manage.py canli_sonuc_denetle --son-gun 2
+
+# 2. Belirli bir müsabakayı denetle (ör. Event ID 822)
+python manage.py canli_sonuc_denetle --event-id 822
+
+# 3. Fark tespit edilen PDF'leri VectorResultListParser ile veritabanına uygula
+python manage.py canli_sonuc_denetle --son-gun 1 --apply
 ```
 
 #### Çalışıp Çalışmadığı Nasıl Kontrol Edilir?
@@ -267,14 +291,14 @@ sudo systemctl start yuzme
 Sunucuda SQLite WAL modunda çalıştığı için `.db` dosyasını doğrudan `scp` ile çekmek yerine önce `.backup` ile tutarlı bir anlık kopya alıp sıkıştırarak indirin (Windows PowerShell, proje kök dizininden):
 ```powershell
 # 1. Sunucuda tutarlı yedek al ve sıkıştır
-ssh -i .\ssh-key-2026-10-28.key ubuntu@130.61.177.72 "sqlite3 /home/ubuntu/app/database/yuzme_veritabani.db '.backup /tmp/yuzme_server_copy.db' && gzip -f /tmp/yuzme_server_copy.db && ls -lh /tmp/yuzme_server_copy.db.gz"
+ssh -i .\env\ssh-key-2026-10-28.key ubuntu@130.61.177.72 "sqlite3 /home/ubuntu/app/database/yuzme_veritabani.db '.backup /tmp/yuzme_server_copy.db' && gzip -f /tmp/yuzme_server_copy.db && ls -lh /tmp/yuzme_server_copy.db.gz"
 
 # 2. Sıkıştırılmış yedeği lokale indir
-scp -i .\ssh-key-2026-10-28.key ubuntu@130.61.177.72:/tmp/yuzme_server_copy.db.gz .\database\yuzme_server_copy.db.gz
+scp -i .\env\ssh-key-2026-10-28.key ubuntu@130.61.177.72:/tmp/yuzme_server_copy.db.gz .\database\yuzme_server_copy.db.gz
 
 # 3. Lokalde arşivden çıkar ve sunucudaki geçici dosyayı sil
-.\my_env\Scripts\python.exe -c "import gzip, shutil; shutil.copyfileobj(gzip.open('database/yuzme_server_copy.db.gz', 'rb'), open('database/yuzme_server_copy.db', 'wb'))"
-ssh -i .\ssh-key-2026-10-28.key ubuntu@130.61.177.72 "rm -f /tmp/yuzme_server_copy.db.gz"
+.\.venv\Scripts\python.exe -c "import gzip, shutil; shutil.copyfileobj(gzip.open('database/yuzme_server_copy.db.gz', 'rb'), open('database/yuzme_server_copy.db', 'wb'))"
+ssh -i .\env\ssh-key-2026-10-28.key ubuntu@130.61.177.72 "rm -f /tmp/yuzme_server_copy.db.gz"
 ```
 
 ---
@@ -316,13 +340,13 @@ Sunucu üzerindeki **24 GB ARM** kaynaklarda Oracle Cloud Free Tier boşta kalma
 
 ### Mimari Özeti
 - **Redis (`redis-server`):** `/etc/redis/redis.conf` sonunda `maxmemory 8gb`, `maxmemory-policy allkeys-lru`, `save ""`, `appendonly no` ve `bind 127.0.0.1 ::1` ayarlarıyla çalışır.
-- **Paylaşımlı Önbellek & Failover:** `yuzme_projesi/settings.py` içinde `django_redis.cache.RedisCache` (`IGNORE_EXCEPTIONS: True`, `1 sn` timeout) tanımlıdır. Redis durursa uygulama hata vermeden doğrudan SQLite üzerinden çalışmaya devam eder.
-- **Anlık Canlı Yayın (`yuzme-stream.service`):** `127.0.0.1:8001` üzerinde `uvicorn yuzme_projesi.asgi:application` çalışır. `local_live_engine.py` yeni sonuç kaydettiğinde Redis Pub/Sub (`yuzme:live:updates`) üzerinden web (`/canli/stream/`) ve mobil (`/api/v1/live/stream/`) istemcilere anlık `result_update` olayı gönderir.
+- **Paylaşımlı Önbellek, Sıkıştırma & Failover:** `yuzme_projesi/settings.py` içinde `django_redis.cache.RedisCache` (`ZlibCompressor`, `health_check_interval: 30`, `IGNORE_EXCEPTIONS: True`, `1 sn` timeout) tanımlıdır. Mobil API önbelleği `/live/<id>/...` uçlarında yarışa özel sürüm (`mv`), `/athletes/` uçlarında ise global canlı sürümden bağımsız 120 sn TTL kullanır. Redis durursa uygulama hata vermeden doğrudan SQLite üzerinden çalışmaya devam eder.
+- **Anlık Canlı Yayın (`yuzme-stream.service` & ASGI `yuzme.service`):** `yuzme-stream.service` (`127.0.0.1:8001`) ve ana `yuzme.service` (`8 × UvicornWorker`) paylaşımlı `get_async_redis_client` havuzu üzerinden Redis Pub/Sub (`yuzme:live:updates` ve `yuzme:live:meet:<id>`) olaylarını web (`/canli/stream/`) ve mobil (`/api/v1/live/<id>/stream/`) istemcilere anlık ve non-blocking olarak iter.
 
 ### Hızlı Kontrol ve Yönetim Komutları
 ```bash
 # Servis durumlarını kontrol et
-sudo systemctl status redis-server yuzme-stream
+sudo systemctl status redis-server yuzme yuzme-stream
 
 # Redis'i veya SSE servisini yeniden başlat
 sudo systemctl restart redis-server
@@ -338,8 +362,8 @@ redis-cli info memory | grep -E "used_memory_human|used_memory_rss_human|maxmemo
 redis-cli info stats | grep -E "keyspace_hits|keyspace_misses|evicted_keys"
 ```
 
-### Redis Cache Warmup (RAM Tabanı Yükleme)
-Sunucu yeniden başladığında veya her 6 saatte bir `crontab` üzerinden otomatik çalışarak sporcu, kulüp, baraj ve son müsabaka verilerini Redis'e yükler:
+### Redis Cache Warmup (Canlı Snapshot, Performans Motoru & RAM Tabanı)
+Sunucu yeniden başladığında (`@reboot`) veya her 6 saatte bir `crontab` üzerinden otomatik çalışarak aktif canlı yarış snapshot'larını (`yuzme:live:meet:<id>:snapshot`), `tyf_perf_engine` indekslerini (`yuzme:perf:*`) ve Oracle Cloud RAM tabanını (`yuzme:warm:ram_anchor:*`) hazırlar:
 ```bash
 cd /home/ubuntu/app/yuzme_projesi
 /home/ubuntu/app/venv/bin/python manage.py warmup_redis --target-mb 5500
