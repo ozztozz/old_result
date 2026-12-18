@@ -34,6 +34,12 @@ DSQ_FAKE_RE = re.compile(
 TAG_RE = re.compile(r"\((?:T\.?D\.?|Down|Otizm)\)", re.IGNORECASE)
 EDGE_PAREN_RE = re.compile(r"^(?:\(\.\s*)|(?:\s*\(\.|\s*\()$")
 
+SCHOOL_SPLIT_MAP = {
+    149068: ("DEMİRKAYIK", 360, "Abdulhakim Arvasi Ortaokulu"),
+    149139: ("GÖĞEBAKAN", 7457, "Özel Eryaman Artıfen Koleji Ortaokulu"),
+    157722: ("TUNÇYÜREKLİ", 4453, "Mehmet Emin Yurdakul Ortaokulu"),
+}
+
 
 def clean_symbol_name(name: str) -> str:
     s = TAG_RE.sub(" ", name)
@@ -95,6 +101,20 @@ def main():
             })
             continue
 
+        if sid in SCHOOL_SPLIT_MAP:
+            soyad, kulup_id, kulup_adi = SCHOOL_SPLIT_MAP[sid]
+            actions.append({
+                "id": sid,
+                "eski_ad": name,
+                "yeni_ad": soyad,
+                "dogum_yili": r["dogum_yili"] or "",
+                "cinsiyet": r["cinsiyet"] or "",
+                "islem": "OKUL_AYIR_VE_BAGLA",
+                "hedef_id": kulup_id,
+                "hedef_ad": kulup_adi,
+            })
+            continue
+
         new_name = clean_symbol_name(name)
         if new_name == name or not new_name:
             continue
@@ -102,49 +122,24 @@ def main():
         dy = r["dogum_yili"]
         c_val = r["cinsiyet"]
 
-        # 1. Tam ad eşleşmesi
-        nk = norm_key(new_name)
-        cands = [
-            c for c in by_norm.get(nk, [])
-            if c["id"] != sid
-            and (dy is None or c["dogum_yili"] is None or c["dogum_yili"] == dy)
-            and (not c_val or not c["cinsiyet"] or c_val.upper() == c["cinsiyet"].upper())
-        ]
-        if len(cands) == 1:
-            t = cands[0]
-            actions.append({
-                "id": sid,
-                "eski_ad": name,
-                "yeni_ad": new_name,
-                "dogum_yili": dy or "",
-                "cinsiyet": c_val or "",
-                "islem": "BIRLESTIR",
-                "hedef_id": t["id"],
-                "hedef_ad": t["sporcu_adi"],
-            })
-            continue
-
-        # 2. '(. ' / ' (.' soyad kaydıysa (soyad, dogum_yili, cinsiyet, il) ile gerçek sporcu ara
-        if EDGE_PAREN_RE.search(name) and dy is not None:
-            surname_tok = new_name.split()[0] if " " in new_name and len(new_name.split()) >= 2 and new_name.split()[0].isupper() else new_name
-            ils = {
-                x[0] for x in conn.execute(
-                    "SELECT DISTINCT k.il FROM yaris_sonuclari ys JOIN kulupler k ON k.id=ys.kulup_id WHERE ys.sporcu_id=? AND k.il IS NOT NULL",
-                    (sid,),
-                ).fetchall()
-            }
-            scands = by_surname.get((norm_key(surname_tok), dy, (c_val or "").upper()), [])
-            if ils:
-                scands = [x for x in scands if x["il"] in ils]
-            if len(scands) == 1:
-                t = scands[0]
+        # Tam ad eşleşmesi (yalnızca çok kelimeli tam adlar için; tek kelimeli soyad birleştirmeleri 2.2.4'e bırakılır)
+        if " " in new_name:
+            nk = norm_key(new_name)
+            cands = [
+                c for c in by_norm.get(nk, [])
+                if c["id"] != sid
+                and (dy is None or c["dogum_yili"] is None or c["dogum_yili"] == dy)
+                and (not c_val or not c["cinsiyet"] or c_val.upper() == c["cinsiyet"].upper())
+            ]
+            if len(cands) == 1:
+                t = cands[0]
                 actions.append({
                     "id": sid,
                     "eski_ad": name,
                     "yeni_ad": new_name,
-                    "dogum_yili": dy,
+                    "dogum_yili": dy or "",
                     "cinsiyet": c_val or "",
-                    "islem": "BIRLESTIR_GERCEK_SPORCU",
+                    "islem": "BIRLESTIR",
                     "hedef_id": t["id"],
                     "hedef_ad": t["sporcu_adi"],
                 })
@@ -176,7 +171,8 @@ def main():
     print(
         f"Toplam islem: {len(actions)} ("
         f"SIL_DSQ_METIN: {sum(1 for a in actions if a['islem']=='SIL_DSQ_METIN')}, "
-        f"BIRLESTIR_GERCEK_SPORCU: {sum(1 for a in actions if a['islem']=='BIRLESTIR_GERCEK_SPORCU')}, "
+        f"OKUL_AYIR_VE_BAGLA: {sum(1 for a in actions if a['islem']=='OKUL_AYIR_VE_BAGLA')}, "
+        f"BIRLESTIR: {sum(1 for a in actions if a['islem']=='BIRLESTIR')}, "
         f"AD_TEMIZLE: {sum(1 for a in actions if a['islem']=='AD_TEMIZLE')})"
     )
     print(f"Rapor: {csv_path}")
@@ -190,9 +186,19 @@ def main():
                     cur.execute("DELETE FROM yaris_sonuclari WHERE sporcu_id = ?", (sid,))
                     cur.execute("DELETE FROM sporcu_kulup_tarihce WHERE sporcu_id = ?", (sid,))
                     cur.execute("DELETE FROM sporcular WHERE id = ?", (sid,))
+                elif a["islem"] == "OKUL_AYIR_VE_BAGLA":
+                    kid = int(a["hedef_id"])
+                    cur.execute(
+                        "UPDATE sporcular SET sporcu_adi = ?, birincil_kulup_id = COALESCE(birincil_kulup_id, ?) WHERE id = ?",
+                        (a["yeni_ad"], kid, sid),
+                    )
+                    cur.execute(
+                        "UPDATE yaris_sonuclari SET kulup_id = ? WHERE sporcu_id = ? AND kulup_id IS NULL",
+                        (kid, sid),
+                    )
                 elif a["islem"] == "AD_TEMIZLE":
                     cur.execute("UPDATE sporcular SET sporcu_adi = ? WHERE id = ?", (a["yeni_ad"], sid))
-                elif a["islem"] in ("BIRLESTIR", "BIRLESTIR_GERCEK_SPORCU"):
+                elif a["islem"] == "BIRLESTIR":
                     merge_athlete(cur, sid, int(a["hedef_id"]))
             conn.commit()
             print("Veritabani basariyla guncellendi.")
