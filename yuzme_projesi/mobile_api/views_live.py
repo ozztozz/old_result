@@ -2,6 +2,7 @@
 import re
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone as dt_timezone
+from typing import Optional
 from django.db.models import Count, Q
 from django.views.decorators.http import require_GET
 from sonuclar.models import BarajKurali, CanliYaris, YarisSonucu
