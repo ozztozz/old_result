@@ -43,6 +43,10 @@ class LocalStartListParser:
         r"^\s*Seri\s+(\d+|None)(?:\s*(?:/|of)\s*(\d+))?(?:\s*[·•\|\-–—]\s*(.+?))?(?:\s+(\d{1,2}:\d{2}))?\s*$",
         re.IGNORECASE,
     )
+    RE_FINAL_HEAT = re.compile(
+        r"^\s*([ABC])\s+F[İI]NAL[İI]?(?:\s*[·•\|\-–—]\s*(.+?))?(?:\s+(\d{1,2}:\d{2}))?\s*$",
+        re.IGNORECASE,
+    )
     RE_TABLE_HEADER = re.compile(r"^(Kulvar|Sporcu|D\.Yılı|Kulüp|Giriş|YB|Sıra|Lane|Heat)$", re.IGNORECASE)
     RE_PAGE_FOOTER = re.compile(
         r"^(Sayfa\s+\d+/\d+|\d{2}[./-]\d{2}[./-]\d{4}\s+\d{2}:\d{2}\s*-\s*Sayfa\s+\d+|Türkiye Yüzme Federasyonu|Bu dosya.*oluşturuldu\.?|Splash Meet Manager.*|Registered to.*)$",
@@ -50,7 +54,7 @@ class LocalStartListParser:
     )
     RE_TIME = re.compile(r"^(?:(\d{1,2}):)?(\d{2})[.,](\d{2})$|^NT$", re.IGNORECASE)
     RE_CLOCK = re.compile(r"^\d{1,2}:\d{2}$")
-    RE_YEAR = re.compile(r"^(19\d\d|20[01]\d|202[0-2]|\d{2})$")
+    RE_YEAR = re.compile(r"^(19\d\d|20[01]\d|202[0-5]|\d{2})$")
     RE_NUMERIC_ONLY = re.compile(r"^\d{1,3}$")
     RE_LANE_ONLY = re.compile(r"^([0-9]|10)$")
     RE_LANE_AND_NAME = re.compile(r"^([0-9]|10)\s+(.+)$")
@@ -236,6 +240,7 @@ class LocalStartListParser:
         if (
             self.RE_LANE_ONLY.match(line)
             or self.RE_SERI.match(line)
+            or self.RE_FINAL_HEAT.match(line)
             or self.RE_PAGE_FOOTER.match(line)
             or self.RE_TABLE_HEADER.match(line)
             or self.RE_TIME.match(line)
@@ -243,6 +248,49 @@ class LocalStartListParser:
         ):
             return False
         return True
+
+    def _consume_club_and_entry_time(
+        self, lines: List[str], idx: int, n_lines: int, disallow_lane_and_name: bool = False
+    ):
+        """
+        Kulüp (gerekirse 2 satıra taşan uzun kulüp adı dahil) ve opsiyonel giriş derecesini okur.
+        Tip 1, Tip 2 ve Tip 4 tarafından ortak kullanılır.
+        """
+        def _can_be_club(txt: str) -> bool:
+            if not self._is_valid_club_line(txt):
+                return False
+            if disallow_lane_and_name and self.RE_LANE_AND_NAME.match(txt):
+                return False
+            return True
+
+        club = None
+        if idx < n_lines and _can_be_club(lines[idx]):
+            club = lines[idx]
+            idx += 1
+        elif idx < n_lines and self.RE_NUMERIC_ONLY.match(lines[idx]):
+            # Bazen kulüp öncesi veya kulüp yerine tek/iki haneli sayı ('0' vb.) gelir, atla
+            if idx + 1 < n_lines and _can_be_club(lines[idx + 1]) and not self.RE_TIME.match(lines[idx + 1]):
+                idx += 1
+                club = lines[idx]
+                idx += 1
+            else:
+                idx += 1
+
+        # Uzun kulüp adı 2. satıra taştıysa ve ardından giriş derecesi geliyorsa birleştir
+        if (
+            club
+            and idx + 1 < n_lines
+            and _can_be_club(lines[idx])
+            and not self.RE_LANE_AND_NAME.match(lines[idx])
+            and not self.RE_YEAR.match(lines[idx])
+            and not self.RE_YEAR.match(lines[idx + 1])
+            and self.RE_TIME.match(lines[idx + 1])
+        ):
+            club = f"{club} {lines[idx]}".strip()
+            idx += 1
+
+        entry_time, club, idx = self._extract_entry_time(lines, idx, n_lines, club)
+        return club, entry_time, idx
 
     def _consume_birth_year_and_name(
         self, lines: List[str], idx: int, n_lines: int, athlete_name: str
@@ -340,6 +388,19 @@ class LocalStartListParser:
                     idx += 1
                     continue
 
+                # Final Serisi başlığı kontrolü (Örn: "A FİNALİ", "B FİNALİ", "C FİNALİ")
+                m_final_heat = self.RE_FINAL_HEAT.match(line)
+                if m_final_heat:
+                    has_seen_seri_or_lane = True
+                    current_seri_no = None
+                    current_seri = f"{m_final_heat.group(1).upper()} Final"
+                    raw_age = (m_final_heat.group(2) or "").strip()
+                    inline_saat = (m_final_heat.group(3) or "").strip()
+                    current_seri_yas = raw_age if (raw_age and not self.RE_CLOCK.match(raw_age)) else None
+                    current_seri_saat = inline_saat or None
+                    idx += 1
+                    continue
+
                 # Tablo Başlığı veya saat ("09:00") kontrolü
                 if self.RE_TABLE_HEADER.match(line):
                     has_seen_table_header = True
@@ -395,22 +456,8 @@ class LocalStartListParser:
                         lines, idx, n_lines, athlete_name
                     )
 
-                    # Kulüp satırı (saf sayı '0', '11' veya zaman/başlık ise alma)
-                    club = None
-                    if idx < n_lines and self._is_valid_club_line(lines[idx]):
-                        club = lines[idx]
-                        idx += 1
-                    elif idx < n_lines and self.RE_NUMERIC_ONLY.match(lines[idx]):
-                        # Bazen kulüp öncesi veya kulüp yerine tek haneli/iki haneli sayı ('0' vb.) gelir, atla
-                        if idx + 1 < n_lines and self._is_valid_club_line(lines[idx + 1]) and not self.RE_TIME.match(lines[idx + 1]):
-                            idx += 1
-                            club = lines[idx]
-                            idx += 1
-                        else:
-                            idx += 1
-
-                    # Giriş derecesi (opsiyonel)
-                    entry_time, club, idx = self._extract_entry_time(lines, idx, n_lines, club)
+                    # Kulüp ve giriş derecesi (opsiyonel)
+                    club, entry_time, idx = self._consume_club_and_entry_time(lines, idx, n_lines)
 
                     swimmers.append({
                         "seri": current_seri,
@@ -454,30 +501,10 @@ class LocalStartListParser:
                         lines, idx, n_lines, first_val
                     )
 
-                    # Kulüp satırı (saf sayı '0', '11' veya zaman/başlık ise alma)
-                    club = None
-                    if (
-                        idx < n_lines
-                        and self._is_valid_club_line(lines[idx])
-                        and not self.RE_LANE_AND_NAME.match(lines[idx])
-                    ):
-                        club = lines[idx]
-                        idx += 1
-                    elif idx < n_lines and self.RE_NUMERIC_ONLY.match(lines[idx]):
-                        if (
-                            idx + 1 < n_lines
-                            and self._is_valid_club_line(lines[idx + 1])
-                            and not self.RE_LANE_AND_NAME.match(lines[idx + 1])
-                            and not self.RE_TIME.match(lines[idx + 1])
-                        ):
-                            idx += 1
-                            club = lines[idx]
-                            idx += 1
-                        else:
-                            idx += 1
-
-                    # Giriş derecesi
-                    entry_time, club, idx = self._extract_entry_time(lines, idx, n_lines, club)
+                    # Kulüp ve giriş derecesi
+                    club, entry_time, idx = self._consume_club_and_entry_time(
+                        lines, idx, n_lines, disallow_lane_and_name=True
+                    )
 
                     swimmers.append({
                         "seri": current_seri,
@@ -533,18 +560,7 @@ class LocalStartListParser:
                     athlete_name, birth_year, idx = self._consume_birth_year_and_name(
                         lines, idx, n_lines, athlete_name
                     )
-                    club = None
-                    if idx < n_lines and self._is_valid_club_line(lines[idx]):
-                        club = lines[idx]
-                        idx += 1
-                    elif idx < n_lines and self.RE_NUMERIC_ONLY.match(lines[idx]):
-                        if idx + 1 < n_lines and self._is_valid_club_line(lines[idx + 1]) and not self.RE_TIME.match(lines[idx + 1]):
-                            idx += 1
-                            club = lines[idx]
-                            idx += 1
-                        else:
-                            idx += 1
-                    entry_time, club, idx = self._extract_entry_time(lines, idx, n_lines, club)
+                    club, entry_time, idx = self._consume_club_and_entry_time(lines, idx, n_lines)
                     swimmers.append({
                         "seri": current_seri,
                         "kulvar": 0 if current_seri is not None else None,

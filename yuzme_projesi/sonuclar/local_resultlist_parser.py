@@ -75,8 +75,8 @@ class LocalResultListParser:
     RE_TIME = re.compile(r"^(?:(\d{1,2}):)?(\d{2})[.,](\d{2})$")
     RE_KS = re.compile(r"^(\d+)/(\d+|[ABC])$")
     RE_INT = re.compile(r"^\d+$")
-    RE_YEAR = re.compile(r"^(19\d\d|20[01]\d|202[0-2]|\d{2})$")
-    RE_YEAR_PREFIX = re.compile(r"^(19\d\d|20[01]\d|202[0-2])([A-Za-zçğıöşüÇĞİÖŞÜ*].*)$")
+    RE_YEAR = re.compile(r"^(19\d\d|20[01]\d|202[0-5]|\d{2})$")
+    RE_YEAR_PREFIX = re.compile(r"^(19\d\d|20[01]\d|202[0-5])([A-Za-zçğıöşüÇĞİÖŞÜ*].*)$")
     RE_DATE = re.compile(r"(\d{2}[./-]\d{2}[./-]\d{4})")
     RE_EVENT_INFO = re.compile(
         r"(Erkekler|Kadınlar|Bayanlar|Kızlar|Karışık|Karma|Mixed|Mix|Men|Women|Boys|Girls)\s*,?\s*(\d+\s*x\s*\d+|\d+)\s*m\s+([A-Za-zçğıöşüÇĞİÖŞÜ]+)(?:\s+(Bayrak|Relay))?",

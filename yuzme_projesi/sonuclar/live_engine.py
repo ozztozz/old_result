@@ -1305,69 +1305,153 @@ def _is_masked_or_invalid_club(name: str) -> bool:
     return False
 
 
+def is_national_meet(meet_name: str) -> bool:
+    """Türkiye geneli / çok illi müsabakaları (müsabaka şehrinin kulüp ili sayılmaması için) tespit eder."""
+    if not meet_name:
+        return False
+    nm = tr_fold(meet_name)
+    # İl içi/mahalli müsabakalar ulusal değildir
+    if any(t in nm for t in ("il birinciligi", "il vize", "il secme", "mahalli", "il ici", "il sampiyonasi")):
+        return False
+    return any(
+        t in nm
+        for t in ("turkiye", "milli takim", "ulusal", "secme", "sampiyonasi", "bolge", "grup", "acik yas")
+    )
+
+
+def _infer_city_from_club_name(name: str) -> Optional[str]:
+    """Kulüp adının içinde açıkça bir Türkiye ili geçiyorsa onu döndürür (ör. 'Bursa Osmangazi...' -> 'Bursa')."""
+    from .sqlite_tr import normalize_il_adi, tr_fold
+    if not name or "*" in name:
+        return None
+    for tok in re.findall(r"[A-Za-zÇĞİÖŞÜçğıöşü]+", name):
+        ft = tr_fold(tok)
+        if ft in _CITY_TAG_FULL_SET:
+            return normalize_il_adi(tok)
+    return None
+
+
+_CLUB_LOOKUP_CACHE: Dict[str, Any] = {"ts": 0.0, "count": -1, "by_norm": {}, "by_stem": {}}
+_CLUB_LOOKUP_TTL = 120.0
+
+
+def _get_club_lookup_cache() -> Dict[str, Any]:
+    """Tüm Kulup kayıtları için tr_fold ve safe_club_stem RAM indeksini (TTL=120 sn) döndürür."""
+    from .sqlite_tr import safe_club_stem, tr_fold
+    now_ts = time.monotonic()
+    cur_count = Kulup.objects.count()
+    if (
+        _CLUB_LOOKUP_CACHE["by_norm"]
+        and _CLUB_LOOKUP_CACHE["count"] == cur_count
+        and (now_ts - _CLUB_LOOKUP_CACHE["ts"]) < _CLUB_LOOKUP_TTL
+    ):
+        return _CLUB_LOOKUP_CACHE
+
+    by_norm: Dict[str, Kulup] = {}
+    by_stem: Dict[str, List[Kulup]] = {}
+    for k in Kulup.objects.all().order_by("-toplam_yaris_sayisi", "id"):
+        nk = tr_fold(k.kulup_adi or "")
+        if nk and nk not in by_norm:
+            by_norm[nk] = k
+        if k.okul_mu == 0:
+            st = safe_club_stem(k.kulup_adi or "")
+            if st and len(st) >= 3 and not st.isdigit():
+                by_stem.setdefault(st, []).append(k)
+
+    _CLUB_LOOKUP_CACHE["ts"] = now_ts
+    _CLUB_LOOKUP_CACHE["count"] = cur_count
+    _CLUB_LOOKUP_CACHE["by_norm"] = by_norm
+    _CLUB_LOOKUP_CACHE["by_stem"] = by_stem
+    return _CLUB_LOOKUP_CACHE
+
+
+def _register_club_in_cache(club: Kulup) -> None:
+    from .sqlite_tr import safe_club_stem, tr_fold
+    if not _CLUB_LOOKUP_CACHE["by_norm"]:
+        return
+    nk = tr_fold(club.kulup_adi or "")
+    if nk and nk not in _CLUB_LOOKUP_CACHE["by_norm"]:
+        _CLUB_LOOKUP_CACHE["by_norm"][nk] = club
+    if club.okul_mu == 0:
+        st = safe_club_stem(club.kulup_adi or "")
+        if st and len(st) >= 3 and not st.isdigit():
+            _CLUB_LOOKUP_CACHE["by_stem"].setdefault(st, []).append(club)
+    _CLUB_LOOKUP_CACHE["count"] = Kulup.objects.count()
+
+
 def get_or_resolve_canonical_club(
     raw_club_name: str,
     is_school: bool = False,
     il: Optional[str] = None,
 ) -> Tuple[Kulup, bool]:
-    from .sqlite_tr import canonicalize_ferdi_club, format_club_display_name, is_ferdi_club, normalize_il_adi, safe_club_stem
+    from .sqlite_tr import canonicalize_ferdi_club, format_club_display_name, is_ferdi_club, normalize_il_adi, safe_club_stem, tr_fold
 
     c_name = clean_club_name_tags(raw_club_name) if raw_club_name else "Ferdi"
     if not c_name or _is_masked_or_invalid_club(raw_club_name) or _is_masked_or_invalid_club(c_name):
         c_name = "Ferdi"
     c_name = re.sub(r"\s+", " ", c_name)
 
-    ferdi_canon = canonicalize_ferdi_club(c_name)
+    clean_name = clean_and_expand_club_name(c_name)
+    ferdi_canon = canonicalize_ferdi_club(clean_name or c_name)
     if ferdi_canon is not None:
         c_name, ferdi_il = ferdi_canon
+        clean_name = c_name
         is_school_flag = 0
         norm_il = ferdi_il or ""
     else:
-        is_school_flag = 1 if (is_school or is_school_team(c_name)) else 0
-        norm_il = "" if is_ferdi_club(c_name) else (normalize_il_adi(il) if il else "")
+        # Kısaltmalar açıldıktan sonra (S.K. -> Spor Kulübü) okul/kulüp ayrımı yap
+        is_school_flag = 1 if (is_school or is_school_team(clean_name or c_name)) else 0
+        # Kulüp adında açıkça bir il geçiyorsa müsabaka şehrini değil kulübün kendi ilini kullan
+        inferred_il = _infer_city_from_club_name(clean_name or c_name)
+        if is_ferdi_club(clean_name or c_name):
+            norm_il = ""
+        elif inferred_il:
+            norm_il = inferred_il
+        else:
+            norm_il = normalize_il_adi(il) if il else ""
 
-    club = Kulup.objects.filter(kulup_adi__iexact=c_name).first()
-    if club:
-        if norm_il and not club.il and not is_ferdi_club(club.kulup_adi):
-            club.il = norm_il
-            club.save(update_fields=["il"])
-        return club, False
+    cache = _get_club_lookup_cache()
+    by_norm = cache["by_norm"]
+    by_stem = cache["by_stem"]
 
-    clean_name = clean_and_expand_club_name(c_name)
-    club = Kulup.objects.filter(kulup_adi__iexact=clean_name).first()
-    if club:
-        if norm_il and not club.il and not is_ferdi_club(club.kulup_adi):
-            club.il = norm_il
-            club.save(update_fields=["il"])
-        return club, False
+    def _finish_existing(club_obj: Kulup) -> Tuple[Kulup, bool]:
+        if norm_il and not club_obj.il and not is_ferdi_club(club_obj.kulup_adi):
+            club_obj.il = norm_il
+            club_obj.save(update_fields=["il"])
+        return club_obj, False
 
+    # 1. Türkçe-duyarsız (Il == İl) tam ad eşleşmesi (RAM O(1))
+    for candidate_name in (c_name, clean_name):
+        if not candidate_name:
+            continue
+        nk = tr_fold(candidate_name)
+        if nk in by_norm:
+            return _finish_existing(by_norm[nk])
+
+    # 2. Stem eşleşmesi (okul_mu=0 kulüpler, RAM O(1))
     if is_school_flag == 0:
         target_stem = safe_club_stem(clean_name or c_name)
         if target_stem and len(target_stem) >= 3 and not target_stem.isdigit():
-            stem_matches = [
-                k for k in Kulup.objects.filter(okul_mu=0).order_by("-toplam_yaris_sayisi", "id")
-                if safe_club_stem(k.kulup_adi) == target_stem
-            ]
+            stem_matches = by_stem.get(target_stem, [])
             if stem_matches:
                 if norm_il:
-                    same_il = [k for k in stem_matches if (k.il or "") == norm_il]
+                    same_il = [k for k in stem_matches if (k.il or "").lower() == norm_il.lower()]
                     if same_il:
                         return same_il[0], False
                 if len(stem_matches) == 1:
-                    matched = stem_matches[0]
-                    if norm_il and not matched.il and not is_ferdi_club(matched.kulup_adi):
-                        matched.il = norm_il
-                        matched.save(update_fields=["il"])
-                    return matched, False
+                    return _finish_existing(stem_matches[0])
+                # Çoklu stem eşleşmesinde jenerik olmayan özel bir kulüp adıysa en çok yarışı olan kanonik kaydı seç
+                if target_stem not in _GENERIC_MULTI_CITY_STEMS and not norm_il:
+                    return stem_matches[0], False
 
         # 1.2.3.c: İl eki/kısaltması ('İst. Enka', 'Enka Spor - İstanbul', 'Slam - İzmir') kaldırıldığında
-        # mevcut ve ili uyumlu bir ana kulüple eşleşiyorsa yeni mükerrer kulüp açma.
         city_tag = _extract_city_tag_for_lookup(clean_name or c_name)
         if city_tag:
             stripped_raw, tag_il = city_tag
             stripped_clean = clean_and_expand_club_name(stripped_raw)
-            exact_stripped = Kulup.objects.filter(okul_mu=0, kulup_adi__iexact=stripped_clean).first()
-            if exact_stripped:
+            stripped_nk = tr_fold(stripped_clean or stripped_raw)
+            exact_stripped = by_norm.get(stripped_nk)
+            if exact_stripped and exact_stripped.okul_mu == 0:
                 if (
                     not exact_stripped.il
                     or not tag_il
@@ -1382,23 +1466,28 @@ def get_or_resolve_canonical_club(
                 and stripped_stem not in _GENERIC_MULTI_CITY_STEMS
             ):
                 tag_stem_matches = [
-                    k for k in Kulup.objects.filter(okul_mu=0).order_by("-toplam_yaris_sayisi", "id")
-                    if safe_club_stem(k.kulup_adi) == stripped_stem
-                    and (not k.il or not tag_il or k.il.lower() == tag_il.lower())
+                    k for k in by_stem.get(stripped_stem, [])
+                    if (not k.il or not tag_il or k.il.lower() == tag_il.lower())
                 ]
                 if len(tag_stem_matches) == 1:
                     return tag_stem_matches[0], False
 
     display_name = format_club_display_name(clean_name or c_name) or "Ferdi"
+    disp_nk = tr_fold(display_name)
+    if disp_nk in by_norm:
+        return _finish_existing(by_norm[disp_nk])
+
     existing_ci = Kulup.objects.filter(kulup_adi__iexact=display_name).first()
     if existing_ci:
-        return existing_ci, False
+        _register_club_in_cache(existing_ci)
+        return _finish_existing(existing_ci)
 
     club = Kulup.objects.create(
         kulup_adi=display_name,
         il=norm_il or None,
         okul_mu=is_school_flag,
     )
+    _register_club_in_cache(club)
     return club, True
 
 
@@ -1508,7 +1597,8 @@ def _process_single_race_payload(payload: dict) -> dict:
             if club_is_masked and athlete and athlete.birincil_kulup:
                 club = athlete.birincil_kulup
             else:
-                club, _ = get_or_resolve_canonical_club(clean_club_str or raw_club, is_school=is_school, il=event.sehir)
+                club_il = None if is_national_meet(event.musabaka_adi) else event.sehir
+                club, _ = get_or_resolve_canonical_club(clean_club_str or raw_club, is_school=is_school, il=club_il)
 
             # 2b. Çoklu maskeli aday varsa çözümlenmiş kanonik kulüp üzerinden tekilleştir
             if not athlete and club and match_res.get("muhtemel_eslesmeler"):

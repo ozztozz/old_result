@@ -26,7 +26,7 @@ def is_school_team(club_name: str) -> bool:
 
     # Resmi tescilli kulüp belirteçleri (bu ekler varsa okulla ilişkili olsa dahi resmi kulüptür)
     has_club_suffix = bool(re.search(
-        r'(?:spor\s*kul[uü]b[uü]|(?:\b|[_\s])sk\b|(?:\b|[_\s])gsk\b|(?:\b|[_\s])skd\b|y[uü]zme\s*kul[uü]b[uü]|ihtisas|derne[gğ]i|belediye\s*spor|belediyespor|kolejliler|su\s*sporlar[ıi]|gen[çc]lik\s*ve\s*spor)',
+        r'(?:spor\s*kul[uü]b[uü]|(?:\b|[_\s])s\.?\s*k\.?(?:\b|$)|(?:\b|[_\s])g\.?\s*s\.?\s*k\.?(?:\b|$)|(?:\b|[_\s])skd\b|y[uü]zme\s*kul[uü]b[uü]|ihtisas|derne[gğ]i|belediye\s*spor|belediyespor|kolejliler|su\s*sporlar[ıi]|gen[çc]lik\s*ve\s*spor)',
         name_lower
     ))
     if has_club_suffix:

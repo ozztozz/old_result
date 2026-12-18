@@ -105,6 +105,7 @@ from sonuclar.local_baraj_parser import (
 from sonuclar.live_engine import (
     _time_to_seconds,
     get_or_resolve_canonical_club,
+    is_national_meet,
     is_school_meet,
     detect_pdf_type,
     clean_pdf_filename,
@@ -1638,6 +1639,13 @@ class LocalLiveEngine:
                                     row.kulup_id,
                                     row,
                                 )
+                            elif row.seri and (str(row.seri).strip(), row.kulvar) not in cross_unmasked:
+                                cross_unmasked[(str(row.seri).strip(), row.kulvar)] = (
+                                    row.sporcu,
+                                    row.sporcu_maskeli or "",
+                                    row.kulup_id,
+                                    row,
+                                )
                             cross_by_lane.setdefault(row.kulvar, []).append(cand_tuple)
 
                 for s in raw_swimmers:
@@ -1700,10 +1708,11 @@ class LocalLiveEngine:
                         ck_key = (club_lookup_str, is_school)
                         if ck_key in club_cache:
                             return club_cache[ck_key]
+                        club_il = None if is_national_meet(event.musabaka_adi) else event.sehir
                         c_obj, _ = get_or_resolve_canonical_club(
                             club_lookup_str,
                             is_school=is_school,
-                            il=event.sehir,
+                            il=club_il,
                         )
                         club_cache[ck_key] = c_obj
                         return c_obj
@@ -1713,6 +1722,10 @@ class LocalLiveEngine:
                     club = _resolve_club_lazy() if doc_type == "start_listesi" else None
 
                     seri_val = s.get("seri")
+                    if not seri_val and doc_type == "sonuc_listesi":
+                        _fk = (s.get("final_kodu") or "").strip().upper()
+                        if _fk in ("A", "B", "C"):
+                            seri_val = f"{_fk} Final"
                     kulvar_val = s.get("kulvar")
                     derece_val = s.get("derece")
                     sira_val = s.get("sira")
@@ -1745,8 +1758,14 @@ class LocalLiveEngine:
 
                     #    b) Eşleşmezse (K/S) veya seri yoksa Kulvar + Kulüp/Yıl üzerinden dene
                     if not athlete:
+                        cross_key = None
                         if seri_no and kulvar_val is not None and (seri_no, kulvar_val) in cross_unmasked:
-                            st_sp, st_mask, st_club_id, st_row = cross_unmasked[(seri_no, kulvar_val)]
+                            cross_key = (seri_no, kulvar_val)
+                        elif seri_val and kulvar_val is not None and (str(seri_val).strip(), kulvar_val) in cross_unmasked:
+                            cross_key = (str(seri_val).strip(), kulvar_val)
+
+                        if cross_key is not None:
+                            st_sp, st_mask, st_club_id, st_row = cross_unmasked[cross_key]
                             matched_start_row = matched_start_row or st_row
                             if not matched_start_club:
                                 matched_start_club = st_row.kulup

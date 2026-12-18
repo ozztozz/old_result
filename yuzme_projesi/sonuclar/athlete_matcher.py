@@ -358,6 +358,74 @@ def match_masked_athlete_exact(
         clubs.extend([normalize_tr(h.kulup.kulup_adi) for h in sp.kulup_tarihcesi.all()])
         return clubs
 
+    def _tr_exact_lower(s: str) -> str:
+        """Türkçe noktalı/noktasız harf ayrımını koruyarak (ı!=i, ü!=u, ö!=o, ş!=s, ç!=c, ğ!=g) küçük harfe çevirir."""
+        out = []
+        for ch in s:
+            if ch == "İ":
+                out.append("i")
+            elif ch == "I":
+                out.append("ı")
+            else:
+                out.append(ch.lower())
+        return "".join(out)
+
+    def _diacritic_token_compatible(raw_m: str, raw_c: str) -> bool:
+        """Görünür harflerde Türkçe aksan/nokta uyumluluğunu denetler (örn. '***ı*' vs 'ŞAHİN' -> False)."""
+        lm = re.sub(r"[^a-zçğıöşü0-9*]", "", _tr_exact_lower(raw_m))
+        lc = re.sub(r"[^a-zçğıöşü0-9]", "", _tr_exact_lower(raw_c))
+        if not lm or not lc:
+            return False
+        if "*" not in lm:
+            return lm == lc or lc.startswith(lm)
+        if len(lm) == len(lc):
+            return all(m == "*" or m == c for m, c in zip(lm, lc))
+        regex_body = re.sub(r"\*+", lambda m: f".{{1,{len(m.group()) + 1}}}", lm)
+        return bool(re.match(f"^{regex_body}$", lc))
+
+    def _cand_diacritic_ok(sp: Sporcu) -> bool:
+        raw_m_toks = [w for w in clean_masked.split() if w]
+        raw_c_toks = [w for w in clean_athlete_name_tags(sp.sporcu_adi).split() if w]
+        if len(raw_m_toks) == len(raw_c_toks):
+            return all(_diacritic_token_compatible(mt, ct) for mt, ct in zip(raw_m_toks, raw_c_toks))
+        if len(raw_m_toks) == 2 and len(raw_c_toks) >= 3:
+            return _diacritic_token_compatible(raw_m_toks[0], raw_c_toks[0]) and _diacritic_token_compatible(raw_m_toks[-1], raw_c_toks[-1])
+        return False
+
+    def _narrow_same_club_duplicates(cands: List[Sporcu]) -> List[Sporcu]:
+        """Aynı kulüpte kalan çoklu adaylarda (ör. bozuk kopya 'Cemre Cci MEN' vs 'Cemre ÇİMEN'
+        veya 'Omer IREM' vs 'Ömer ŞİREM') token sayısı ve uzunluk yakınlığına göre daraltır."""
+        if len(cands) <= 1:
+            return cands
+        # 1. Önce birebir token sayısını koruyan adayları tercih et
+        same_tok_cnt = [
+            sp for sp in cands
+            if len([normalize_tr(w) for w in clean_athlete_name_tags(sp.sporcu_adi).split() if w]) == len(norm_m_tokens)
+        ]
+        if len(same_tok_cnt) == 1:
+            return same_tok_cnt
+        pool_n = same_tok_cnt if len(same_tok_cnt) > 1 else cands
+
+        # 2. Toplam token uzunluk farkı en küçük olanı seç (tekil en iyi varsa)
+        scored = []
+        for sp in pool_n:
+            ctoks = [normalize_tr(w) for w in clean_athlete_name_tags(sp.sporcu_adi).split() if w]
+            if len(ctoks) == len(norm_m_tokens):
+                diff = sum(abs(len(mt) - len(ct)) for mt, ct in zip(norm_m_tokens, ctoks))
+                scored.append((diff, sp))
+        if scored:
+            min_diff = min(d for d, _ in scored)
+            best = [sp for d, sp in scored if d == min_diff]
+            if len(best) == 1:
+                return best
+        return cands
+
+    # Çoklu aday varsa önce Türkçe nokta/aksan (ı!=i, ü!=u vb.) uyumuyla daralt (0 eşleşirse geri al)
+    if len(matched_cands) > 1:
+        dia_matched = [sp for sp in matched_cands if _cand_diacritic_ok(sp)]
+        if 1 <= len(dia_matched) < len(matched_cands):
+            matched_cands = dia_matched
+
     if len(matched_cands) == 1:
         sp = matched_cands[0]
         return {
@@ -386,6 +454,8 @@ def match_masked_athlete_exact(
                     sp for sp in matched_cands
                     if any(c and (norm_club in c or c in norm_club) for c in _cand_clubs_for(sp))
                 ]
+            if len(exact_club_matched) > 1:
+                exact_club_matched = _narrow_same_club_duplicates(exact_club_matched)
             if len(exact_club_matched) == 1:
                 sp = exact_club_matched[0]
                 return {
@@ -409,6 +479,8 @@ def match_masked_athlete_exact(
                         for c in _cand_clubs_for(sp)
                     )
                 ]
+                if len(core_club_matched) > 1:
+                    core_club_matched = _narrow_same_club_duplicates(core_club_matched)
                 if len(core_club_matched) == 1:
                     sp = core_club_matched[0]
                     return {
@@ -542,19 +614,33 @@ def match_athlete(
 
     # İsim birebir aynı mı? (Büyük/küçük harf ve Türkçe harf duyarsız)
     exact_matches = list(exact_qs.filter(Q(sporcu_adi__iexact=clean_name) | Q(sporcu_adi__iexact=name.strip())))
-    if not exact_matches:
+    tokens = [t for t in norm_input.split() if len(t) >= 2]
+    if not exact_matches and tokens:
         # Türkçe normalize isim veya kelime sırası bağımsız tam eşleşme kontrolü
-        tokens = [t for t in norm_input.split() if len(t) >= 2]
-        if tokens:
-            cand_token_filter = Q()
-            for tok in tokens:
-                cand_token_filter |= Q(sporcu_adi__icontains=tok)
-            for sp in exact_qs.filter(cand_token_filter)[:100]:
-                sp_clean = clean_athlete_name_tags(sp.sporcu_adi)
-                sp_norm = normalize_tr(sp_clean)
-                if sp_norm == norm_input or sorted(sp_norm.split()) == sorted(tokens):
-                    if sp not in exact_matches:
-                        exact_matches.append(sp)
+        # (SQLite icontains Unicode Türkçe harflerde Ö/O, Ç/C, İ/I ayırdığı için hem ham hem normalize kontrol et)
+        raw_tokens = [w for w in clean_name.split() if len(w) >= 2]
+        cand_token_filter = Q()
+        for tok in set(tokens + raw_tokens):
+            cand_token_filter |= Q(sporcu_adi__icontains=tok)
+        for sp in exact_qs.filter(cand_token_filter)[:150]:
+            sp_clean = clean_athlete_name_tags(sp.sporcu_adi)
+            sp_norm = normalize_tr(sp_clean)
+            if sp_norm == norm_input or sorted(sp_norm.split()) == sorted(tokens):
+                if sp not in exact_matches:
+                    exact_matches.append(sp)
+        # SQLite icontains Türkçe karakterli (Özgür, Çiğdem, Işık) kaydı kaçırdıysa yıl/cinsiyet havuzunda Python ile ara
+        if not exact_matches and target_year:
+            sorted_tokens = sorted(tokens)
+            matched_ids = [
+                sp_id
+                for sp_id, sp_adi in exact_qs.values_list("id", "sporcu_adi")
+                if (
+                    normalize_tr(clean_athlete_name_tags(sp_adi)) == norm_input
+                    or sorted(normalize_tr(clean_athlete_name_tags(sp_adi)).split()) == sorted_tokens
+                )
+            ]
+            if matched_ids:
+                exact_matches = list(Sporcu.objects.filter(id__in=matched_ids).select_related("birincil_kulup"))
 
     # Doğum yılı +-1 toleransı ve kulüp geçmişi ile tam isim eşleşmesi kontrolü
     if not exact_matches and target_year and norm_club:
@@ -581,8 +667,9 @@ def match_athlete(
             "sorgu": sorgu_info
         }
     elif len(exact_matches) > 1:
-        # Aynı isim ve doğum yılında birden fazla sporcu varsa kulüp veya okul ile filtrele
+        # Aynı isim ve doğum yılında birden fazla sporcu varsa kulüp veya okul ile filtrele (tekil eşleşme şartı)
         if norm_club:
+            club_matched_exact = []
             for sp in exact_matches:
                 aktif_k = sp.aktif_kulup()
                 k_norm = normalize_tr(aktif_k.kulup_adi) if aktif_k else ""
@@ -590,14 +677,19 @@ def match_athlete(
                 cand_clubs = [k_norm, okul_norm]
                 cand_clubs.extend([normalize_tr(h.kulup.kulup_adi) for h in sp.kulup_tarihcesi.all()])
                 if any(c and (norm_club in c or c in norm_club) for c in cand_clubs):
-                    return {
-                        "durum": "basarili",
-                        "sonuc": "tam_eslesme",
-                        "bulunan_id": sp.id,
-                        "sporcu": _serialize_sporcu(sp),
-                        "muhtemel_eslesmeler": [],
-                        "sorgu": sorgu_info
-                    }
+                    club_matched_exact.append(sp)
+            if len(club_matched_exact) == 1:
+                sp = club_matched_exact[0]
+                return {
+                    "durum": "basarili",
+                    "sonuc": "tam_eslesme",
+                    "bulunan_id": sp.id,
+                    "sporcu": _serialize_sporcu(sp),
+                    "muhtemel_eslesmeler": [],
+                    "sorgu": sorgu_info
+                }
+            if len(club_matched_exact) > 1:
+                exact_matches = club_matched_exact
         # Kulüp uyuşmadıysa muhtemel olarak hepsini sun
         return {
             "durum": "basarili",
