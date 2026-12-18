@@ -6,7 +6,6 @@ from typing import Optional
 from django.db.models import Count, Q
 from django.views.decorators.http import require_GET
 from sonuclar.models import BarajKurali, CanliYaris, YarisSonucu
-from sonuclar.live_engine import parse_tr_date_range
 from sonuclar.live_redis import (
     get_live_meet_snapshot,
     get_live_meet_version,
@@ -266,6 +265,7 @@ def _extract_live_meet_dates(m: CanliYaris):
                 if not start_iso:
                     start_iso = m_iso.group(1)
             else:
+                from sonuclar.live_engine import parse_tr_date_range
                 p_start, p_end = parse_tr_date_range(raw_t)
                 if not start_iso and p_start:
                     start_iso = p_start
