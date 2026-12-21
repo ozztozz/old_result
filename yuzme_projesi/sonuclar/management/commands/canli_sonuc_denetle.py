@@ -61,8 +61,10 @@ class Command(BaseCommand):
         workers = max(1, min(options["workers"], 12))
         apply_fixes = options["apply"]
 
-        qs = CanliYarisDosya.objects.filter(dosya_turu="SONUC_LISTESI").select_related(
-            "canli_yaris", "canli_yaris__event"
+        qs = (
+            CanliYarisDosya.objects.filter(dosya_turu="SONUC_LISTESI")
+            .exclude(canli_yaris_id__isnull=True)
+            .select_related("canli_yaris", "canli_yaris__event")
         )
         if live_id:
             qs = qs.filter(canli_yaris_id=live_id)
@@ -174,7 +176,7 @@ class Command(BaseCommand):
                 audited.append(fut.result())
 
         # Sıralı raporlama için yeniden sırala
-        audited.sort(key=lambda x: (-x[0].canli_yaris_id, x[0].dosya_adi))
+        audited.sort(key=lambda x: (-(x[0].canli_yaris_id or 0), x[0].dosya_adi or ""))
 
         total_ok = 0
         total_err = 0
@@ -198,13 +200,14 @@ class Command(BaseCommand):
 
             total_diff += 1
             reason_str = ", ".join(info["reasons"])
+            ev_id = dosya.canli_yaris.event_id if dosya.canli_yaris else dosya.event_id
             self.stdout.write(
-                f"  [Δ] #{dosya.canli_yaris_id} (event={dosya.canli_yaris.event_id}) "
+                f"  [Δ] #{dosya.canli_yaris_id} (event={ev_id}) "
                 f"{dosya.dosya_adi}: srv={info['srv_cnt']} leg={info['leg_cnt']} vec={info['vec_cnt']} "
                 f"| {reason_str}"
             )
 
-            if apply_fixes and info["data_pack"] and dosya.canli_yaris.event:
+            if apply_fixes and info["data_pack"] and dosya.canli_yaris and dosya.canli_yaris.event:
                 item = {
                     "filename": dosya.dosya_adi,
                     "url": dosya.dosya_url,
