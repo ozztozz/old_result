@@ -1018,6 +1018,79 @@ class StartResultMatchingTests(TransactionTestCase):
         relay_row = YarisSonucu.objects.get(event=self.event, yaris_no="1")
         self.assertIsNone(relay_row.baraj)
 
+    def test_corrupted_masked_athlete_upgraded_in_place_when_not_in_db(self):
+        broken_sp = Sporcu.objects.create(
+            sporcu_adi="Maskeli sporcu (ert *y***l*i*)",
+            dogum_yili=2017,
+            cinsiyet="Erkek",
+            birincil_kulup=self.club_ank,
+        )
+        d_res = CanliYarisDosya.objects.create(
+            event=self.event,
+            canli_yaris=self.yaris,
+            dosya_adi="ResultList_1063.pdf",
+            dosya_url="https://canli.tyf.gov.tr/live/2026/9999999/ResultList_1063.pdf?v=1",
+            dosya_turu="SONUC_LISTESI",
+            yaris_no="2",
+            mesafe=50,
+            stil="Sırtüstü",
+            cinsiyet="Erkek",
+            durum="ISLENDI",
+            kayit_sayisi=1,
+        )
+        YarisSonucu.objects.create(
+            event=self.event,
+            canli_dosya=d_res,
+            dosya_adi="ResultList_1063.pdf",
+            kaynak_turu="CANLI_SONUC",
+            yaris_no="2",
+            mesafe=50,
+            stil="Sırtüstü",
+            cinsiyet="Erkek",
+            seri="1",
+            kulvar=3,
+            sira="1",
+            derece="42.61",
+            derece_saniye=42.61,
+            sporcu=broken_sp,
+            kulup=self.club_ank,
+            sporcu_maskeli="ert *y***l*i*",
+        )
+
+        item = {
+            "filename": "ResultList_1063.pdf",
+            "url": "https://canli.tyf.gov.tr/live/2026/9999999/ResultList_1063.pdf?v=1",
+            "doc_type": "sonuc_listesi",
+            "yaris_no": "2",
+        }
+        pref = {
+            "parsed": {
+                "cinsiyet": "Erkek",
+                "mesafe": 50,
+                "stil": "Sırtüstü",
+                "sonuclar": [
+                    {
+                        "sira": 1,
+                        "seri": 1,
+                        "kulvar": 3,
+                        "sporcu": "Mert *y***l*i*",
+                        "dogum_yili": 2017,
+                        "kulup": "Ankara Üniversitesi S.K.",
+                        "derece": "42.61",
+                        "durum": "OK",
+                    }
+                ],
+            },
+            "file_size": 1000,
+            "etag": "r1063",
+            "last_modified": "",
+        }
+        self.engine._process_single_pdf(self.yaris, self.event, item, "sonuc_listesi", prefetched=pref)
+        broken_sp.refresh_from_db()
+        self.assertEqual(broken_sp.sporcu_adi, "Maskeli sporcu (Mert *y***l*i*)")
+        row = YarisSonucu.objects.get(event=self.event, yaris_no="2")
+        self.assertEqual(row.sporcu_maskeli, "Mert *y***l*i*")
+
 
 
 

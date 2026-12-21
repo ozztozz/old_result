@@ -622,6 +622,7 @@ class LocalLiveEngine:
         TYF canlı sayfasını çekip başlık bilgileri ile tüm Start ve Sonuç PDF linklerini listeler.
         cache_id verildiğinde 304 Not Modified ve MD5 hash ile değişmeyen sayfaları atlar.
         """
+        base_url = (base_url or "").strip()
         req_headers = {}
         cached_entry = self._html_cache.get(cache_id) if (cache_id is not None and not force) else None
         if cached_entry:
@@ -1452,6 +1453,25 @@ class LocalLiveEngine:
         def _vis_chars(txt: str) -> str:
             return re.sub(r"[\*\s]+", "", normalize_tr(txt, keep_asterisks=True))
 
+        def _is_corrupted_mask_upgraded(old_mask: str, new_mask: str) -> bool:
+            """Eski maske bozuk PDF '/ActualText' çıktısıysa ('ert *y*' -> 'Mert *y*') ve yeni maske kayıp harfleri tamamlıyorsa True döner."""
+            om = (old_mask or "").strip()
+            nm = (new_mask or "").strip()
+            if not om or not nm or om == nm:
+                return False
+            # 1) Eski maske küçük harfle (ı/i hariç) veya rakamla başlıyorsa kesin bozuk ActualText'tir
+            if (om[0].islower() and om[0] not in ("ı", "i")) or om[0].isdigit():
+                if not ((nm[0].islower() and nm[0] not in ("ı", "i")) or nm[0].isdigit()):
+                    return True
+            # 2) Eski maskenin görünür harfleri yeni maskenin görünür harflerinin kesin alt-dizisiyse (hiç harf kaybetmeden eksik harfler eklenmişse)
+            ov = _vis_chars(om)
+            nv = _vis_chars(nm)
+            if ov and nv and len(nv) > len(ov):
+                it_nv = iter(nv)
+                if all(ch in it_nv for ch in ov):
+                    return True
+            return False
+
         counterpart_start_filename = (
             re.sub(r"^ResultList_", "StartList_", filename, flags=re.IGNORECASE)
             if doc_type == "sonuc_listesi"
@@ -1960,10 +1980,17 @@ class LocalLiveEngine:
 
                     # 3. Veritabanından Unmasking:
                     #    StartList'te zaten Maskeli sporcu olarak kayıtlıysa tekrar DB'ye gitme;
-                    #    yalnızca StartList'te hiç yoksa (yedek/yeni) veya ResultList açık/daha net isim veriyorsa DB'de ara.
+                    #    yalnızca StartList'te hiç yoksa (yedek/yeni), eski maske bozuksa veya ResultList açık/daha net isim veriyorsa DB'de ara.
+                    mask_was_corrupted = False
                     if not athlete and matched_masked_sp:
-                        result_is_clearer = ("*" not in clean_name) or (
-                            matched_start_mask and len(_vis_chars(clean_name)) > len(_vis_chars(matched_start_mask)) + 1
+                        old_m_ref = matched_start_mask
+                        if not old_m_ref and matched_masked_sp.sporcu_adi.startswith("Maskeli sporcu (") and matched_masked_sp.sporcu_adi.endswith(")"):
+                            old_m_ref = matched_masked_sp.sporcu_adi[len("Maskeli sporcu ("):-1]
+                        mask_was_corrupted = _is_corrupted_mask_upgraded(old_m_ref, clean_name)
+                        result_is_clearer = (
+                            ("*" not in clean_name)
+                            or mask_was_corrupted
+                            or (matched_start_mask and len(_vis_chars(clean_name)) > len(_vis_chars(matched_start_mask)) + 1)
                         )
                         if not result_is_clearer:
                             athlete = matched_masked_sp
@@ -1979,6 +2006,18 @@ class LocalLiveEngine:
                             athlete = Sporcu.objects.filter(id=found_id).select_related("birincil_kulup").first()
 
                     if not athlete and matched_masked_sp:
+                        if mask_was_corrupted and "*" in clean_name and not is_bayrak:
+                            upgraded_clean = _capitalize_masked_name_tokens(
+                                _predict_masked_name_from_dict(clean_name, cinsiyet)
+                            )
+                            upgraded_sp_name = (
+                                f"Maskeli sporcu ({upgraded_clean})"
+                                if "*" in upgraded_clean
+                                else (standardize_turkish_athlete_name(upgraded_clean) or upgraded_clean)
+                            )
+                            if matched_masked_sp.sporcu_adi != upgraded_sp_name:
+                                matched_masked_sp.sporcu_adi = upgraded_sp_name
+                                matched_masked_sp.save(update_fields=["sporcu_adi"])
                         athlete = matched_masked_sp
 
                     # Sonuç listesinde kulüp hâlâ boşsa ve gerçek sporcu eşleştiyse birincil/aktif kulübünü kullan
@@ -2182,7 +2221,7 @@ class LocalLiveEngine:
                                 defaults_dict.pop("yaris_no", None)
                             if existing.tur:
                                 defaults_dict.pop("tur", None)
-                            if existing.sporcu_maskeli:
+                            if existing.sporcu_maskeli and not mask_was_corrupted:
                                 defaults_dict.pop("sporcu_maskeli", None)
                         elif not club and club_lookup_str:
                             defaults_dict["kulup"] = _resolve_club_lazy()
