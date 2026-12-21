@@ -54,7 +54,7 @@ class LocalStartListParser:
     )
     RE_TIME = re.compile(r"^(?:(\d{1,2}):)?(\d{2})[.,](\d{2})$|^NT$", re.IGNORECASE)
     RE_CLOCK = re.compile(r"^\d{1,2}:\d{2}$")
-    RE_YEAR = re.compile(r"^(19\d\d|20[01]\d|202[0-5]|\d{2})$")
+    RE_YEAR = re.compile(r"^(19\d\d|20[01]\d|202\d|\d{2})$")
     RE_NUMERIC_ONLY = re.compile(r"^\d{1,3}$")
     RE_LANE_ONLY = re.compile(r"^([0-9]|10)$")
     RE_LANE_AND_NAME = re.compile(r"^([0-9]|10)\s+(.+)$")
@@ -82,11 +82,17 @@ class LocalStartListParser:
         try:
             total_pages = len(doc)
             page_lines_list: List[List[str]] = []
+            ignore_actual = getattr(fitz, "TEXT_IGNORE_ACTUALTEXT", 0)
+            text_flags = fitz.TEXTFLAGS_TEXT | ignore_actual
 
             for pno in range(total_pages):
                 page = doc[pno]
-                # Satırları temizle ve boş satırları ele
-                raw_text = page.get_text("text")
+                # Satırları temizle ve boş satırları ele (bozuk /ActualText katmanını yoksay)
+                raw_text = page.get_text("text", flags=text_flags)
+                if ignore_actual and "\ufffd" in raw_text:
+                    fallback_text = page.get_text("text")
+                    if "\ufffd" not in fallback_text:
+                        raw_text = fallback_text
                 lines = [l.strip() for l in raw_text.splitlines() if l.strip()]
                 page_lines_list.append(lines)
 
@@ -335,6 +341,7 @@ class LocalStartListParser:
         is_relay = "bayrak" in stil_lower or "relay" in stil_lower or bool(re.search(r"\b\d+\s*x\s*\d+", yaris_lower))
         has_seen_seri_or_lane = False
         has_seen_table_header = False
+        relay_time_before_club = False
 
         for page_idx, lines in enumerate(page_lines_list):
             pno = page_idx + 1
@@ -356,6 +363,7 @@ class LocalStartListParser:
                         or "Start Listesi" in line
                         or "Start listesi" in line
                         or line == header_info.get("yaris")
+                        or (header_info.get("tur") and line.lower() == str(header_info.get("tur")).lower())
                         or self.RE_EVENT_INFO.search(line)
                     ):
                         idx += 1
@@ -519,32 +527,83 @@ class LocalStartListParser:
                     continue
 
                 # Tip 3: Kulvarsız Bayrak Satırı (Seri içinde 0. kulvar boş bırakılmışsa kulvar=0; serisiz giriş listesinde kulvar=None)
-                if (
-                    is_relay
-                    and has_seen_table_header
-                    and (current_seri is not None or not has_seen_seri_or_lane)
-                    and not self.RE_TIME.match(line)
-                    and not self.RE_CLOCK.match(line)
-                    and not self.RE_NUMERIC_ONLY.match(line)
-                    and not self._is_relay_swimmers_line(line)
-                    and line not in (header_info.get("musabaka_adi") or "")
-                ):
-                    club = line
-                    idx += 1
-                    entry_time, club, idx = self._extract_entry_time(lines, idx, n_lines, club)
-                    while idx < n_lines and self._is_relay_swimmers_line(lines[idx]):
+                if is_relay and (current_seri is not None or not has_seen_seri_or_lane):
+                    # Tip 3a: Derece satırı kulüp adından önce geliyorsa (ör. serisiz/başlıksız yeni TYF bayrak StartList)
+                    if (
+                        self.RE_TIME.match(line)
+                        and idx + 1 < n_lines
+                        and self._is_valid_club_line(lines[idx + 1])
+                        and not self.RE_LANE_AND_NAME.match(lines[idx + 1])
+                        and not self._is_relay_swimmers_line(lines[idx + 1])
+                        and lines[idx + 1] not in (header_info.get("musabaka_adi") or "")
+                    ):
+                        relay_time_before_club = True
+                        entry_time = line
+                        club = re.sub(r"\s+", " ", lines[idx + 1]).strip()
+                        idx += 2
+                        while idx < n_lines and self._is_relay_swimmers_line(lines[idx]):
+                            idx += 1
+                        swimmers.append({
+                            "seri": current_seri,
+                            "kulvar": 0 if current_seri is not None else None,
+                            "sporcu": club,
+                            "dogum_yili": None,
+                            "kulup": club,
+                            "giris_derecesi": entry_time,
+                            "yas_grubu": current_seri_yas,
+                            "tahmini_saat": current_seri_saat,
+                        })
+                        continue
+
+                    # Tip 3b: Kulüp adı satırı ile başlayan kulvarsız bayrak takımı
+                    has_unseeded_relay_context = (
+                        has_seen_table_header
+                        or (
+                            idx + 1 < n_lines
+                            and (
+                                self._is_relay_swimmers_line(lines[idx + 1])
+                                or self.RE_TIME.match(lines[idx + 1])
+                            )
+                        )
+                    )
+                    if (
+                        has_unseeded_relay_context
+                        and not self.RE_TIME.match(line)
+                        and not self.RE_CLOCK.match(line)
+                        and not self.RE_NUMERIC_ONLY.match(line)
+                        and not self._is_relay_swimmers_line(line)
+                        and line not in (header_info.get("musabaka_adi") or "")
+                    ):
+                        club = re.sub(r"\s+", " ", line).strip()
                         idx += 1
-                    swimmers.append({
-                        "seri": current_seri,
-                        "kulvar": 0 if current_seri is not None else None,
-                        "sporcu": club,
-                        "dogum_yili": None,
-                        "kulup": club,
-                        "giris_derecesi": entry_time,
-                        "yas_grubu": current_seri_yas,
-                        "tahmini_saat": current_seri_saat,
-                    })
-                    continue
+                        # Eğer PDF'te derece kulüpten önce geliyorsa (veya sıradaki derece bir sonraki kulübe aitse) sonraki kulübün derecesini alma
+                        next_time_belongs_to_next_club = (
+                            idx + 1 < n_lines
+                            and self.RE_TIME.match(lines[idx])
+                            and self._is_valid_club_line(lines[idx + 1])
+                            and not self._is_relay_swimmers_line(lines[idx + 1])
+                            and (
+                                relay_time_before_club
+                                or (idx + 2 < n_lines and self._is_relay_swimmers_line(lines[idx + 2]))
+                            )
+                        )
+                        if next_time_belongs_to_next_club:
+                            entry_time = None
+                        else:
+                            entry_time, club, idx = self._extract_entry_time(lines, idx, n_lines, club)
+                        while idx < n_lines and self._is_relay_swimmers_line(lines[idx]):
+                            idx += 1
+                        swimmers.append({
+                            "seri": current_seri,
+                            "kulvar": 0 if current_seri is not None else None,
+                            "sporcu": club,
+                            "dogum_yili": None,
+                            "kulup": club,
+                            "giris_derecesi": entry_time,
+                            "yas_grubu": current_seri_yas,
+                            "tahmini_saat": current_seri_saat,
+                        })
+                        continue
 
                 # Tip 4: Kulvarsız Bireysel Sporcu Satırı (Seri içinde 0. kulvar boş bırakılmışsa kulvar=0; "Seri None" ise kulvar=None)
                 if (

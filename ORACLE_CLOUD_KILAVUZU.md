@@ -17,7 +17,7 @@ Bu kılavuz, Oracle Cloud üzerinde çalışan **Yüzme Projesi (Sonuçlar & Can
 Bilgisayarınızın terminalinden (PowerShell veya Bash):
 ```bash
 ssh -i /path/to/your-private-key.key ubuntu@130.61.177.72
-ssh -i .\env\ssh-key-2026-10-28.key ubuntu@130.61.177.72
+ssh -i .\ssh-key-2026-10-28.key ubuntu@130.61.177.72
 ```
 
 ---
@@ -200,8 +200,11 @@ python sonuclar/local_live_engine.py --cron
 # 5. Ön planda test amaçlı çalıştır (Ctrl+C ile durdurulur)
 python sonuclar/local_live_engine.py --daemon
 
-# 6. Tekil bir canlı yarış URL'sini zorla yeniden tara
-python sonuclar/local_live_engine.py --url "https://canli.tyf.gov.tr/live/2026/1005817/" --force
+# 6. Tekil bir canlı yarış URL'sini zorla yeniden tara (bildirim tetiklemeden mevcut dosyaları onarır)
+python sonuclar/local_live_engine.py --url "https://canli.tyf.gov.tr/live/2026/1006042/" --force
+
+# 7. Belirli bir müsabakada (Event ID) mükerrer seri/kulvar kayıtlarını ve farklılaşmış yarış numaralarını birleştir
+python sonuclar/local_live_engine.py --temizle 1612
 ```
 
 #### 5 Dakikalık Cron Kurulumu (Aktif Sunucu Yapılandırması)
@@ -211,7 +214,7 @@ python sonuclar/local_live_engine.py --url "https://canli.tyf.gov.tr/live/2026/1
 ```
 
 #### İkincil Sonuç Doğrulama ve Onarım (`canli_sonuc_denetle`)
-Canlı 5 sn akışındaki hızlı `LocalResultListParser` (~3 ms/PDF) çıktılarını, boş zamanlarda vektör-hücre + font-stili tabanlı `VectorResultListParser` (~19 ms/PDF) ile çapraz denetlemek ve eksik/hatalı PDF'leri onarmak için:
+Canlı 5 sn akışındaki hızlı `LocalResultListParser` (~3 ms/PDF) çıktılarını, boş zamanlarda vektör-hücre + font-stili tabanlı `VectorResultListParser` (~19 ms/PDF) ile çapraz denetlemek; satır sayısı, puan, bozuk PDF `/ActualText` kaynaklı eksik harfli maskeler (`maske_bozuk`) ve kirli bayrak barajlarını (`bayrak_baraj_kirli`) tespit edip onarmak için:
 ```bash
 cd /home/ubuntu/app/yuzme_projesi
 source ../venv/bin/activate

@@ -234,6 +234,20 @@ def _get_name_dict_cache() -> Dict[str, Any]:
     return _NAME_DICT_CACHE
 
 
+def _capitalize_masked_name_tokens(masked_name: str) -> str:
+    """Maskeli isimde yıldızla başlamayan kelimelerin küçük kalmış baş harfini ('ırmak ***' -> 'Irmak ***') düzeltir."""
+    if not masked_name:
+        return masked_name
+    out: List[str] = []
+    for tok in masked_name.split():
+        if tok and tok[0].islower():
+            first_up = "İ" if tok[0] == "i" else ("I" if tok[0] == "ı" else tok[0].upper())
+            out.append(first_up + tok[1:])
+        else:
+            out.append(tok)
+    return " ".join(out)
+
+
 def _predict_masked_name_from_dict(masked_name: str, gender: Optional[str]) -> str:
     """Maskeli kelimeleri RAM sözlüğünde tekil (1 adet) eşleşme varsa gerçek yazımıyla çözer."""
     if not masked_name or "*" not in masked_name:
@@ -942,20 +956,49 @@ class LocalLiveEngine:
                         return True
                 return False
 
-            # Mevcut işlenmiş dosyalarda gün bilgisi eksikse yeniden PDF indirmeden tamamla
+            # Mevcut işlenmiş dosyalarda sonradan eklenen/güncellenen resmi yarış no, gün ve tur bilgisini PDF indirmeden senkronize et
+            metadata_synced = False
             for p_item in pdf_items:
-                p_gun = p_item.get("gun")
-                if p_gun is None:
-                    continue
                 kf = known_files.get(p_item["filename"])
-                if kf and kf.gun != p_gun:
+                if not kf:
+                    continue
+                p_gun = p_item.get("gun")
+                p_yno = str(p_item.get("yaris_no") or "").strip()
+                p_tur = (p_item.get("tur") or "").strip()
+
+                kf_updates: List[str] = []
+                if p_gun is not None and kf.gun != p_gun:
                     kf.gun = p_gun
-                    db_retry(lambda _kf=kf: _kf.save(update_fields=["gun"]))
-                    db_retry(
-                        lambda _kf=kf, _g=p_gun: YarisSonucu.objects.filter(
-                            canli_dosya=_kf, gun__isnull=True
-                        ).update(gun=_g)
-                    )
+                    kf_updates.append("gun")
+                if p_yno and (kf.yaris_no or "").strip() != p_yno:
+                    kf.yaris_no = p_yno
+                    kf_updates.append("yaris_no")
+                if p_tur and not (kf.tur or "").strip():
+                    kf.tur = p_tur
+                    kf_updates.append("tur")
+
+                if kf_updates:
+                    metadata_synced = True
+                    db_retry(lambda _kf=kf, _uf=kf_updates: _kf.save(update_fields=_uf))
+                    file_row_q = Q(canli_dosya=kf) | Q(event=event, dosya_adi__iexact=kf.dosya_adi)
+                    if "gun" in kf_updates:
+                        db_retry(
+                            lambda _q=file_row_q, _g=p_gun: YarisSonucu.objects.filter(_q)
+                            .filter(Q(gun__isnull=True) | ~Q(gun=_g))
+                            .update(gun=_g)
+                        )
+                    if "yaris_no" in kf_updates:
+                        db_retry(
+                            lambda _q=file_row_q, _yno=p_yno: YarisSonucu.objects.filter(_q)
+                            .exclude(yaris_no=_yno)
+                            .update(yaris_no=_yno)
+                        )
+                    if "tur" in kf_updates:
+                        db_retry(
+                            lambda _q=file_row_q, _t=p_tur: YarisSonucu.objects.filter(_q)
+                            .filter(Q(tur__isnull=True) | Q(tur=""))
+                            .update(tur=_t)
+                        )
 
             pending_starts = [p for p in pdf_items if p["doc_type"] == "start_listesi" and _needs_processing(p)]
             pending_results = [p for p in pdf_items if p["doc_type"] == "sonuc_listesi" and _needs_processing(p)]
@@ -1013,7 +1056,7 @@ class LocalLiveEngine:
                     except Exception:
                         pass
                     logger.info(f"  [✔] #{yaris.id} Müsabaka bitiş tarihi geçtiği ve tüm dosyalar işlendiği için TAMAMLANDI olarak kapatıldı.")
-                elif removed_files_cnt > 0:
+                elif removed_files_cnt > 0 or metadata_synced:
                     yaris.durum = "TAMAMLANDI" if is_completed else "ISLENIYOR"
                     yaris.toplam_start_listesi = all_start_count
                     yaris.islenen_start_listesi = islenen_start
@@ -1085,6 +1128,11 @@ class LocalLiveEngine:
             club_result_events_by_club: Dict[int, List[Dict[str, Any]]] = {}
             for item in pending_results:
                 try:
+                    was_already_processed = bool(
+                        item["filename"] in known_files
+                        and known_files[item["filename"]].durum == "ISLENDI"
+                        and (known_files[item["filename"]].kayit_sayisi or 0) > 0
+                    )
                     file_club_events: List[Dict[str, Any]] = []
                     added, updated = self._process_single_pdf(
                         yaris,
@@ -1092,7 +1140,7 @@ class LocalLiveEngine:
                         item,
                         "sonuc_listesi",
                         prefetched=prefetched_map.get(("sonuc_listesi", item["url"])),
-                        club_events_out=file_club_events,
+                        club_events_out=None if (force and was_already_processed) else file_club_events,
                     )
                     stats["yeni_sonuc"] += 1
                     stats["eklenen_kayit"] += added
@@ -1100,7 +1148,7 @@ class LocalLiveEngine:
                         cid = ce.get("club_id")
                         if cid:
                             club_result_events_by_club.setdefault(int(cid), []).append(ce)
-                    if added + updated > 0:
+                    if (added + updated > 0) and not (force and was_already_processed):
                         saved_dosya = db_retry(
                             lambda _fn=item["filename"]: CanliYarisDosya.objects.filter(
                                 canli_yaris=yaris, dosya_adi=_fn
@@ -1373,7 +1421,8 @@ class LocalLiveEngine:
             first_up = "İ" if c_raw[0] == "i" else ("I" if c_raw[0] == "ı" else c_raw[0].upper())
             event.sehir = first_up + c_raw[1:]
             db_retry(lambda: event.save(update_fields=["sehir"]))
-        yaris_no = str(item.get("yaris_no") or parsed.get("yaris_no") or "")
+        explicit_yaris_no = str(item.get("yaris_no") or "").strip()
+        yaris_no = str(explicit_yaris_no or parsed.get("yaris_no") or "").strip()
         raw_gun = item.get("gun")
         gun = int(raw_gun) if raw_gun is not None and str(raw_gun).isdigit() else None
         tur_val = (item.get("tur") or parsed.get("tur") or "").strip() or None
@@ -1539,6 +1588,57 @@ class LocalLiveEngine:
                     defaults=dosya_defaults
                 )
 
+                counterpart_filename = (
+                    re.sub(r"^StartList_", "ResultList_", filename, flags=re.IGNORECASE)
+                    if doc_type == "start_listesi"
+                    else re.sub(r"^ResultList_", "StartList_", filename, flags=re.IGNORECASE)
+                )
+                include_counterpart_across_yno = False
+                if counterpart_filename and counterpart_filename.lower() != filename.lower():
+                    cp_dosya = CanliYarisDosya.objects.filter(
+                        canli_yaris=yaris,
+                        dosya_adi__iexact=counterpart_filename,
+                    ).first()
+                    cp_yno = (cp_dosya.yaris_no or "").strip() if cp_dosya else ""
+                    if not cp_yno or cp_yno == yaris_no:
+                        include_counterpart_across_yno = True
+                    elif (
+                        cp_dosya
+                        and cp_dosya.mesafe == mesafe
+                        and cp_dosya.stil == stil
+                        and cp_dosya.cinsiyet == cinsiyet
+                    ):
+                        # Karşıt dosyanın yaris_no'su eski bir fallback numarasıysa (>200 veya aynı seri/kulvar havuzunu paylaşıyorsa) eşitle
+                        if cp_yno.isdigit() and yaris_no.isdigit() and int(cp_yno) > 200 >= int(yaris_no):
+                            include_counterpart_across_yno = True
+                        else:
+                            incoming_ks = set()
+                            for sw in raw_swimmers:
+                                kw = sw.get("kulvar")
+                                ms = re.search(r"\d+", str(sw.get("seri") or ""))
+                                if kw is not None and ms:
+                                    incoming_ks.add((int(ms.group()), int(kw)))
+                            if incoming_ks:
+                                for cp_s, cp_k in YarisSonucu.objects.filter(
+                                    Q(canli_dosya=cp_dosya) | Q(event=event, dosya_adi__iexact=counterpart_filename)
+                                ).values_list("seri", "kulvar"):
+                                    ms_cp = re.search(r"\d+", str(cp_s or ""))
+                                    if cp_k is not None and ms_cp and (int(ms_cp.group()), int(cp_k)) in incoming_ks:
+                                        include_counterpart_across_yno = True
+                                        break
+
+                    if include_counterpart_across_yno and explicit_yaris_no:
+                        CanliYarisDosya.objects.filter(
+                            canli_yaris=yaris,
+                            dosya_adi__iexact=counterpart_filename,
+                        ).exclude(yaris_no=explicit_yaris_no).update(yaris_no=explicit_yaris_no)
+                        YarisSonucu.objects.filter(
+                            event=event,
+                        ).filter(
+                            Q(dosya_adi__iexact=counterpart_filename)
+                            | Q(canli_dosya__canli_yaris=yaris, canli_dosya__dosya_adi__iexact=counterpart_filename)
+                        ).exclude(yaris_no=explicit_yaris_no).update(yaris_no=explicit_yaris_no)
+
                 pre_qs = YarisSonucu.objects.filter(
                     event=event,
                     mesafe=mesafe,
@@ -1546,7 +1646,19 @@ class LocalLiveEngine:
                     cinsiyet=cinsiyet,
                 ).select_related("sporcu", "kulup", "sporcu__birincil_kulup")
                 if yaris_no:
-                    pre_qs = pre_qs.filter(Q(yaris_no=yaris_no) | Q(yaris_no="") | Q(yaris_no__isnull=True))
+                    yno_filter = (
+                        Q(yaris_no=yaris_no)
+                        | Q(yaris_no="")
+                        | Q(yaris_no__isnull=True)
+                        | Q(dosya_adi__iexact=filename)
+                        | Q(canli_dosya=dosya_obj)
+                    )
+                    if include_counterpart_across_yno and counterpart_filename and counterpart_filename.lower() != filename.lower():
+                        yno_filter |= (
+                            Q(dosya_adi__iexact=counterpart_filename)
+                            | Q(canli_dosya__canli_yaris=yaris, canli_dosya__dosya_adi__iexact=counterpart_filename)
+                        )
+                    pre_qs = pre_qs.filter(yno_filter)
                 if tur_val in ("Yavaş Seri", "Hızlı Seri"):
                     pre_qs = pre_qs.filter(
                         Q(tur__in=["Yavaş Seri", "Hızlı Seri"]) | Q(tur="") | Q(tur__isnull=True)
@@ -1662,7 +1774,8 @@ class LocalLiveEngine:
                             by_int = int(str(birth_year).strip())
                             if 0 <= by_int <= 99:
                                 by_int = (1900 + by_int) if by_int >= 30 else (2000 + by_int)
-                            birth_year = by_int if 1920 <= by_int <= 2022 else None
+                            max_valid_by = max(2023, get_current_tr_time().year - 3)
+                            birth_year = by_int if 1920 <= by_int <= max_valid_by else None
                         except (TypeError, ValueError):
                             birth_year = None
                     durum_val = (s.get("durum") or "NORMAL").strip()
@@ -1682,7 +1795,11 @@ class LocalLiveEngine:
                             clean_name,
                         ).strip()
                     raw_club = (s.get("kulup") or "").strip()
-                    baraj_note = (s.get("notlar") or "").strip() if durum_val not in ["DSQ", "DNS", "DNF", "EXH"] else ""
+                    baraj_note = (
+                        (s.get("notlar") or "").strip()
+                        if (not is_bayrak and durum_val not in ["DSQ", "DNS", "DNF", "EXH"])
+                        else ""
+                    )
                     if raw_club and "baraj" in raw_club.lower():
                         if not baraj_note:
                             baraj_note = raw_club
@@ -1873,6 +1990,8 @@ class LocalLiveEngine:
                         if not club and club_lookup_str:
                             club = _resolve_club_lazy()
                         resolved_clean = _predict_masked_name_from_dict(clean_name, cinsiyet) if ("*" in clean_name and not is_bayrak) else clean_name
+                        if "*" in resolved_clean and not is_bayrak:
+                            resolved_clean = _capitalize_masked_name_tokens(resolved_clean)
                         sp_target_name = f"Maskeli sporcu ({resolved_clean})" if "*" in resolved_clean else (standardize_turkish_athlete_name(resolved_clean) or resolved_clean)
 
                         # 4a. Birebir aynı (sporcu_adi, dogum_yili) kaydı varsa (ve bu PDF içinde henüz atanmadıysa) kullan
@@ -2001,9 +2120,11 @@ class LocalLiveEngine:
                             defaults_dict["uyari_notu"] = (
                                 f"{final_kodu} Final" if final_kodu in ("A", "B", "C") else ""
                             )
-                            if baraj_note:
+                            if is_bayrak:
+                                defaults_dict["baraj"] = None
+                            elif baraj_note:
                                 defaults_dict["baraj"] = baraj_note[:50]
-                            elif yaris.barajlar and derece_sn and not is_bayrak:
+                            elif yaris.barajlar and derece_sn:
                                 eff_birth_year = birth_year or (athlete.dogum_yili if athlete else None)
                                 passed_baraj = evaluate_baraj_for_result(
                                     yaris.barajlar,
@@ -2057,7 +2178,7 @@ class LocalLiveEngine:
                                 defaults_dict.pop("seri", None)
                             if existing.kulvar is not None:
                                 defaults_dict.pop("kulvar", None)
-                            if existing.yaris_no:
+                            if existing.yaris_no and not explicit_yaris_no:
                                 defaults_dict.pop("yaris_no", None)
                             if existing.tur:
                                 defaults_dict.pop("tur", None)
@@ -2092,6 +2213,9 @@ class LocalLiveEngine:
                             if defaults_dict.get("tahmini_saat") and not existing.tahmini_saat:
                                 existing.tahmini_saat = defaults_dict["tahmini_saat"]
                                 update_fields.append("tahmini_saat")
+                            if explicit_yaris_no and existing.yaris_no != explicit_yaris_no:
+                                existing.yaris_no = explicit_yaris_no
+                                update_fields.append("yaris_no")
                             if (
                                 existing.sporcu
                                 and existing.sporcu.sporcu_adi.startswith("Maskeli sporcu")
@@ -2176,10 +2300,24 @@ class LocalLiveEngine:
 
                 if seen_result_ids:
                     stale_source = "CANLI_START_LISTESI" if doc_type == "start_listesi" else "CANLI_SONUC"
-                    YarisSonucu.objects.filter(
-                        canli_dosya=dosya_obj,
+                    stale_qs = YarisSonucu.objects.filter(
+                        event=event,
                         kaynak_turu=stale_source,
-                    ).exclude(id__in=seen_result_ids).delete()
+                    ).filter(
+                        Q(canli_dosya=dosya_obj) | Q(dosya_adi__iexact=filename)
+                    ).exclude(id__in=seen_result_ids)
+                    stale_masked_sp_ids = list(
+                        stale_qs.filter(sporcu__sporcu_adi__startswith="Maskeli sporcu")
+                        .values_list("sporcu_id", flat=True)
+                        .distinct()
+                    )
+                    stale_qs.delete()
+                    if stale_masked_sp_ids:
+                        Sporcu.objects.filter(
+                            id__in=stale_masked_sp_ids,
+                            sporcu_adi__startswith="Maskeli sporcu",
+                            yaris_sonuclari__isnull=True,
+                        ).delete()
 
                 if unmatched_skipped:
                     logger.warning(
@@ -2657,6 +2795,34 @@ def deduplicate_live_results(event_id: Optional[int] = None) -> int:
     Aynı (event, yaris_no/mesafe/stil/cinsiyet, seri, kulvar) için tekrar oluşmuş
     mükerrer YarisSonucu kayıtlarını temizler; gerçek (maskesiz) sporcuyu korur.
     """
+    # Önce aynı müsabakada StartList_<id> / ResultList_<id> çiftleri arasında farklılaşmış eski fallback yaris_no'ları eşitle
+    dosya_qs = CanliYarisDosya.objects.exclude(canli_yaris_id__isnull=True)
+    if event_id:
+        dosya_qs = dosya_qs.filter(event_id=event_id)
+    pairs_by_meet_fid: Dict[Tuple[int, str], Dict[str, CanliYarisDosya]] = {}
+    for d_obj in dosya_qs:
+        m_fid = re.match(r"^(StartList|ResultList)_(.+)$", d_obj.dosya_adi or "", re.IGNORECASE)
+        if m_fid:
+            pairs_by_meet_fid.setdefault((d_obj.canli_yaris_id, m_fid.group(2).lower()), {})[
+                m_fid.group(1).lower()
+            ] = d_obj
+    for _, d_pair in pairs_by_meet_fid.items():
+        st_d = d_pair.get("startlist")
+        rs_d = d_pair.get("resultlist")
+        if st_d and rs_d and st_d.yaris_no and rs_d.yaris_no and st_d.yaris_no != rs_d.yaris_no:
+            # Sonuç listesi resmi program numarasını taşır (veya sayısal olarak daha küçük resmi numarayı seç)
+            st_num = int(st_d.yaris_no) if str(st_d.yaris_no).isdigit() else 999999
+            rs_num = int(rs_d.yaris_no) if str(rs_d.yaris_no).isdigit() else 999999
+            canon_yno = rs_d.yaris_no if rs_num <= st_num else st_d.yaris_no
+            for target_d in (st_d, rs_d):
+                if target_d.yaris_no != canon_yno:
+                    target_d.yaris_no = canon_yno
+                    target_d.save(update_fields=["yaris_no"])
+                YarisSonucu.objects.filter(
+                    Q(canli_dosya=target_d)
+                    | Q(event_id=target_d.event_id, dosya_adi__iexact=target_d.dosya_adi)
+                ).exclude(yaris_no=canon_yno).update(yaris_no=canon_yno)
+
     qs = YarisSonucu.objects.filter(
         seri__isnull=False,
         kulvar__isnull=False,
@@ -2698,8 +2864,25 @@ def deduplicate_live_results(event_id: Optional[int] = None) -> int:
             return (is_real, is_result, has_time, -r.id)
 
         rows_sorted = sorted(rows, key=_row_rank, reverse=True)
+        keeper = rows_sorted[0]
+        keeper_dirty: List[str] = []
         for dup in rows_sorted[1:]:
+            # Gerçek sporcu kaydı StartList'ten ('Bekleniyor'), mükerrer kayıt ResultList'ten gelmişse sonuç bilgilerini koru
+            if (not keeper.derece or keeper.derece == "Bekleniyor") and dup.derece and dup.derece != "Bekleniyor":
+                for f_name in (
+                    "derece", "derece_saniye", "sira", "puan", "baraj",
+                    "uyari_notu", "ara_dereceler", "kaynak_turu", "canli_dosya_id", "dosya_adi",
+                ):
+                    setattr(keeper, f_name, getattr(dup, f_name))
+                    if f_name not in keeper_dirty:
+                        keeper_dirty.append(f_name)
+            if not keeper.giris_derecesi and dup.giris_derecesi:
+                keeper.giris_derecesi = dup.giris_derecesi
+                if "giris_derecesi" not in keeper_dirty:
+                    keeper_dirty.append("giris_derecesi")
             to_delete.append(dup.id)
+        if keeper_dirty and keeper.id:
+            keeper.save(update_fields=keeper_dirty)
 
     deleted_count = 0
     if to_delete:

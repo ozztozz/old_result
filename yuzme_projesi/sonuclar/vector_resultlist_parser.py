@@ -92,7 +92,7 @@ class VectorResultListParser:
             if total_pages == 0:
                 return self._empty_result(0)
 
-            p0_lines = [l.strip() for l in doc[0].get_text("text").splitlines() if l.strip()]
+            p0_lines = [l.strip() for l in self._extract_page_text(doc[0]).splitlines() if l.strip()]
             header_info = self._legacy._extract_header([p0_lines])
             header_info["toplam_sayfa"] = total_pages
 
@@ -230,9 +230,38 @@ class VectorResultListParser:
         return grid
 
     @staticmethod
+    def _extract_page_text(page: "fitz.Page", clip: Optional["fitz.Rect"] = None) -> str:
+        ignore_actual = getattr(fitz, "TEXT_IGNORE_ACTUALTEXT", 0)
+        text_flags = fitz.TEXTFLAGS_TEXT | ignore_actual
+        raw_text = page.get_text("text", clip=clip, flags=text_flags)
+        if ignore_actual and "\ufffd" in raw_text:
+            fallback_text = page.get_text("text", clip=clip)
+            if "\ufffd" not in fallback_text:
+                return fallback_text
+        return raw_text
+
+    @staticmethod
     def _extract_page_spans(page: "fitz.Page") -> List[Dict[str, Any]]:
         spans: List[Dict[str, Any]] = []
-        pdict = page.get_text("dict")
+        ignore_actual = getattr(fitz, "TEXT_IGNORE_ACTUALTEXT", 0)
+        dict_flags = fitz.TEXTFLAGS_DICT | ignore_actual
+        pdict = page.get_text("dict", flags=dict_flags)
+        if ignore_actual and any(
+            "\ufffd" in (sp.get("text") or "")
+            for b in pdict.get("blocks", [])
+            if b.get("type", 0) == 0
+            for ln in b.get("lines", [])
+            for sp in ln.get("spans", [])
+        ):
+            fallback_dict = page.get_text("dict")
+            if not any(
+                "\ufffd" in (sp.get("text") or "")
+                for b in fallback_dict.get("blocks", [])
+                if b.get("type", 0) == 0
+                for ln in b.get("lines", [])
+                for sp in ln.get("spans", [])
+            ):
+                pdict = fallback_dict
         for b in pdict.get("blocks", []):
             if b.get("type", 0) != 0:
                 continue
@@ -513,7 +542,7 @@ class VectorResultListParser:
         self, page: "fitz.Page", min_y: float, max_y: float, pno: int, is_relay: bool
     ) -> List[Dict[str, Any]]:
         clip = fitz.Rect(0, min_y + 0.5, page.rect.width, max_y - 0.5)
-        raw_below = page.get_text("text", clip=clip)
+        raw_below = self._extract_page_text(page, clip=clip)
         if not raw_below or not raw_below.strip():
             return []
 

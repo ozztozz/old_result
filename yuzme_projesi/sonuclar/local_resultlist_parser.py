@@ -75,8 +75,8 @@ class LocalResultListParser:
     RE_TIME = re.compile(r"^(?:(\d{1,2}):)?(\d{2})[.,](\d{2})$")
     RE_KS = re.compile(r"^(\d+)/(\d+|[ABC])$")
     RE_INT = re.compile(r"^\d+$")
-    RE_YEAR = re.compile(r"^(19\d\d|20[01]\d|202[0-5]|\d{2})$")
-    RE_YEAR_PREFIX = re.compile(r"^(19\d\d|20[01]\d|202[0-5])([A-Za-zçğıöşüÇĞİÖŞÜ*].*)$")
+    RE_YEAR = re.compile(r"^(19\d\d|20[01]\d|202\d|\d{2})$")
+    RE_YEAR_PREFIX = re.compile(r"^(19\d\d|20[01]\d|202\d)([A-Za-zçğıöşüÇĞİÖŞÜ*].*)$")
     RE_DATE = re.compile(r"(\d{2}[./-]\d{2}[./-]\d{4})")
     RE_EVENT_INFO = re.compile(
         r"(Erkekler|Kadınlar|Bayanlar|Kızlar|Karışık|Karma|Mixed|Mix|Men|Women|Boys|Girls)\s*,?\s*(\d+\s*x\s*\d+|\d+)\s*m\s+([A-Za-zçğıöşüÇĞİÖŞÜ]+)(?:\s+(Bayrak|Relay))?",
@@ -121,8 +121,15 @@ class LocalResultListParser:
         try:
             total_pages = len(doc)
             page_lines_list: List[List[str]] = []
+            ignore_actual = getattr(fitz, "TEXT_IGNORE_ACTUALTEXT", 0)
+            text_flags = fitz.TEXTFLAGS_TEXT | ignore_actual
             for pno in range(total_pages):
-                raw_text = doc[pno].get_text("text")
+                page = doc[pno]
+                raw_text = page.get_text("text", flags=text_flags)
+                if ignore_actual and "\ufffd" in raw_text:
+                    fallback_text = page.get_text("text")
+                    if "\ufffd" not in fallback_text:
+                        raw_text = fallback_text
                 lines = [l.strip() for l in raw_text.splitlines() if l.strip()]
                 page_lines_list.append(lines)
 
@@ -689,6 +696,8 @@ class LocalResultListParser:
             while mid_lines and self.RE_NUMERIC_ONLY.match(mid_lines[-1]):
                 mid_lines.pop()
             club = mid_lines.pop() if len(mid_lines) >= 2 else None
+        if club:
+            club = re.sub(r"\s+", " ", club).strip()
         athlete_name = self._join_athlete_parts(mid_lines)
         if not athlete_name:
             return None, cur

@@ -27,7 +27,10 @@ class StartResultMatchingTests(TransactionTestCase):
 
     def tearDown(self):
         from sonuclar.athlete_matcher import _MASKED_POOL_CACHE
+        from sonuclar.live_engine import _CLUB_LOOKUP_CACHE
         _MASKED_POOL_CACHE.clear()
+        _CLUB_LOOKUP_CACHE["ts"] = 0.0
+        _CLUB_LOOKUP_CACHE["count"] = -1
         YarisSonucu.objects.all().delete()
         CanliYarisDosya.objects.all().delete()
         CanliYaris.objects.all().delete()
@@ -742,6 +745,278 @@ class StartResultMatchingTests(TransactionTestCase):
         for r in res:
             self.assertIsNotNone(r["ara_dereceler"])
             self.assertEqual(len(r["ara_dereceler"]), 4)
+
+    def test_corrupted_pdf_actualtext_ignored_in_all_parsers(self):
+        import fitz
+        from sonuclar.local_resultlist_parser import LocalResultListParser
+        from sonuclar.local_startlist_parser import LocalStartListParser
+        from sonuclar.vector_resultlist_parser import VectorResultListParser
+
+        # Gerçek gliflerde 'Kaan **o**n' yazarken bozuk PDF /ActualText katmanında 'an **o*n' bulunan PDF üret
+        doc = fitz.open()
+        page = doc.new_page(width=595, height=842)
+        page.insert_text((150, 40), "ANKARA - 10 YAS BARAJ YARISMALARI", fontsize=10)
+        page.insert_text((240, 55), "Sonuclar | 20.12.2026", fontsize=8)
+        page.insert_text((220, 95), "Erkekler 200m Serbest", fontsize=12)
+        headers = [(35, "Sira"), (80, "K/S"), (240, "Sporcu"), (420, "D.Yili"), (475, "Derece"), (534, "Aqua")]
+        col_xs = [(28, 62), (62, 113), (113, 408), (408, 459), (459, 527), (527, 567)]
+        for cx0, cx1 in col_xs:
+            page.draw_rect(fitz.Rect(cx0, 112, cx1, 132), color=(0, 0, 0))
+            page.draw_rect(fitz.Rect(cx0, 132, cx1, 166), color=(0, 0, 0))
+        for hx, htxt in headers:
+            page.insert_text((hx, 125), htxt, fontsize=9)
+        page.insert_text((42, 140), "1", fontsize=10)
+        page.insert_text((80, 140), "4/1", fontsize=10)
+        page.insert_text((421, 141), "2016", fontsize=10)
+        page.insert_text((538, 142), "401", fontsize=10)
+        page.insert_text((119, 145), "Kaan **o**n", fontsize=10)
+        page.insert_text((119, 154), "Vamos Spor Kulubu", fontsize=8)
+        page.insert_text((472, 160), "2:18.27", fontsize=10)
+
+        # 'Kaan **o**n' çizimini bozuk /ActualText ('an **o*n') BDC etiketiyle sar
+        for xref in page.get_contents():
+            stream_bytes = doc.xref_stream(xref)
+            if b"Kaan **o**n" in stream_bytes:
+                idx_pos = stream_bytes.find(b"BT")
+                # Sadece Kaan **o**n içeren BT..ET bloğunu bozuk ActualText ile sarmala
+                patched = stream_bytes.replace(
+                    b"(Kaan **o**n) Tj",
+                    b"/Span <</ActualText <FEFF0061006E0020002A002A006F002A006E>>> BDC (Kaan **o**n) Tj EMC",
+                )
+                doc.update_stream(xref, patched)
+
+        pdf_bytes = doc.tobytes()
+        doc.close()
+
+        loc_res = LocalResultListParser().parse(pdf_bytes, unmask=False)
+        vec_res = VectorResultListParser().parse(pdf_bytes, unmask=False)
+        self.assertEqual(len(loc_res["sonuclar"]), 1)
+        self.assertEqual(loc_res["sonuclar"][0]["sporcu"], "Kaan **o**n")
+        self.assertEqual(len(vec_res["sonuclar"]), 1)
+        self.assertEqual(vec_res["sonuclar"][0]["sporcu"], "Kaan **o**n")
+
+        # StartList üzerinde de bozuk /ActualText yoksayılmalı
+        sdoc = fitz.open()
+        spage = sdoc.new_page(width=595, height=842)
+        spage.insert_text((150, 40), "ANKARA - 10 YAS BARAJ YARISMALARI", fontsize=10)
+        spage.insert_text((240, 55), "Start Listesi | 20.12.2026", fontsize=8)
+        spage.insert_text((220, 95), "Erkekler 200m Serbest", fontsize=12)
+        spage.insert_text((40, 115), "Seri 1/1", fontsize=10)
+        spage.insert_text((40, 130), "4", fontsize=10)
+        spage.insert_text((80, 130), "Kaan **o**n", fontsize=10)
+        spage.insert_text((400, 130), "2016", fontsize=10)
+        spage.insert_text((120, 142), "Vamos Spor Kulubu", fontsize=8)
+        spage.insert_text((480, 130), "2:24.84", fontsize=10)
+        for xref in spage.get_contents():
+            sb = sdoc.xref_stream(xref)
+            if b"Kaan **o**n" in sb:
+                sdoc.update_stream(
+                    xref,
+                    sb.replace(
+                        b"(Kaan **o**n) Tj",
+                        b"/Span <</ActualText <FEFF0061006E0020002A002A006F002A006E>>> BDC (Kaan **o**n) Tj EMC",
+                    ),
+                )
+        spdf_bytes = sdoc.tobytes()
+        sdoc.close()
+        sl_res = LocalStartListParser().parse(spdf_bytes)
+        self.assertEqual(len(sl_res["sporcular"]), 1)
+        self.assertEqual(sl_res["sporcular"][0]["sporcu"], "Kaan **o**n")
+
+    def test_mismatched_fallback_yaris_no_merges_with_official_result_and_cleans_broken_masked(self):
+        from sonuclar.local_live_engine import deduplicate_live_results
+
+        club_vamos = Kulup.objects.create(kulup_adi="Vamos Spor Kulübü")
+        sp_kaan = Sporcu.objects.create(
+            sporcu_adi="Kaan DOĞAN",
+            dogum_yili=2016,
+            cinsiyet="Erkek",
+            birincil_kulup=club_vamos,
+        )
+
+        # 1. StartList_1112.pdf başlangıçta program numarası yokken eski fallback yaris_no='1109' ile kaydedilmiş olsun
+        item_st = {
+            "filename": "StartList_1112.pdf",
+            "url": "https://canli.tyf.gov.tr/live/2026/9999999/StartList_1112.pdf?v=1",
+            "doc_type": "start_listesi",
+            "yaris_no": "1109",
+        }
+        pref_st = {
+            "parsed": {
+                "cinsiyet": "Erkek",
+                "mesafe": 200,
+                "stil": "Serbest",
+                "sporcular": [
+                    {
+                        "seri": "Seri 1/6",
+                        "kulvar": 4,
+                        "sporcu": "Kaan **o**n",
+                        "dogum_yili": 2016,
+                        "kulup": "Vamos Spor Kulübü",
+                        "giris_derecesi": "2:24.84",
+                    }
+                ],
+            },
+            "file_size": 1000,
+            "etag": "st1",
+            "last_modified": "",
+        }
+        self.engine._process_single_pdf(self.yaris, self.event, item_st, "start_listesi", prefetched=pref_st)
+        st_row = YarisSonucu.objects.get(event=self.event, yaris_no="1109")
+        self.assertEqual(st_row.sporcu_id, sp_kaan.id)
+
+        # Simüle: Daha önce bozuk ActualText yüzünden yaris_no='25' altında oluşmuş sahte Maskeli sporcu kaydı da bulunsun
+        broken_sp = Sporcu.objects.create(
+            sporcu_adi="Maskeli sporcu (an **o *n)",
+            dogum_yili=2016,
+            cinsiyet="Erkek",
+            birincil_kulup=club_vamos,
+        )
+        rs_dosya_old = CanliYarisDosya.objects.create(
+            event=self.event,
+            canli_yaris=self.yaris,
+            dosya_adi="ResultList_1112.pdf",
+            dosya_url="https://canli.tyf.gov.tr/live/2026/9999999/ResultList_1112.pdf?v=1",
+            dosya_turu="SONUC_LISTESI",
+            yaris_no="25",
+            mesafe=200,
+            stil="Serbest",
+            cinsiyet="Erkek",
+            durum="ISLENDI",
+            kayit_sayisi=1,
+        )
+        YarisSonucu.objects.create(
+            event=self.event,
+            canli_dosya=rs_dosya_old,
+            dosya_adi="ResultList_1112.pdf",
+            kaynak_turu="CANLI_SONUC",
+            yaris_no="25",
+            mesafe=200,
+            stil="Serbest",
+            cinsiyet="Erkek",
+            seri="1",
+            kulvar=4,
+            sira="1",
+            derece="2:18.27",
+            derece_saniye=138.27,
+            sporcu=broken_sp,
+            kulup=club_vamos,
+            sporcu_maskeli="an **o *n",
+        )
+
+        # 2. ResultList_1112.pdf resmi yaris_no='25' ile yeniden işlendiğinde:
+        #    StartList_1112 kaydını bulup yaris_no='25'e taşımalı, gerçek sporcuyu (Kaan DOĞAN) ve giriş derecesini korumalı,
+        #    eski bozuk satırı ve sahipsiz 'Maskeli sporcu (an **o *n)' kaydını silmeli!
+        item_rs = {
+            "filename": "ResultList_1112.pdf",
+            "url": "https://canli.tyf.gov.tr/live/2026/9999999/ResultList_1112.pdf?v=2",
+            "doc_type": "sonuc_listesi",
+            "yaris_no": "25",
+        }
+        pref_rs = {
+            "parsed": {
+                "cinsiyet": "Erkek",
+                "mesafe": 200,
+                "stil": "Serbest",
+                "sonuclar": [
+                    {
+                        "sira": 1,
+                        "seri": 1,
+                        "kulvar": 4,
+                        "sporcu": "Kaan **o**n",
+                        "dogum_yili": 2016,
+                        "kulup": "Vamos Spor Kulübü",
+                        "derece": "2:18.27",
+                        "puan": 401,
+                        "durum": "OK",
+                    }
+                ],
+            },
+            "file_size": 1200,
+            "etag": "rs2",
+            "last_modified": "",
+        }
+        self.engine._process_single_pdf(self.yaris, self.event, item_rs, "sonuc_listesi", prefetched=pref_rs)
+
+        all_rows = list(YarisSonucu.objects.filter(event=self.event, mesafe=200, stil="Serbest"))
+        self.assertEqual(len(all_rows), 1)
+        merged = all_rows[0]
+        self.assertEqual(merged.yaris_no, "25")
+        self.assertEqual(merged.sporcu_id, sp_kaan.id)
+        self.assertEqual(merged.giris_derecesi, "2:24.84")
+        self.assertEqual(merged.derece, "2:18.27")
+        self.assertFalse(Sporcu.objects.filter(id=broken_sp.id).exists())
+        self.assertEqual(CanliYarisDosya.objects.get(canli_yaris=self.yaris, dosya_adi="StartList_1112.pdf").yaris_no, "25")
+
+        # Ayrıca deduplicate_live_results de karşıt dosyalar arasında yaris_no farkı varsa sonucu koruyarak birleştirmeli
+        self.assertEqual(deduplicate_live_results(event_id=self.event.id), 0)
+
+    def test_unseeded_headerless_relay_startlist_and_relay_baraj_not_polluted(self):
+        from sonuclar.local_startlist_parser import LocalStartListParser
+
+        sl_parser = LocalStartListParser()
+        header = {
+            "musabaka_adi": "ANKARA - 10 YAŞ(2016) BARAJ GEÇME YARIŞMALARI",
+            "stil": "Karışık Bayrak",
+            "yaris": "Erkek 200m Karışık Bayrak",
+        }
+        lines = [
+            "ANKARA - 10 YAŞ(2016) BARAJ GEÇME YARIŞMALARI",
+            "Start Listesi | 18.12.2026",
+            "Erkekler 4x50m Karışık Bayrak",
+            "3:00.78",
+            "Aren Athletıcs Spor Kulübü",
+            "Baybars *k***, Ege *k***, Kerem *oğ**, Mert **mirk*n",
+            "Enva Çevre Spor Kulübü",
+            "Alp *a*h* *kbu**u*, Cem ***n *ıca**ı*, Emir ***tü*k, Bilgehan **l*h *iray*a**",
+            "2:51.93",
+            "Hacettepeliler Spor Kulübü",
+            "Sadi ****s *a**k, Kerem *ek***ş, Ali ***n *eşi*ba**, Deniz **oy**",
+        ]
+        parsed_teams = sl_parser._extract_swimmers([lines], header)
+        self.assertEqual(len(parsed_teams), 3)
+        self.assertEqual(parsed_teams[0]["kulup"], "Aren Athletıcs Spor Kulübü")
+        self.assertEqual(parsed_teams[0]["giris_derecesi"], "3:00.78")
+        self.assertEqual(parsed_teams[1]["kulup"], "Enva Çevre Spor Kulübü")
+        self.assertIsNone(parsed_teams[1]["giris_derecesi"])
+        self.assertEqual(parsed_teams[2]["kulup"], "Hacettepeliler Spor Kulübü")
+        self.assertEqual(parsed_teams[2]["giris_derecesi"], "2:51.93")
+
+        # Bayrak sonuçlarındaki yüzücü listesi ('notlar') YarisSonucu.baraj alanına YAZILMAMALI
+        relay_item = {
+            "filename": "ResultList_1060.pdf",
+            "url": "https://canli.tyf.gov.tr/live/2026/9999999/ResultList_1060.pdf?v=1",
+            "doc_type": "sonuc_listesi",
+            "yaris_no": "1",
+        }
+        relay_pref = {
+            "parsed": {
+                "cinsiyet": "Erkek",
+                "mesafe": 400,
+                "stil": "Serbest Bayrak",
+                "yaris": "Erkek 400m Serbest Bayrak",
+                "sonuclar": [
+                    {
+                        "sira": 1,
+                        "kulvar": 4,
+                        "seri": 1,
+                        "dogum_yili": None,
+                        "sporcu": "Vamos Spor Kulübü",
+                        "kulup": "Vamos Spor Kulübü",
+                        "derece": "4:41.97",
+                        "puan": 297,
+                        "durum": "OK",
+                        "notlar": "Rüzgar *yd***cak, Atlas ****zet, Kılıçarslan *rs**n, Kaan **o**n",
+                    }
+                ],
+            },
+            "file_size": 1000,
+            "etag": "rb1",
+            "last_modified": "",
+        }
+        self.engine._process_single_pdf(self.yaris, self.event, relay_item, "sonuc_listesi", prefetched=relay_pref)
+        relay_row = YarisSonucu.objects.get(event=self.event, yaris_no="1")
+        self.assertIsNone(relay_row.baraj)
 
 
 

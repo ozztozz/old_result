@@ -23,9 +23,10 @@ import time
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
+from sonuclar.athlete_matcher import clean_athlete_name_tags, normalize_tr
 from sonuclar.local_live_engine import LocalLiveEngine
 from sonuclar.local_resultlist_parser import LocalResultListParser
-from sonuclar.models import CanliYaris, CanliYarisDosya
+from sonuclar.models import CanliYaris, CanliYarisDosya, YarisSonucu
 from sonuclar.vector_resultlist_parser import VectorResultListParser
 
 
@@ -112,6 +113,42 @@ class Command(BaseCommand):
                     reasons.append(f"leg({len(leg_rows)})!=vec({len(vec_rows)})")
                 if vec_pts > leg_pts:
                     reasons.append(f"puan(+{vec_pts - leg_pts})")
+
+                # Veritabanında bozuk '/ActualText' kaynaklı eksik harfli Maskeli sporcu (ör. 'an **o *n' vs 'Kaan **o**n') kalmış mı kontrol et
+                vec_masks_by_ks = {}
+                for vr in vec_rows:
+                    v_clean = clean_athlete_name_tags(vr.get("sporcu") or "")
+                    if v_clean and vr.get("kulvar") is not None and vr.get("seri") is not None:
+                        vec_masks_by_ks[(int(vr["seri"]), int(vr["kulvar"]))] = normalize_tr(
+                            v_clean, keep_asterisks=True
+                        )
+                if vec_masks_by_ks:
+                    broken_mask_cnt = 0
+                    db_masked_rows = YarisSonucu.objects.filter(
+                        canli_dosya=dosya,
+                        sporcu__sporcu_adi__startswith="Maskeli sporcu (",
+                    ).select_related("sporcu")
+                    for dbr in db_masked_rows:
+                        if dbr.kulvar is None or not dbr.seri:
+                            continue
+                        import re as _re
+                        m_s = _re.search(r"\d+", str(dbr.seri))
+                        if not m_s:
+                            continue
+                        exp_norm = vec_masks_by_ks.get((int(m_s.group()), int(dbr.kulvar)))
+                        if not exp_norm:
+                            continue
+                        sp_adi = dbr.sporcu.sporcu_adi
+                        inner = sp_adi[len("Maskeli sporcu ("):-1] if sp_adi.endswith(")") else sp_adi
+                        cur_norm = normalize_tr(dbr.sporcu_maskeli or inner, keep_asterisks=True)
+                        if cur_norm != exp_norm:
+                            broken_mask_cnt += 1
+                    if broken_mask_cnt:
+                        reasons.append(f"maske_bozuk({broken_mask_cnt})")
+
+                if "bayrak" in (dosya.stil or "").lower():
+                    if YarisSonucu.objects.filter(canli_dosya=dosya, baraj__isnull=False).exclude(baraj="").exists():
+                        reasons.append("bayrak_baraj_kirli")
 
                 return dosya, {
                     "srv_cnt": srv_cnt,
