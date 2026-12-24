@@ -27,7 +27,7 @@ class StartResultMatchingTests(TransactionTestCase):
 
     def tearDown(self):
         from sonuclar.athlete_matcher import _MASKED_POOL_CACHE
-        from sonuclar.live_engine import _CLUB_LOOKUP_CACHE
+        from sonuclar.live_helpers import _CLUB_LOOKUP_CACHE
         _MASKED_POOL_CACHE.clear()
         _CLUB_LOOKUP_CACHE["ts"] = 0.0
         _CLUB_LOOKUP_CACHE["count"] = -1
@@ -1090,6 +1090,62 @@ class StartResultMatchingTests(TransactionTestCase):
         self.assertEqual(broken_sp.sporcu_adi, "Maskeli sporcu (Mert *y***l*i*)")
         row = YarisSonucu.objects.get(event=self.event, yaris_no="2")
         self.assertEqual(row.sporcu_maskeli, "Mert *y***l*i*")
+
+    def test_extract_age_bounds_and_two_digit_age_guard(self):
+        ev_13 = Event.objects.create(
+            musabaka_adi="2025 13+ YAŞ KISA KULVAR BARAJ GEÇME",
+            sehir="İstanbul",
+            yaris_tarihi_baslangic="2025-11-01",
+            kaynak_turu="CANLI_TAKIP",
+        )
+        self.assertEqual(self.engine._extract_age_bounds("", ev_13), (13, 99))
+        ev_10_12 = Event.objects.create(
+            musabaka_adi="TYF 10-11-12 YAŞ UGL",
+            sehir="Konya",
+            yaris_tarihi_baslangic="2026-05-01",
+            kaynak_turu="CANLI_TAKIP",
+        )
+        self.assertEqual(self.engine._extract_age_bounds("", ev_10_12), (10, 12))
+
+    def test_cached_match_athlete_filters_by_race_age_bounds(self):
+        ev_10_12 = Event.objects.create(
+            musabaka_adi="TYF 10-11-12 YAŞ UGL",
+            sehir="Konya",
+            yaris_tarihi_baslangic="2026-05-01",
+            kaynak_turu="CANLI_TAKIP",
+        )
+        sp_old = Sporcu.objects.create(
+            sporcu_adi="Eslem ÇELİK",
+            dogum_yili=2011,
+            cinsiyet="Kadın",
+            birincil_kulup=self.club_ank,
+            toplam_yaris_sayisi=40,
+        )
+        sp_young = Sporcu.objects.create(
+            sporcu_adi="Eslem ÇELİK",
+            dogum_yili=2015,
+            cinsiyet="Kadın",
+            birincil_kulup=self.club_ank,
+            toplam_yaris_sayisi=5,
+        )
+        mock_res = {
+            "bulunan_id": None,
+            "muhtemel_eslesmeler": [
+                {"id": sp_old.id, "sporcu_adi": "Eslem ÇELİK", "dogum_yili": 2011, "toplam_yaris_sayisi": 40, "benzerlik_orani": 100.0},
+                {"id": sp_young.id, "sporcu_adi": "Eslem ÇELİK", "dogum_yili": 2015, "toplam_yaris_sayisi": 5, "benzerlik_orani": 100.0},
+            ],
+        }
+        with patch("sonuclar.local_live_engine.match_athlete", return_value=mock_res):
+            matched_id = self.engine._cached_match_athlete(
+                "Eslem ÇELİK",
+                birth_year=None,
+                club_str="Ankara Üniversitesi S.K.",
+                gender="Kadın",
+                event=ev_10_12,
+                yas_grubu="10-12 Yaş",
+            )
+        self.assertEqual(matched_id, sp_young.id)
+
 
 
 

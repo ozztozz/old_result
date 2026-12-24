@@ -91,7 +91,15 @@ from sonuclar.models import (
     Kulup,
     Sporcu,
 )
-from sonuclar.athlete_matcher import match_athlete, clean_athlete_name_tags, clean_club_name_tags, normalize_tr
+from sonuclar.athlete_matcher import (
+    match_athlete,
+    clean_athlete_name_tags,
+    clean_club_name_tags,
+    normalize_tr,
+    normalize_gender,
+    GENDER_VARIANTS,
+    masked_matches_real,
+)
 from sonuclar.turkish_names import standardize_turkish_athlete_name
 from sonuclar.club_sync import sync_event_athlete_clubs
 from sonuclar.fina_calculator import calculate_fina_points, detect_course
@@ -102,7 +110,7 @@ from sonuclar.local_baraj_parser import (
     evaluate_baraj_for_result,
 )
 
-from sonuclar.live_engine import (
+from sonuclar.live_helpers import (
     _time_to_seconds,
     get_or_resolve_canonical_club,
     is_national_meet,
@@ -112,6 +120,12 @@ from sonuclar.live_engine import (
     download_file_with_meta,
     fetch_remote_headers_map,
     parse_tr_date_range,
+    _is_year_compat,
+    _is_gender_compat,
+    _is_strict_provincial_meet,
+    _merge_masked_athlete_into,
+    _mask_pair_compatible,
+    _is_masked_or_invalid_club,
 )
 
 logger = logging.getLogger("local_live_engine")
@@ -287,15 +301,13 @@ DEFAULT_POLL_INTERVAL = 5  # 5 saniyelik anlık takip (304 Not Modified ile TYF 
 
 def _normalize_gender(raw_gender: Optional[str]) -> Optional[str]:
     """Cinsiyet metnini ('Erkekler', 'Kızlar', 'Bayanlar', '18 yaş...' vb.) standartlaştırır."""
-    if not raw_gender:
-        return None
-    g = str(raw_gender).strip().lower()
-    if any(k in g for k in ("erkek", "men", "boy")):
-        return "Erkek"
-    if any(k in g for k in ("kadın", "kadin", "bayan", "kız", "kiz", "women", "girl")):
-        return "Kadın"
-    if any(k in g for k in ("karma", "mix")):
-        return "Karma"
+    res = normalize_gender(raw_gender)
+    if res:
+        return res
+    if raw_gender:
+        g = str(raw_gender).strip().lower()
+        if any(k in g for k in ("karma", "mix")):
+            return "Karma"
     return None
 
 
@@ -528,19 +540,70 @@ class LocalLiveEngine:
         self._html_cache: Dict[int, Dict[str, str]] = {}
         self._club_cache: Dict[Tuple[str, bool], Any] = {}
 
+    @staticmethod
+    def _get_event_year(event: Optional[Event]) -> Optional[int]:
+        if event and getattr(event, "yaris_tarihi_baslangic", None):
+            m = re.match(r"^(\d{4})", str(event.yaris_tarihi_baslangic).strip())
+            if m:
+                return int(m.group(1))
+        return get_current_tr_time().year
+
+    @staticmethod
+    def _extract_age_bounds(yas_grubu: Optional[str], event: Optional[Event]) -> tuple[Optional[int], Optional[int]]:
+        """Yarış veya müsabaka adından (min_yas, max_yas) sınırlarını çıkarır."""
+        for txt in (
+            (yas_grubu or "").strip(),
+            (getattr(event, "yas_grubu", None) or "").strip() if event else "",
+            (getattr(event, "musabaka_adi", None) or "").strip() if event else "",
+        ):
+            if not txt:
+                continue
+            m_plus = re.search(r"(\d{1,2})\s*\+\s*[Yy][Aa][SŞsş]", txt)
+            if m_plus:
+                return int(m_plus.group(1)), 99
+            m_rng = re.search(r"(\d{1,2}(?:\s*[-–/,]\s*\d{1,2})+)\s*[Yy][Aa][SŞsş]", txt)
+            if m_rng:
+                nums = [int(n) for n in re.findall(r"\d{1,2}", m_rng.group(1))]
+                if nums:
+                    return min(nums), max(nums)
+            m_one = re.search(r"(\d{1,2})\s*[Yy][Aa][SŞsş]", txt)
+            if m_one:
+                val = int(m_one.group(1))
+                return val, val
+        if event and getattr(event, "min_yas", None):
+            return int(event.min_yas), int(event.max_yas) if getattr(event, "max_yas", None) else 99
+        return None, None
+
     def _cached_match_athlete(
         self,
         clean_name: str,
         birth_year: Any,
         club_str: str,
         gender: Optional[str],
+        event: Optional[Event] = None,
+        yas_grubu: Optional[str] = None,
     ) -> Optional[int]:
         """match_athlete sonuçlarını (ve negatif/bulunamayanları) 10 dk önbellekte tutar."""
-        key = (clean_name, birth_year, club_str or "", gender or "")
+        ev_key = event.id if event else 0
+        yg_key = (yas_grubu or "").strip()
+        key = (clean_name, birth_year, club_str or "", gender or "", ev_key, yg_key)
         now_ts = time.monotonic()
         cached = self._match_cache.get(key)
         if cached and (now_ts - cached[0]) < self._match_cache_ttl:
             return cached[1]
+
+        min_age, max_age = self._extract_age_bounds(yas_grubu, event)
+        ev_year = self._get_event_year(event)
+
+        def _age_ok(cand_dy: Optional[int]) -> bool:
+            if cand_dy is None or ev_year is None or min_age is None:
+                return True
+            ag = ev_year - int(cand_dy)
+            if ag < min_age - 1:
+                return False
+            if max_age is not None and ag > max_age + 1:
+                return False
+            return True
 
         match_res = match_athlete(
             clean_name,
@@ -549,12 +612,41 @@ class LocalLiveEngine:
             gender=gender,
         )
         found_id = match_res.get("bulunan_id")
+        if found_id and birth_year is None and min_age is not None:
+            f_dy = Sporcu.objects.filter(id=found_id).values_list("dogum_yili", flat=True).first()
+            if not _age_ok(f_dy):
+                found_id = None
+
         if not found_id and match_res.get("muhtemel_eslesmeler"):
             cands = match_res["muhtemel_eslesmeler"]
+            if birth_year is None and min_age is not None:
+                cands = [c for c in cands if _age_ok(c.get("dogum_yili"))]
             norm_names = {normalize_tr(c.get("sporcu_adi") or "") for c in cands if c.get("sporcu_adi")}
-            if len(norm_names) == 1 and float(cands[0].get("benzerlik_orani") or 0) >= 85.0:
+            if cands and len(norm_names) == 1 and float(cands[0].get("benzerlik_orani") or 0) >= 85.0:
                 best = max(cands, key=lambda c: (int(c.get("toplam_yaris_sayisi") or 0), -int(c.get("id") or 0)))
                 found_id = best.get("id")
+            elif club_str and "*" in club_str:
+                cand_ids = [c.get("id") for c in cands if c.get("id")]
+                cand_qs = Sporcu.objects.filter(id__in=cand_ids).select_related("birincil_kulup").prefetch_related("kulup_tarihcesi__kulup")
+                mc_cands = []
+                for c_sp in cand_qs:
+                    c_names = [c_sp.birincil_kulup.kulup_adi] if c_sp.birincil_kulup else []
+                    c_names.extend([h.kulup.kulup_adi for h in c_sp.kulup_tarihcesi.all() if h.kulup])
+                    if any(masked_matches_real(club_str, cn) for cn in c_names):
+                        mc_cands.append(c_sp)
+                if len(mc_cands) == 1:
+                    found_id = mc_cands[0].id
+                elif not found_id and event and _is_strict_provincial_meet(event.musabaka_adi) and event.sehir:
+                    ev_club_ids = set(
+                        YarisSonucu.objects.filter(event=event, kulup_id__isnull=False).values_list("kulup_id", flat=True)
+                    )
+                    prov_cands = [
+                        c_sp for c_sp in cand_qs
+                        if c_sp.birincil_kulup and (c_sp.birincil_kulup.il or "").lower() == event.sehir.lower()
+                        and (c_sp.birincil_kulup_id in ev_club_ids or masked_matches_real(club_str, c_sp.birincil_kulup.kulup_adi))
+                    ]
+                    if len(prov_cands) == 1:
+                        found_id = prov_cands[0].id
 
         if len(self._match_cache) >= 4000:
             self._match_cache.clear()
@@ -1788,12 +1880,24 @@ class LocalLiveEngine:
                     clean_name = clean_athlete_name_tags(raw_name)
                     # Kırpılmış parantez/etiket kalıntılarını temizle: "( Metehan", "(f5) Adem"
                     clean_name = re.sub(r"^(?:\([A-Za-z0-9]{1,4}\)\s*|\(\s+)", "", clean_name).strip()
+                    sw_yas_grubu = (s.get("yas_grubu") or parsed.get("yas_grubu") or "").strip()
                     birth_year = s.get("dogum_yili")
                     if birth_year is not None:
                         try:
                             by_int = int(str(birth_year).strip())
                             if 0 <= by_int <= 99:
-                                by_int = (1900 + by_int) if by_int >= 30 else (2000 + by_int)
+                                cand_dy = (1900 + by_int) if by_int >= 30 else (2000 + by_int)
+                                ev_year = self._get_event_year(event)
+                                min_ag, max_ag = self._extract_age_bounds(sw_yas_grubu, event)
+                                ev_title_u = (event.musabaka_adi or "").upper() if event else ""
+                                is_senior_meet = any(k in ev_title_u for k in ("YILDIZ", "GENÇ", "GENC", "AÇIK YAŞ", "ACIK YAS", "BÜYÜK", "BUYUK"))
+                                if ev_year and 10 <= by_int <= 29:
+                                    implied_ag = ev_year - cand_dy
+                                    if (min_ag is not None and implied_ag < min_ag - 1 and min_ag - 1 <= by_int <= (max_ag or 99) + 1) or (
+                                        is_senior_meet and implied_ag <= 8 and 13 <= by_int <= 25
+                                    ):
+                                        cand_dy = ev_year - by_int
+                                by_int = cand_dy
                             max_valid_by = max(2023, get_current_tr_time().year - 3)
                             birth_year = by_int if 1920 <= by_int <= max_valid_by else None
                         except (TypeError, ValueError):
@@ -2001,9 +2105,47 @@ class LocalLiveEngine:
                             birth_year=birth_year,
                             club_str=clean_club_str or raw_club,
                             gender=None if cinsiyet == "Karma" else cinsiyet,
+                            event=event,
+                            yas_grubu=sw_yas_grubu,
                         )
                         if found_id:
                             athlete = Sporcu.objects.filter(id=found_id).select_related("birincil_kulup").first()
+
+                    _cand_derece_sn = _time_to_seconds(s.get("derece"))
+                    # 3b. Aynı event içinde derece (ROUND 0.01) ile tekil açık sporcu eşleşmesi
+                    if not athlete and "*" in clean_name and not is_bayrak and _cand_derece_sn and _cand_derece_sn > 0:
+                        t_cands = {
+                            y2.sporcu_id: y2.sporcu
+                            for y2 in YarisSonucu.objects.filter(
+                                event=event, mesafe=mesafe, stil=stil,
+                                derece_saniye__gte=_cand_derece_sn - 0.015,
+                                derece_saniye__lte=_cand_derece_sn + 0.015,
+                            ).exclude(sporcu__sporcu_adi__startswith="Maskeli sporcu").select_related("sporcu")
+                            if masked_matches_real(clean_name, y2.sporcu.sporcu_adi)
+                            and _is_year_compat(birth_year, y2.sporcu.dogum_yili)
+                            and _is_gender_compat(cinsiyet, y2.sporcu.cinsiyet)
+                        }
+                        if len(t_cands) == 1:
+                            athlete = next(iter(t_cands.values()))
+
+                    # 3c. Açık sporcu bulunduğunda aynı event içindeki uyumlu Maskeli sporcu kaydını atomic erit
+                    if athlete and "*" not in clean_name and not is_bayrak:
+                        if matched_masked_sp and matched_masked_sp.id != athlete.id:
+                            _merge_masked_athlete_into(matched_masked_sp, athlete, touched_athlete_ids)
+                            matched_masked_sp = None
+                        elif _cand_derece_sn and _cand_derece_sn > 0:
+                            m_cands = {}
+                            for ys_m in YarisSonucu.objects.filter(
+                                event=event, mesafe=mesafe, stil=stil,
+                                derece_saniye__gte=_cand_derece_sn - 0.015,
+                                derece_saniye__lte=_cand_derece_sn + 0.015,
+                                sporcu__sporcu_adi__startswith="Maskeli sporcu (",
+                            ).select_related("sporcu"):
+                                inner = ys_m.sporcu.sporcu_adi[len("Maskeli sporcu ("):-1] if ys_m.sporcu.sporcu_adi.endswith(")") else ys_m.sporcu.sporcu_adi
+                                if masked_matches_real(inner, athlete.sporcu_adi) and _is_year_compat(ys_m.sporcu.dogum_yili, athlete.dogum_yili) and _is_gender_compat(ys_m.sporcu.cinsiyet, athlete.cinsiyet):
+                                    m_cands[ys_m.sporcu_id] = ys_m.sporcu
+                            if len(m_cands) == 1:
+                                _merge_masked_athlete_into(next(iter(m_cands.values())), athlete, touched_athlete_ids)
 
                     if not athlete and matched_masked_sp:
                         if mask_was_corrupted and "*" in clean_name and not is_bayrak:
@@ -2064,24 +2206,40 @@ class LocalLiveEngine:
 
                             # 4b-ek: Event havuzunda yoksa DB'de aynı (kulüp, doğum yılı, cinsiyet) grubunda tekil uyumlu Maskeli ara
                             if not athlete:
+                                db_qs = Sporcu.objects.filter(
+                                    sporcu_adi__startswith="Maskeli sporcu (",
+                                    birincil_kulup=club,
+                                    dogum_yili=birth_year,
+                                )
+                                if cinsiyet and cinsiyet != "Karma":
+                                    db_qs = db_qs.filter(cinsiyet__in=GENDER_VARIANTS.get(cinsiyet, [cinsiyet]))
                                 db_pool = [
-                                    m_sp for m_sp in Sporcu.objects.filter(
-                                        sporcu_adi__startswith="Maskeli sporcu (",
-                                        birincil_kulup=club,
-                                        dogum_yili=birth_year,
-                                        cinsiyet=(cinsiyet or "").strip(),
-                                    )
+                                    m_sp for m_sp in db_qs
                                     if m_sp.id not in seen_athlete_ids_in_pdf
                                 ]
                                 db_compat = []
                                 for m_sp in db_pool:
                                     inner_mask = m_sp.sporcu_adi[len("Maskeli sporcu ("):-1] if m_sp.sporcu_adi.endswith(")") else m_sp.sporcu_adi
                                     ok, common_vis = _masked_names_compatibility(clean_name, inner_mask)
-                                    if ok and common_vis >= 2:
+                                    if (ok and common_vis >= 2) or _mask_pair_compatible(clean_name, inner_mask):
                                         db_compat.append((common_vis, m_sp))
                                 if len(db_compat) == 1:
                                     athlete = db_compat[0][1]
                                     event_masked_athletes.setdefault(pool_key, []).append(athlete)
+
+                        # 4b-maskeli-kulup: Kulüp maskeli/boş ise aynı event içinde birebir aynı maske + doğum yılı + cinsiyet
+                        if not athlete and "*" in clean_name and not is_bayrak and (not club or _is_masked_or_invalid_club(clean_club_str or raw_club)) and birth_year:
+                            ev_masks = list({
+                                ys_m.sporcu_id: ys_m.sporcu
+                                for ys_m in YarisSonucu.objects.filter(
+                                    event=event,
+                                    sporcu__sporcu_adi=sp_target_name,
+                                    sporcu__dogum_yili=birth_year,
+                                ).select_related("sporcu")
+                                if _is_gender_compat(cinsiyet, ys_m.sporcu.cinsiyet) and ys_m.sporcu_id not in seen_athlete_ids_in_pdf
+                            }.values())
+                            if len(ev_masks) == 1:
+                                athlete = ev_masks[0]
 
                         # 4c. Hâlâ bulunamadıysa yeni Sporcu oluştur
                         if not athlete:
