@@ -48,6 +48,7 @@ class LocalStartListParser:
         re.IGNORECASE,
     )
     RE_TABLE_HEADER = re.compile(r"^(Kulvar|Sporcu|D\.Yılı|Kulüp|Giriş|YB|Sıra|Lane|Heat)$", re.IGNORECASE)
+    RE_RECORD_LINE = re.compile(r"(?:türkiye\s+rekor|rekorlar[ıi]|world\s+record|european\s+record|\brekor\b)", re.IGNORECASE)
     RE_PAGE_FOOTER = re.compile(
         r"^(Sayfa\s+\d+/\d+|\d{2}[./-]\d{2}[./-]\d{4}\s+\d{2}:\d{2}\s*-\s*Sayfa\s+\d+|Türkiye Yüzme Federasyonu|Bu dosya.*oluşturuldu\.?|Splash Meet Manager.*|Registered to.*)$",
         re.IGNORECASE,
@@ -351,8 +352,8 @@ class LocalStartListParser:
             while idx < n_lines:
                 line = lines[idx]
 
-                # Alt bilgi / Sayfa numarası satırlarını atla
-                if self.RE_PAGE_FOOTER.match(line):
+                # Alt bilgi / Sayfa numarası / Rekor satırlarını atla
+                if self.RE_PAGE_FOOTER.match(line) or self.RE_RECORD_LINE.search(line):
                     idx += 1
                     continue
 

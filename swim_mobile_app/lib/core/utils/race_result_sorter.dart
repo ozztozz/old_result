@@ -167,14 +167,6 @@ abstract final class RaceResultSorter {
     }
 
     final currentYear = DateTime.now().year;
-    int? effectiveAgeOf(RaceResult r) {
-      if (r.age != null && r.age! > 0) return r.age!;
-      if (r.birthYear != null && r.birthYear! > 1900) {
-        final calc = currentYear - r.birthYear!;
-        if (calc > 0) return calc;
-      }
-      return null;
-    }
 
     ranked.sort((a, b) {
       final cmp = a.rank.compareTo(b.rank);
@@ -189,7 +181,7 @@ abstract final class RaceResultSorter {
     })>[];
 
     for (final entry in ranked) {
-      final entryAge = effectiveAgeOf(entry.item);
+      final entryAge = _effectiveAgeOf(entry.item, currentYear);
       int? bestIdx;
       int bestScore = -1;
 
@@ -288,17 +280,68 @@ abstract final class RaceResultSorter {
     final currentYear = DateTime.now().year;
     final ages = <int>[];
     for (final r in items) {
-      if (r.age != null && r.age! > 0) {
-        ages.add(r.age!);
-      } else if (r.birthYear != null && r.birthYear! > 1900) {
-        final calc = currentYear - r.birthYear!;
-        if (calc > 0) ages.add(calc);
-      }
+      final age = _effectiveAgeOf(r, currentYear);
+      if (age != null) ages.add(age);
     }
     if (ages.isEmpty) return '${fallbackIndex + 1}. Kategori';
     ages.sort();
     final minAge = ages.first;
     final maxAge = ages.last;
     return minAge == maxAge ? '$minAge Yaş' : '$minAge–$maxAge Yaş';
+  }
+
+  /// Sonuç listesini sporcunun yaşına (veya doğum yılından hesaplanan yaşına)
+  /// göre gruplar, yaş gruplarını küçükten büyüğe sıralar ve her grup içinde
+  /// dereceye göre sıralama yapar.
+  static List<({String? title, List<RaceResult> results})> groupByAge(
+    List<RaceResult> list,
+  ) {
+    if (list.isEmpty) return const [];
+
+    final currentYear = DateTime.now().year;
+    final byAge = <int?, List<RaceResult>>{};
+    final adultItems = <RaceResult>[];
+
+    for (final r in list) {
+      final age = _effectiveAgeOf(r, currentYear);
+      if (age != null && age > 18) {
+        adultItems.add(r);
+      } else {
+        byAge.putIfAbsent(age, () => []).add(r);
+      }
+    }
+
+    final ages = byAge.keys.whereType<int>().toList()..sort();
+    final groups = <({String? title, List<RaceResult> results})>[];
+
+    for (final age in ages) {
+      final items = List<RaceResult>.from(byAge[age]!);
+      sort(items, preferRankFirst: false);
+      groups.add((title: '$age Yaş', results: items));
+    }
+
+    if (adultItems.isNotEmpty) {
+      final items = List<RaceResult>.from(adultItems);
+      sort(items, preferRankFirst: false);
+      groups.add((title: '18 Yaş Üstü', results: items));
+    }
+
+    final unknown = byAge[null];
+    if (unknown != null && unknown.isNotEmpty) {
+      final items = List<RaceResult>.from(unknown);
+      sort(items, preferRankFirst: false);
+      groups.add((title: 'Yaş Bilinmiyor', results: items));
+    }
+
+    return groups;
+  }
+
+  static int? _effectiveAgeOf(RaceResult r, int currentYear) {
+    if (r.age != null && r.age! > 0) return r.age!;
+    if (r.birthYear != null && r.birthYear! > 1900) {
+      final calc = currentYear - r.birthYear!;
+      if (calc > 0) return calc;
+    }
+    return null;
   }
 }

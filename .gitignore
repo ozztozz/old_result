@@ -25,6 +25,7 @@ output/
 downloads/
 temp_test/
 *.db
+*.db.gz
 *.db-shm
 *.db-wal
 *.sqlite3

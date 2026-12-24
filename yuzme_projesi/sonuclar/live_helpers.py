@@ -356,7 +356,7 @@ def clean_and_expand_club_name(name: str) -> str:
 
     expansions = [
         # Bilinen uzun->kısa kulüp eşanlamlıları
-        (r"(?i)\bFe[vy]ziye\s+Mektepleri(?:\s*\(FMV\))?\s+Vakf[ıi]\s+I[şs][ıi]k\s+(?:Okullar[ıi]\s+)?Spor\s+Kul[üu]b[üu]\b", "Fmv Işık Spor Kulübü"),
+        (r"(?i)\bFe[vy]ziye\s+Mektepleri(?:\s*\(FMV\))?\s+Vakf[ıiİI]\s+[Iİıi][şsŞS][ıiİI]k\s+(?:Okullar[ıiİI]\s+)?(?:Spor\s+Kul[üuÜU]b[üuÜU]|S\.?\s*K\.?)\b", "Fmv Işık Spor Kulübü"),
 
         # İl / ilçe kısaltmaları (kulüp adı içi)
         (rf"(?<!{tr_w})Esk\.\s*", "Eskişehir "),
@@ -716,6 +716,21 @@ def _is_masked_or_invalid_club(name: str) -> bool:
     tokens = s.split()
     if all(len(t) == 1 for t in tokens):
         return True
+    # FINA/TYF diskalifiye kural açıklamaları ('SW 4.4 - ...', 'SW 6.2 - ...') kulüp adı olamaz
+    sl = s.lower()
+    if re.match(r"^sw\s*\d", sl) or any(
+        kw in sl
+        for kw in (
+            "çıkış sinyal",
+            "hareketsizliğini",
+            "dönüş hariç",
+            "pozisyonunu boz",
+            "diskalifiye",
+            "erken çıkış",
+            "hatalı dönüş",
+        )
+    ):
+        return True
     return False
 
 
@@ -750,6 +765,7 @@ import threading
 _CLUB_CACHE_LOCK = threading.Lock()
 _CLUB_LOOKUP_CACHE: Dict[str, Any] = {
     "ts": 0.0,
+    "last_count_ts": 0.0,
     "count": -1,
     "by_norm": {},
     "by_spaceless": {},
@@ -832,13 +848,19 @@ def _get_club_lookup_cache() -> Dict[str, Any]:
     """Tüm Kulup kayıtları için çok katmanlı RAM indeksini (thread-safe, TTL=120 sn) döndürür."""
     with _CLUB_CACHE_LOCK:
         now_ts = time.monotonic()
-        cur_count = Kulup.objects.count()
         if (
             _CLUB_LOOKUP_CACHE["by_norm"]
-            and _CLUB_LOOKUP_CACHE["count"] == cur_count
             and (now_ts - _CLUB_LOOKUP_CACHE["ts"]) < _CLUB_LOOKUP_TTL
         ):
-            return _CLUB_LOOKUP_CACHE
+            if (now_ts - _CLUB_LOOKUP_CACHE["last_count_ts"]) < 15.0:
+                return _CLUB_LOOKUP_CACHE
+            cur_count = Kulup.objects.count()
+            _CLUB_LOOKUP_CACHE["last_count_ts"] = now_ts
+            if _CLUB_LOOKUP_CACHE["count"] == cur_count:
+                return _CLUB_LOOKUP_CACHE
+        else:
+            cur_count = Kulup.objects.count()
+            _CLUB_LOOKUP_CACHE["last_count_ts"] = now_ts
 
         by_norm: Dict[str, Kulup] = {}
         by_spaceless: Dict[str, List[Kulup]] = {}
@@ -874,10 +896,119 @@ def _register_club_in_cache(club: Kulup) -> None:
         _CLUB_LOOKUP_CACHE["count"] = Kulup.objects.count()
 
 
+def _resolve_club_by_shared_athletes(
+    raw_club_name: str,
+    is_school_flag: int,
+    athlete_hints: List[Tuple[str, Optional[int], str]],
+) -> Optional[Kulup]:
+    """
+    Kademeli kulüp eşleşmesinin son adımı: yeni kulüp açmadan önce aynı PDF'te
+    bu kulüp adıyla yüzen sporcuların veritabanındaki birincil kulüplerine bakar.
+    Ortak sporcu oylaması + çekirdek isim benzerliği (>=55) + il uyumu varsa
+    mevcut kulübü döndürür.
+    """
+    if not athlete_hints or not raw_club_name:
+        return None
+    try:
+        from rapidfuzz import fuzz as rf_fuzz
+    except ImportError:
+        return None
+    from collections import Counter
+    from .sqlite_tr import tr_fold
+
+    _, _, new_core = _club_norm_and_core(raw_club_name, is_school_flag)
+    new_city = _infer_city_from_club_name(raw_club_name)
+    if not new_core or len(new_core) < 3:
+        return None
+
+    club_votes: Counter[int] = Counter()
+    club_objs: Dict[int, Kulup] = {}
+
+    hints = [(a_name, by, cins) for a_name, by, cins in athlete_hints[:12] if a_name and by]
+    years = sorted({by for _, by, _ in hints})
+    if not years:
+        return None
+
+    pool_by_year: Dict[int, List[Sporcu]] = {}
+    for s in (
+        Sporcu.objects.filter(
+            dogum_yili__in=years,
+            birincil_kulup__isnull=False,
+            birincil_kulup__okul_mu=is_school_flag,
+        )
+        .exclude(sporcu_adi__startswith="Maskeli sporcu")
+        .select_related("birincil_kulup")
+    ):
+        pool_by_year.setdefault(s.dogum_yili, []).append(s)
+
+    for a_name, by, cins in hints:
+        year_cands = pool_by_year.get(by, [])
+        if cins:
+            year_cands = [s for s in year_cands if s.cinsiyet == cins]
+
+        if "*" not in a_name:
+            target_fold = tr_fold(a_name)
+            matched = [s for s in year_cands if tr_fold(s.sporcu_adi) == target_fold]
+        else:
+            toks = [t for t in tr_fold(a_name).split() if t]
+            if not toks:
+                continue
+            pats = [re.compile("^" + re.escape(t).replace(r"\*", ".*") + "$") for t in toks]
+            matched = []
+            for s in year_cands:
+                stoks = [t for t in tr_fold(s.sporcu_adi).split() if t]
+                if len(stoks) == len(pats) and all(p.match(st) for p, st in zip(pats, stoks)):
+                    matched.append(s)
+
+        distinct_clubs = {s.birincil_kulup_id: s.birincil_kulup for s in matched if s.birincil_kulup}
+        if len(distinct_clubs) == 1:
+            kid, kobj = next(iter(distinct_clubs.items()))
+            club_votes[kid] += 1
+            club_objs[kid] = kobj
+
+    if not club_votes:
+        return None
+
+    total_votes = sum(club_votes.values())
+    new_acro = "".join(t[0] for t in tr_fold(raw_club_name).split() if t)
+    new_core_nocity = (
+        " ".join(t for t in new_core.split() if t != tr_fold(new_city))
+        if new_city
+        else new_core
+    )
+
+    for kid, votes in club_votes.most_common(3):
+        cand = club_objs[kid]
+        if votes < 2 and len(athlete_hints) > 2:
+            continue
+        if new_city and cand.il and tr_fold(new_city) != tr_fold(cand.il):
+            continue
+        _, _, cand_core = _club_norm_and_core(cand.kulup_adi, is_school_flag)
+        if not cand_core:
+            continue
+        cand_acro = "".join(t[0] for t in tr_fold(cand.kulup_adi).split() if t)
+        cand_toks = set(tr_fold(cand.kulup_adi).split())
+        new_toks = set(tr_fold(raw_club_name).split())
+        acro_match = (
+            (len(new_acro) >= 3 and any(t.startswith(new_acro) or new_acro.startswith(t) for t in cand_toks if len(t) >= 3))
+            or (len(cand_acro) >= 3 and any(t.startswith(cand_acro) or cand_acro.startswith(t) for t in new_toks if len(t) >= 3))
+        )
+        cand_core_nocity = (
+            " ".join(t for t in cand_core.split() if t != tr_fold(new_city))
+            if new_city
+            else cand_core
+        )
+        strong_consensus = (is_school_flag == 0 and votes >= 3 and (votes / total_votes) >= 0.75)
+        if acro_match or strong_consensus or rf_fuzz.token_set_ratio(new_core_nocity or new_core, cand_core_nocity or cand_core) >= 55.0:
+            return cand
+    return None
+
+
 def get_or_resolve_canonical_club(
     raw_club_name: str,
     is_school: bool = False,
     il: Optional[str] = None,
+    athlete_hints: Optional[List[Tuple[str, Optional[int], str]]] = None,
 ) -> Tuple[Kulup, bool]:
     from .sqlite_tr import canonicalize_ferdi_club, format_club_display_name, is_ferdi_club, normalize_il_adi, safe_club_stem, tr_fold
 
@@ -960,8 +1091,13 @@ def get_or_resolve_canonical_club(
                 if target_stem not in _GENERIC_MULTI_CITY_STEMS and not norm_il:
                     return stem_matches[0], False
 
-    # 4. İl eki/kısaltması ('İst. Enka', 'Karabük-Ted...', 'Enka Spor - İstanbul') kaldırıldığında (kulüp + aynı il okul)
+    # 4. İl eki/kısaltması ('İst. Enka', 'Karabük-Ted...', 'Enka Spor - İstanbul') veya baştaki il adı kaldırıldığında
     city_tag = _extract_city_tag_for_lookup(clean_name or c_name)
+    if not city_tag and norm_il:
+        _raw_for_city = clean_name or c_name
+        _toks = _raw_for_city.split()
+        if len(_toks) >= 2 and tr_fold(_toks[0]) == tr_fold(norm_il):
+            city_tag = (" ".join(_toks[1:]), norm_il)
     if city_tag:
         stripped_raw, tag_il = city_tag
         stripped_clean = clean_and_expand_club_name(stripped_raw)
@@ -982,24 +1118,34 @@ def get_or_resolve_canonical_club(
                     k for k in by_stem.get(stripped_stem, [])
                     if (not k.il or not tag_il or k.il.lower() == tag_il.lower())
                 ]
+                if tag_il and len(tag_stem_matches) > 1:
+                    exact_il_matches = [
+                        k for k in tag_stem_matches
+                        if (k.il or "").lower() == tag_il.lower()
+                    ]
+                    if exact_il_matches:
+                        tag_stem_matches = exact_il_matches
                 if len(tag_stem_matches) == 1:
                     return tag_stem_matches[0], False
 
     # 5. Kontrollü RapidFuzz (token_sort_ratio >= 90, margin >= 3, yalnızca aynı il ve okul_mu uyumu)
-    if norm_il and norm_str and len(sp_key) >= 8:
+    rf_il = (city_tag[1] if city_tag and city_tag[1] else None) or norm_il
+    rf_name = (clean_and_expand_club_name(city_tag[0]) or city_tag[0]) if city_tag else (clean_name or c_name)
+    rf_norm_str, rf_sp_key, _ = _club_norm_and_core(rf_name, is_school_flag)
+    if rf_il and rf_norm_str and len(rf_sp_key) >= 8:
         try:
             from rapidfuzz import fuzz as rf_fuzz
         except ImportError:
             rf_fuzz = None
         if rf_fuzz is not None:
             scored = []
-            first_ch = sp_key[0]
-            for cand_k, cand_norm, cand_sp in by_il.get(norm_il.lower(), []):
+            first_ch = rf_sp_key[0]
+            for cand_k, cand_norm, cand_sp in by_il.get(rf_il.lower(), []):
                 if (cand_k.okul_mu or 0) != is_school_flag:
                     continue
-                if not cand_sp or cand_sp[0] != first_ch or abs(len(cand_sp) - len(sp_key)) > 6:
+                if not cand_sp or cand_sp[0] != first_ch or abs(len(cand_sp) - len(rf_sp_key)) > 6:
                     continue
-                sc = rf_fuzz.token_sort_ratio(norm_str, cand_norm)
+                sc = rf_fuzz.token_sort_ratio(rf_norm_str, cand_norm)
                 if sc >= 90.0:
                     scored.append((sc, cand_k))
             if scored:
@@ -1016,6 +1162,15 @@ def get_or_resolve_canonical_club(
     if existing_ci:
         _register_club_in_cache(existing_ci)
         return _finish_existing(existing_ci)
+
+    # 6. Son çare: ortak sporcu oylaması + çekirdek isim benzerliği
+    if athlete_hints:
+        shared_club = _resolve_club_by_shared_athletes(
+            clean_name or c_name, is_school_flag, athlete_hints
+        )
+        if shared_club is not None:
+            _register_club_in_cache(shared_club)
+            return _finish_existing(shared_club)
 
     club = Kulup.objects.create(
         kulup_adi=display_name,

@@ -1,23 +1,12 @@
 # -*- coding: utf-8 -*-
-from django.core.management.base import BaseCommand
-from django.db.models import Q
-from sonuclar.live_engine import (
-    run_cron_orchestrator,
-    run_daemon_worker,
-    discover_new_meets_db,
-    stop_daemon,
-    get_running_daemon_pid,
-    process_single_meet_db,
-    get_gemini_client,
-    CanliYaris,
-    DEFAULT_MODEL,
-)
+from django.core.management.base import BaseCommand, CommandError
 
 
 class Command(BaseCommand):
-    help = "TYF Canlı Yarış Takip, Ayrıştırma ve Cron Orkestratörü (live_engine köprüsü)"
+    help = "Kaldirildi: live_engine yerine run_local_live kullanin."
 
-    def add_arguments(self, parser):
+    def handle(self, *args, **options):
+        raise CommandError("live_engine kaldirildi; yerine 'python manage.py run_local_live' kullanin.")
         parser.add_argument("--cron", action="store_true", help="1. Servis: Saatlik cron orkestratörünü çalıştır")
         parser.add_argument("--daemon", action="store_true", help="2. Servis: 10 saniyelik canlı takipçi döngüsünü başlat")
         parser.add_argument("--kesfet", action="store_true", help="TYF sayfalarından yeni canlı yarışları keşfet")

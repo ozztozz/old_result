@@ -12,18 +12,121 @@ veritabanındaki Sporcu kayıtlarıyla eşleştirme yapar.
 
 from __future__ import annotations
 import re
+import threading
 import time
 from functools import lru_cache
 from typing import Dict, Any, List, Optional, Tuple
 from django.db.models import Q
-from .models import Sporcu
+from .models import Kulup, Sporcu, SporcuKulupTarihce, YarisSonucu
 
-_MASKED_POOL_CACHE: Dict[
-    Tuple[Any, Any],
-    Tuple[float, Tuple[List[Tuple[int, List[str]]], Dict[str, List[Tuple[int, List[str]]]]]],
-] = {}
-_MASKED_POOL_TTL = 300.0
-_MASKED_POOL_MAX_KEYS = 32
+_ATHLETE_INDEX_LOCK = threading.Lock()
+_ATHLETE_INDEX_TTL = 600.0
+_ATHLETE_INDEX: Dict[str, Any] = {
+    "ts": 0.0,
+    "by_id": {},            # id -> (sporcu_adi, norm_name, norm_tokens, dogum_yili, yas_dy_int, norm_gender, club_norms_tuple)
+    "by_exact_norm": {},    # norm_name -> List[int]
+    "by_sorted_tokens": {}, # " ".join(sorted(norm_tokens)) -> List[int]
+    "masked_buckets": {},   # (year_or_none, gender_low) -> (pool, by_first_token)
+}
+
+
+def invalidate_athlete_index_cache() -> None:
+    """Sporcu/kulüp birleştirme veya toplu güncelleme sonrası RAM indeksini sıfırlar."""
+    with _ATHLETE_INDEX_LOCK:
+        _ATHLETE_INDEX["ts"] = 0.0
+        _ATHLETE_INDEX["by_id"].clear()
+        _ATHLETE_INDEX["by_exact_norm"].clear()
+        _ATHLETE_INDEX["by_sorted_tokens"].clear()
+        _ATHLETE_INDEX["masked_buckets"].clear()
+
+
+def _parse_yas_dy_int(val: Any) -> Optional[int]:
+    if not val:
+        return None
+    s = str(val).strip()
+    if s.isdigit() and len(s) == 2:
+        y = int(s)
+        return 2000 + y if y <= 35 else 1900 + y
+    if s.isdigit() and len(s) == 4:
+        return int(s)
+    return None
+
+
+def _get_athlete_index() -> Dict[str, Any]:
+    """Tüm açık sporcuları, kulüplerini ve tarihçelerini tek seferde RAM indeksine yükler."""
+    now_ts = time.monotonic()
+    with _ATHLETE_INDEX_LOCK:
+        if _ATHLETE_INDEX["by_id"] and (now_ts - _ATHLETE_INDEX["ts"]) < _ATHLETE_INDEX_TTL:
+            return _ATHLETE_INDEX
+
+        club_norm_map: Dict[int, str] = {
+            kid: normalize_tr(clean_club_name_tags(kadi))
+            for kid, kadi in Kulup.objects.values_list("id", "kulup_adi")
+            if kadi
+        }
+        tarihce_map: Dict[int, List[str]] = {}
+        for sid, kid in SporcuKulupTarihce.objects.values_list("sporcu_id", "kulup_id"):
+            cn = club_norm_map.get(kid)
+            if cn:
+                tarihce_map.setdefault(sid, []).append(cn)
+
+        by_id: Dict[int, Tuple[str, str, List[str], Optional[int], Optional[int], Optional[str], Tuple[str, ...]]] = {}
+        by_exact_norm: Dict[str, List[int]] = {}
+        by_sorted_tokens: Dict[str, List[int]] = {}
+
+        qs = Sporcu.objects.exclude(sporcu_adi__startswith="Maskeli sporcu").values_list(
+            "id", "sporcu_adi", "dogum_yili", "yas_dogum_yili", "cinsiyet", "birincil_kulup_id"
+        )
+        for sid, sname, dy, ydy, cins, bkid in qs:
+            clean_s = clean_athlete_name_tags(sname)
+            norm_s = normalize_tr(clean_s)
+            ntoks = [w for w in norm_s.split() if w]
+            if not ntoks:
+                continue
+            ng = normalize_gender(cins)
+            ydy_int = _parse_yas_dy_int(ydy)
+            clubs: List[str] = []
+            if bkid and bkid in club_norm_map and club_norm_map[bkid]:
+                clubs.append(club_norm_map[bkid])
+            for cn in tarihce_map.get(sid, ()):
+                if cn not in clubs:
+                    clubs.append(cn)
+            by_id[sid] = (sname or "", norm_s, ntoks, dy, ydy_int, ng, tuple(clubs))
+            by_exact_norm.setdefault(norm_s, []).append(sid)
+            s_key = " ".join(sorted(ntoks))
+            by_sorted_tokens.setdefault(s_key, []).append(sid)
+
+        _ATHLETE_INDEX["ts"] = now_ts
+        _ATHLETE_INDEX["by_id"] = by_id
+        _ATHLETE_INDEX["by_exact_norm"] = by_exact_norm
+        _ATHLETE_INDEX["by_sorted_tokens"] = by_sorted_tokens
+        _ATHLETE_INDEX["masked_buckets"] = {}
+        return _ATHLETE_INDEX
+
+
+def register_athlete_in_index(sp: Sporcu) -> None:
+    """Yeni oluşturulan açık sporcuyu tüm RAM indeksini yeniden yüklemeden ekler."""
+    if not sp or not sp.id or (sp.sporcu_adi or "").startswith("Maskeli sporcu"):
+        return
+    with _ATHLETE_INDEX_LOCK:
+        if not _ATHLETE_INDEX["by_id"]:
+            return
+        clean_s = clean_athlete_name_tags(sp.sporcu_adi)
+        norm_s = normalize_tr(clean_s)
+        ntoks = [w for w in norm_s.split() if w]
+        if not ntoks:
+            return
+        ng = normalize_gender(sp.cinsiyet)
+        ydy_int = _parse_yas_dy_int(sp.yas_dogum_yili)
+        clubs: List[str] = []
+        if sp.birincil_kulup_id and sp.birincil_kulup:
+            cn = normalize_tr(clean_club_name_tags(sp.birincil_kulup.kulup_adi))
+            if cn:
+                clubs.append(cn)
+        _ATHLETE_INDEX["by_id"][sp.id] = (sp.sporcu_adi or "", norm_s, ntoks, sp.dogum_yili, ydy_int, ng, tuple(clubs))
+        _ATHLETE_INDEX["by_exact_norm"].setdefault(norm_s, []).append(sp.id)
+        _ATHLETE_INDEX["by_sorted_tokens"].setdefault(" ".join(sorted(ntoks)), []).append(sp.id)
+        _ATHLETE_INDEX["masked_buckets"].clear()
 
 GENDER_VARIANTS: Dict[str, List[str]] = {
     "Erkek": ["Erkek", "ERKEK", "Erkekler", "ERKEKLER", "Bay", "BAY"],
@@ -232,11 +335,73 @@ def token_1to1_match(m_tok: str, c_tok: str, strict: bool = False) -> bool:
     return _token_match_tier(m_tok, c_tok, strict=strict) > 0
 
 
+def _disambiguate_by_performance(
+    cands: List[Sporcu],
+    race_ctx: Optional[Dict[str, Any]],
+) -> List[Sporcu]:
+    """Aynı kulüp + yaş + maskede kalan çoklu adayları (ör. Alp BORAN vs Alp VURAL)
+    giriş derecesi veya aynı branştaki derece/performans farkıyla ayrıştırır."""
+    if not race_ctx or len(cands) <= 1:
+        return cands
+    mesafe = race_ctx.get("mesafe")
+    stil = race_ctx.get("stil")
+    if not mesafe or not stil:
+        return cands
+
+    giris_sn = race_ctx.get("giris_sn")
+    derece_sn = race_ctx.get("derece_sn")
+    cand_map = {sp.id: sp for sp in cands}
+    cand_ids = list(cand_map.keys())
+
+    # 1. Giriş derecesi (PB) ile ±0.02 sn içinde tekil eşleşme
+    if giris_sn and giris_sn > 0:
+        pb_ids = set(
+            YarisSonucu.objects.filter(
+                sporcu_id__in=cand_ids,
+                mesafe=mesafe,
+                stil=stil,
+                derece_saniye__gte=giris_sn - 0.02,
+                derece_saniye__lte=giris_sn + 0.02,
+            ).values_list("sporcu_id", flat=True)
+        )
+        if len(pb_ids) == 1:
+            return [cand_map[next(iter(pb_ids))]]
+
+    # 2. Aynı branşta belirgin derece farkı (uyumlu <=%12 vs diğerleri >=2 yarışta >=%25 uzak)
+    ref_sn = derece_sn if (derece_sn and derece_sn > 0) else giris_sn
+    if ref_sn and ref_sn > 0:
+        stats: Dict[int, List[float]] = {cid: [] for cid in cand_ids}
+        for sid, sec in YarisSonucu.objects.filter(
+            sporcu_id__in=cand_ids,
+            mesafe=mesafe,
+            stil=stil,
+            derece_saniye__gt=0,
+        ).values_list("sporcu_id", "derece_saniye"):
+            stats[sid].append(float(sec))
+
+        compat: List[Sporcu] = []
+        far_out = 0
+        for cid, secs in stats.items():
+            if not secs:
+                continue
+            best_sn = min(secs)
+            rel_diff = abs(best_sn - ref_sn) / ref_sn
+            if rel_diff <= 0.12:
+                compat.append(cand_map[cid])
+            elif len(secs) >= 2 and rel_diff >= 0.25:
+                far_out += 1
+        if len(compat) == 1 and far_out == len(cand_ids) - 1:
+            return compat
+
+    return cands
+
+
 def match_masked_athlete_exact(
     masked_name: str,
     birth_year: Any = None,
     gender: Optional[str] = None,
     club: Optional[str] = None,
+    race_ctx: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
     Maskeli (*'lı) sporcu adını veritabanındaki kayıtlarla '1 yıldız = 1 harf'
@@ -282,33 +447,28 @@ def match_masked_athlete_exact(
     def _get_masked_pool(
         year_filter, gender_filter
     ) -> Tuple[List[Tuple[int, List[str]]], Dict[str, List[Tuple[int, List[str]]]]]:
-        cache_key = (year_filter, (gender_filter or "").lower())
-        now_ts = time.monotonic()
-        cached = _MASKED_POOL_CACHE.get(cache_key)
-        if cached and (now_ts - cached[0]) < _MASKED_POOL_TTL:
-            return cached[1]
-
-        cand_qs = Sporcu.objects.exclude(sporcu_adi__startswith="Maskeli sporcu")
-        if year_filter:
-            cand_qs = cand_qs.filter(Q(dogum_yili=year_filter) | Q(yas_dogum_yili=str(year_filter)[-2:]))
-        if gender_filter:
-            variants = GENDER_VARIANTS.get(gender_filter, [gender_filter])
-            cand_qs = cand_qs.filter(Q(cinsiyet__in=variants) | Q(cinsiyet__isnull=True) | Q(cinsiyet=""))
+        idx = _get_athlete_index()
+        g_norm = normalize_gender(gender_filter) if gender_filter else None
+        cache_key = (year_filter, (g_norm or "").lower())
+        with _ATHLETE_INDEX_LOCK:
+            cached = idx["masked_buckets"].get(cache_key)
+            if cached is not None:
+                return cached
 
         pool: List[Tuple[int, List[str]]] = []
         by_first_token: Dict[str, List[Tuple[int, List[str]]]] = {}
-        for cand_id, sporcu_adi in cand_qs.values_list("id", "sporcu_adi"):
-            cand_clean = clean_athlete_name_tags(sporcu_adi)
-            norm_c_tokens = [normalize_tr(w) for w in cand_clean.split() if w]
-            if norm_c_tokens:
-                entry = (cand_id, norm_c_tokens)
-                pool.append(entry)
-                by_first_token.setdefault(norm_c_tokens[0], []).append(entry)
+        for cand_id, (_sname, _norm_s, ntoks, dy, ydy_int, ng, _clubs) in idx["by_id"].items():
+            if year_filter and dy != year_filter and ydy_int != year_filter:
+                continue
+            if g_norm and ng and ng != g_norm:
+                continue
+            entry = (cand_id, ntoks)
+            pool.append(entry)
+            by_first_token.setdefault(ntoks[0], []).append(entry)
 
         packed = (pool, by_first_token)
-        if len(_MASKED_POOL_CACHE) >= _MASKED_POOL_MAX_KEYS:
-            _MASKED_POOL_CACHE.clear()
-        _MASKED_POOL_CACHE[cache_key] = (now_ts, packed)
+        with _ATHLETE_INDEX_LOCK:
+            idx["masked_buckets"][cache_key] = packed
         return packed
 
     def _search_in_pool(year_filter, gender_filter, strict=True):
@@ -355,6 +515,10 @@ def match_masked_athlete_exact(
                     if all(_token_match_tier(mt, ct, strict=False) > 0 for mt, ct in zip(merged_m, norm_c_tokens)):
                         match_tier = 1
                         break
+            # Senaryo 4: Evlilik/ikinci soyadı eklenmesi (ör. 'Nida *l** ***tü*dağ *e***m' vs 'Nıda Elız ÜSTÜNDAG')
+            if match_tier == 0 and not strict and len(norm_m_tokens) == len(norm_c_tokens) + 1 and len(norm_c_tokens) >= 2:
+                if all(_token_match_tier(mt, ct, strict=False) > 0 for mt, ct in zip(norm_m_tokens[:len(norm_c_tokens)], norm_c_tokens)):
+                    match_tier = 1
 
             if match_tier == 2:
                 tier2_ids.append(cand_id)
@@ -382,6 +546,11 @@ def match_masked_athlete_exact(
             if matched_cands:
                 break
 
+    def _cand_clubs_for(sp: Sporcu) -> List[str]:
+        clubs = [normalize_tr(sp.birincil_kulup.kulup_adi)] if sp.birincil_kulup else []
+        clubs.extend([normalize_tr(h.kulup.kulup_adi) for h in sp.kulup_tarihcesi.all()])
+        return clubs
+
     # 4. Aşama (Fallback): Yaş/cinsiyet ile hiç aday yoksa yalnızca isim üzerinden ara (çelişki korumalı)
     if not matched_cands and (target_year or target_gender):
         raw_fb = _search_in_pool(None, None, strict=True)
@@ -397,10 +566,61 @@ def match_masked_athlete_exact(
             filtered_fb.append(sp)
         matched_cands = filtered_fb
 
-    def _cand_clubs_for(sp: Sporcu) -> List[str]:
-        clubs = [normalize_tr(sp.birincil_kulup.kulup_adi)] if sp.birincil_kulup else []
-        clubs.extend([normalize_tr(h.kulup.kulup_adi) for h in sp.kulup_tarihcesi.all()])
-        return clubs
+        # 5. Aşama (Aynı Kulüp Kademeli Esnek Eşleşme - yeni sporcu açmadan önce):
+        #    5a) Aynı kulüp + aynı cinsiyet + doğum yılı boş veya <=2 yıl fark (ör. 13 yaş -> 2013 kayması)
+        #    5b) Aynı kulüp + doğum yılı boş/±1 + cinsiyet esnek (ör. eski OCR'da cinsiyeti ters kalmış kayıt)
+        if not matched_cands and norm_club and raw_fb:
+            same_club_fb = [
+                sp for sp in raw_fb
+                if any(c and (norm_club in c or c in norm_club) for c in _cand_clubs_for(sp))
+            ]
+            if same_club_fb:
+                age_flex = [
+                    sp for sp in same_club_fb
+                    if (not target_gender or not normalize_gender(sp.cinsiyet) or normalize_gender(sp.cinsiyet) == target_gender)
+                    and (
+                        sp.dogum_yili is None
+                        or not target_year
+                        or abs(sp.dogum_yili - target_year) <= 2
+                        or (sp.dogum_yili in (2013, 2014, 2015, 2016, 2017, 2018) and abs(sp.dogum_yili - target_year) <= 6)
+                    )
+                ]
+                if len(age_flex) == 1:
+                    matched_cands = age_flex
+                else:
+                    gender_flex = [
+                        sp for sp in same_club_fb
+                        if (sp.dogum_yili is None or not target_year or abs(sp.dogum_yili - target_year) <= 1)
+                    ]
+                    if len(gender_flex) == 1:
+                        matched_cands = gender_flex
+
+        def _match_same_club_star_fallback() -> List[Sporcu]:
+            if not norm_club or not target_year:
+                return []
+            rx_star = [re.compile("^" + re.escape(mt).replace(r"\*", ".*") + "$") for mt in norm_m_tokens]
+            pool_5c, _ = _get_masked_pool(target_year, target_gender)
+            for dy_alt in (target_year - 1, target_year + 1):
+                p_alt, _ = _get_masked_pool(dy_alt, target_gender)
+                if p_alt:
+                    pool_5c = list(pool_5c) + list(p_alt)
+            hit_ids_5c = []
+            for cid_5c, ctoks_5c in pool_5c:
+                if len(ctoks_5c) == len(rx_star) and all(rx.match(ct) for rx, ct in zip(rx_star, ctoks_5c)):
+                    hit_ids_5c.append(cid_5c)
+                elif len(rx_star) == 2 and len(ctoks_5c) >= 3 and rx_star[0].match(ctoks_5c[0]) and rx_star[-1].match(ctoks_5c[-1]):
+                    hit_ids_5c.append(cid_5c)
+            if not hit_ids_5c:
+                return []
+            cands_5c = [
+                sp for sp in Sporcu.objects.filter(id__in=hit_ids_5c).select_related("birincil_kulup").prefetch_related("kulup_tarihcesi__kulup")
+                if any(c and (norm_club in c or c in norm_club) for c in _cand_clubs_for(sp))
+            ]
+            return cands_5c if len(cands_5c) == 1 else []
+
+        # 5c) Aynı kulüp + aynı doğum yılı (±1) + aynı cinsiyet altında '.*' esnekliğiyle tekil aday
+        if not matched_cands:
+            matched_cands = _match_same_club_star_fallback()
 
     def _tr_exact_lower(s: str) -> str:
         """Türkçe noktalı/noktasız harf ayrımını koruyarak (ı!=i, ü!=u, ö!=o, ş!=s, ç!=c, ğ!=g) küçük harfe çevirir."""
@@ -558,6 +778,46 @@ def match_masked_athlete_exact(
                 matched_cands = exact_club_matched
             elif len(core_club_matched) > 1:
                 matched_cands = core_club_matched
+            elif not exact_club_matched and not core_club_matched and norm_club and target_year:
+                rx_star = [re.compile("^" + re.escape(mt).replace(r"\*", ".*") + "$") for mt in norm_m_tokens]
+                pool_5c, _ = _get_masked_pool(target_year, target_gender)
+                for dy_alt in (target_year - 1, target_year + 1):
+                    p_alt, _ = _get_masked_pool(dy_alt, target_gender)
+                    if p_alt:
+                        pool_5c = list(pool_5c) + list(p_alt)
+                hit_ids_5c = [
+                    cid_5c for cid_5c, ctoks_5c in pool_5c
+                    if (len(ctoks_5c) == len(rx_star) and all(rx.match(ct) for rx, ct in zip(rx_star, ctoks_5c)))
+                    or (len(rx_star) == 2 and len(ctoks_5c) >= 3 and rx_star[0].match(ctoks_5c[0]) and rx_star[-1].match(ctoks_5c[-1]))
+                ]
+                if hit_ids_5c:
+                    cands_5c = [
+                        sp for sp in Sporcu.objects.filter(id__in=hit_ids_5c).select_related("birincil_kulup").prefetch_related("kulup_tarihcesi__kulup")
+                        if any(c and (norm_club in c or c in norm_club) for c in _cand_clubs_for(sp))
+                    ]
+                    if len(cands_5c) == 1:
+                        sp = cands_5c[0]
+                        return {
+                            "durum": "basarili",
+                            "sonuc": "tam_eslesme",
+                            "bulunan_id": sp.id,
+                            "sporcu": _serialize_sporcu(sp, 100.0),
+                            "muhtemel_eslesmeler": [],
+                            "sorgu": sorgu_info
+                        }
+
+        if len(matched_cands) > 1 and race_ctx:
+            matched_cands = _disambiguate_by_performance(matched_cands, race_ctx)
+            if len(matched_cands) == 1:
+                sp = matched_cands[0]
+                return {
+                    "durum": "basarili",
+                    "sonuc": "tam_eslesme",
+                    "bulunan_id": sp.id,
+                    "sporcu": _serialize_sporcu(sp, 100.0),
+                    "muhtemel_eslesmeler": [],
+                    "sorgu": sorgu_info
+                }
 
         return {
             "durum": "basarili",
@@ -604,7 +864,8 @@ def match_athlete(
     birth_year_or_date: Any = None,
     club: Optional[str] = None,
     gender: Optional[str] = None,
-    limit: int = 10
+    limit: int = 10,
+    race_ctx: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
     Sporcu adı ve doğum bilgisine göre arama ve eşleştirme yapar.
@@ -639,6 +900,7 @@ def match_athlete(
             birth_year=birth_year_or_date,
             gender=gender,
             club=club,
+            race_ctx=race_ctx,
         )
 
     norm_input = normalize_tr(clean_name)
@@ -658,59 +920,76 @@ def match_athlete(
     }
 
     # ---------------------------------------------------------
-    # 1. Aşama: Tam Eşleşme (Exact Match) Arama
+    # 1. Aşama: Tam Eşleşme (Exact Match) Arama — RAM İndeksinden (0 SQL sorgusu)
     # ---------------------------------------------------------
-    exact_qs = Sporcu.objects.select_related('birincil_kulup')
-    if target_gender:
-        exact_qs = exact_qs.filter(Q(cinsiyet__iexact=target_gender) | Q(cinsiyet__isnull=True) | Q(cinsiyet=""))
-    if target_year:
-        exact_qs = exact_qs.filter(
-            Q(dogum_yili=target_year) | Q(yas_dogum_yili=str(target_year)[-2:])
-        )
-
-    # İsim birebir aynı mı? (Büyük/küçük harf ve Türkçe harf duyarsız)
-    exact_matches = list(exact_qs.filter(Q(sporcu_adi__iexact=clean_name) | Q(sporcu_adi__iexact=name.strip())))
+    idx = _get_athlete_index()
     tokens = [t for t in norm_input.split() if len(t) >= 2]
-    if not exact_matches and tokens:
-        # Türkçe normalize isim veya kelime sırası bağımsız tam eşleşme kontrolü
-        # (SQLite icontains Unicode Türkçe harflerde Ö/O, Ç/C, İ/I ayırdığı için hem ham hem normalize kontrol et)
-        raw_tokens = [w for w in clean_name.split() if len(w) >= 2]
-        cand_token_filter = Q()
-        for tok in set(tokens + raw_tokens):
-            cand_token_filter |= Q(sporcu_adi__icontains=tok)
-        for sp in exact_qs.filter(cand_token_filter)[:150]:
-            sp_clean = clean_athlete_name_tags(sp.sporcu_adi)
-            sp_norm = normalize_tr(sp_clean)
-            if sp_norm == norm_input or sorted(sp_norm.split()) == sorted(tokens):
-                if sp not in exact_matches:
-                    exact_matches.append(sp)
-        # SQLite icontains Türkçe karakterli (Özgür, Çiğdem, Işık) kaydı kaçırdıysa yıl/cinsiyet havuzunda Python ile ara
-        if not exact_matches and target_year:
-            sorted_tokens = sorted(tokens)
-            matched_ids = [
-                sp_id
-                for sp_id, sp_adi in exact_qs.values_list("id", "sporcu_adi")
-                if (
-                    normalize_tr(clean_athlete_name_tags(sp_adi)) == norm_input
-                    or sorted(normalize_tr(clean_athlete_name_tags(sp_adi)).split()) == sorted_tokens
-                )
-            ]
-            if matched_ids:
-                exact_matches = list(Sporcu.objects.filter(id__in=matched_ids).select_related("birincil_kulup"))
+    sorted_key = " ".join(sorted(w for w in norm_input.split() if w))
+    cand_id_pool: List[int] = list(dict.fromkeys(
+        idx["by_exact_norm"].get(norm_input, []) + idx["by_sorted_tokens"].get(sorted_key, [])
+    ))
+
+    def _idx_year_ok(dy: Optional[int], ydy_int: Optional[int], y: Optional[int]) -> bool:
+        if not y:
+            return True
+        return dy == y or ydy_int == y
+
+    def _idx_gender_ok(ng: Optional[str]) -> bool:
+        return not target_gender or not ng or ng == target_gender
+
+    exact_ids: List[int] = [
+        sid for sid in cand_id_pool
+        if _idx_gender_ok(idx["by_id"][sid][5])
+        and _idx_year_ok(idx["by_id"][sid][3], idx["by_id"][sid][4], target_year)
+    ]
 
     # Doğum yılı +-1 toleransı ve kulüp geçmişi ile tam isim eşleşmesi kontrolü
-    if not exact_matches and target_year and norm_club:
-        tol_filter = Q(dogum_yili__in=[target_year, target_year - 1, target_year + 1]) | Q(yas_dogum_yili=str(target_year)[-2:])
-        if target_gender:
-            tol_filter &= (Q(cinsiyet__iexact=target_gender) | Q(cinsiyet__isnull=True) | Q(cinsiyet=""))
-        cand_tol = list(Sporcu.objects.filter(tol_filter, Q(sporcu_adi__iexact=clean_name) | Q(sporcu_adi__iexact=name.strip())).select_related('birincil_kulup'))
-        if not cand_tol and tokens:
-            cand_tol = list(Sporcu.objects.filter(tol_filter, sporcu_adi__iexact=" ".join(tokens)).select_related('birincil_kulup'))
-        for sp in cand_tol:
-            cand_clubs = [normalize_tr(sp.birincil_kulup.kulup_adi)] if sp.birincil_kulup else []
-            cand_clubs.extend([normalize_tr(h.kulup.kulup_adi) for h in sp.kulup_tarihcesi.all()])
-            if any(c and (norm_club in c or c in norm_club) for c in cand_clubs):
-                exact_matches.append(sp)
+    if not exact_ids and target_year and norm_club and cand_id_pool:
+        for sid in cand_id_pool:
+            _sname, _ns, _ntoks, dy, ydy_int, ng, clubs = idx["by_id"][sid]
+            if not _idx_gender_ok(ng):
+                continue
+            if not (dy in (target_year, target_year - 1, target_year + 1) or ydy_int == target_year):
+                continue
+            if any(c and (norm_club in c or c in norm_club) for c in clubs):
+                exact_ids.append(sid)
+
+    # Kademeli aynı-kulüp esnek eşleşmesi (doğum yılı eksik/<=2 yıl veya cinsiyet ters kalmışsa tekil)
+    if not exact_ids and norm_club and cand_id_pool:
+        same_club_ids = [
+            sid for sid in cand_id_pool
+            if any(c and (norm_club in c or c in norm_club) for c in idx["by_id"][sid][6])
+        ]
+        if same_club_ids:
+            age_flex = [
+                sid for sid in same_club_ids
+                if _idx_gender_ok(idx["by_id"][sid][5])
+                and (
+                    idx["by_id"][sid][3] is None
+                    or not target_year
+                    or abs(idx["by_id"][sid][3] - target_year) <= 2
+                    or (idx["by_id"][sid][3] in (2013, 2014, 2015, 2016, 2017, 2018) and abs(idx["by_id"][sid][3] - target_year) <= 6)
+                )
+            ]
+            if len(age_flex) == 1:
+                exact_ids = age_flex
+            else:
+                gender_flex = [
+                    sid for sid in same_club_ids
+                    if (idx["by_id"][sid][3] is None or not target_year or abs(idx["by_id"][sid][3] - target_year) <= 1)
+                ]
+                if len(gender_flex) == 1:
+                    exact_ids = gender_flex
+
+    exact_matches: List[Sporcu] = (
+        list(
+            Sporcu.objects.filter(id__in=exact_ids)
+            .select_related("birincil_kulup")
+            .prefetch_related("kulup_tarihcesi__kulup")
+        )
+        if exact_ids
+        else []
+    )
 
     if len(exact_matches) == 1:
         sp = exact_matches[0]
@@ -747,6 +1026,19 @@ def match_athlete(
             if len(club_matched_exact) > 1:
                 exact_matches = club_matched_exact
         # Kulüp uyuşmadıysa muhtemel olarak hepsini sun
+        if len(exact_matches) > 1 and race_ctx:
+            exact_matches = _disambiguate_by_performance(exact_matches, race_ctx)
+            if len(exact_matches) == 1:
+                sp = exact_matches[0]
+                return {
+                    "durum": "basarili",
+                    "sonuc": "tam_eslesme",
+                    "bulunan_id": sp.id,
+                    "sporcu": _serialize_sporcu(sp, 100.0),
+                    "muhtemel_eslesmeler": [],
+                    "sorgu": sorgu_info
+                }
+
         return {
             "durum": "basarili",
             "sonuc": "muhtemel_eslesmeler",
@@ -862,6 +1154,19 @@ def match_athlete(
             }
 
     if top_candidates:
+        if len(matched_cands) > 1 and race_ctx:
+            matched_cands = _disambiguate_by_performance(matched_cands, race_ctx)
+            if len(matched_cands) == 1:
+                sp = matched_cands[0]
+                return {
+                    "durum": "basarili",
+                    "sonuc": "tam_eslesme",
+                    "bulunan_id": sp.id,
+                    "sporcu": _serialize_sporcu(sp, 100.0),
+                    "muhtemel_eslesmeler": [],
+                    "sorgu": sorgu_info
+                }
+
         return {
             "durum": "basarili",
             "sonuc": "muhtemel_eslesmeler",

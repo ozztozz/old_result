@@ -101,6 +101,7 @@ class _LiveRaceResultsScreenState extends State<LiveRaceResultsScreen> {
 
   String _selectedStatus = 'all'; // 'all', 'finished', 'pending'
   String _searchQuery = '';
+  bool _groupByAge = false;
   int _detailTabIndex = 0; // 0: Seriler, 1: İstatistik
   final Set<String> _collapsedGroupKeys = {};
   final TextEditingController _searchController = TextEditingController();
@@ -276,7 +277,9 @@ class _LiveRaceResultsScreenState extends State<LiveRaceResultsScreen> {
       }).toList();
     }
 
-    final grouped = RaceResultSorter.splitMultipleRankings(filtered);
+    final grouped = _groupByAge
+        ? RaceResultSorter.groupByAge(filtered)
+        : RaceResultSorter.splitMultipleRankings(filtered);
 
     setState(() {
       _filteredResults = filtered;
@@ -394,20 +397,45 @@ class _LiveRaceResultsScreenState extends State<LiveRaceResultsScreen> {
           ));
       itemBuilders.add((_) => Padding(
             padding: const EdgeInsets.only(bottom: AppSpacing.lg),
-            child: ModernFilterChipBar(
-              chips: statusChips,
-              selectedChip: selectedChipLabel,
-              onSelected: (label) {
-                HapticFeedback.selectionClick();
-                setState(() {
-                  _selectedStatus = switch (label) {
-                    'Sonuçlananlar' => 'finished',
-                    'Beklenenler' => 'pending',
-                    _ => 'all',
-                  };
-                });
-                _applyFilter();
-              },
+            child: Row(
+              children: [
+                Expanded(
+                  child: ModernFilterChipBar(
+                    chips: statusChips,
+                    selectedChip: selectedChipLabel,
+                    onSelected: (label) {
+                      HapticFeedback.selectionClick();
+                      setState(() {
+                        _selectedStatus = switch (label) {
+                          'Sonuçlananlar' => 'finished',
+                          'Beklenenler' => 'pending',
+                          _ => 'all',
+                        };
+                      });
+                      _applyFilter();
+                    },
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.xs),
+                Tooltip(
+                  message: _groupByAge
+                      ? 'Genel sıralamaya dön'
+                      : 'Yaşa göre grupla ve sırala',
+                  child: ModernFilterChip(
+                    label: 'Yaş Sıralaması',
+                    icon: Icons.layers_outlined,
+                    isSelected: _groupByAge,
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      setState(() {
+                        _groupByAge = !_groupByAge;
+                        _collapsedGroupKeys.clear();
+                      });
+                      _applyFilter();
+                    },
+                  ),
+                ),
+              ],
             ),
           ));
 
@@ -1329,9 +1357,12 @@ class _LiveRaceResultsScreenState extends State<LiveRaceResultsScreen> {
     for (var gIdx = 0; gIdx < groups.length; gIdx++) {
       final group = groups[gIdx];
       final groupKey = '${gIdx}_${group.title}';
-      final isExpanded = !isMultiGroup || !_collapsedGroupKeys.contains(groupKey);
+      final showGroupHeader =
+          group.title != null && (isMultiGroup || _groupByAge);
+      final isExpanded =
+          !showGroupHeader || !_collapsedGroupKeys.contains(groupKey);
 
-      if (isMultiGroup && group.title != null) {
+      if (showGroupHeader) {
         final topPad = gIdx > 0 ? AppSpacing.md : 0.0;
         final bottomPad = isExpanded ? AppSpacing.xs : 0.0;
         itemBuilders.add(
@@ -1406,13 +1437,17 @@ class _LiveRaceResultsScreenState extends State<LiveRaceResultsScreen> {
         final result = group.results[index];
         final isFirst = index == 0;
         final isLast = index == total - 1;
-        final rankIdx = isMultiGroup ? (index + 1) : _getOverallRank(result);
+        final rankIdx = _groupByAge
+            ? _getOverallRank(result)
+            : (isMultiGroup ? (index + 1) : _getOverallRank(result));
+        final ageRankIdx = _groupByAge ? (index + 1) : null;
 
         itemBuilders.add(
           (_) => _buildVirtualizedResultRow(
             palette,
             result,
             rankIndex: rankIdx,
+            ageRankIndex: ageRankIdx,
             isFirst: isFirst,
             isLast: isLast,
           ),
@@ -1425,6 +1460,7 @@ class _LiveRaceResultsScreenState extends State<LiveRaceResultsScreen> {
     AppColorPalette palette,
     RaceResult result, {
     required int? rankIndex,
+    int? ageRankIndex,
     required bool isFirst,
     required bool isLast,
   }) {
@@ -1446,6 +1482,7 @@ class _LiveRaceResultsScreenState extends State<LiveRaceResultsScreen> {
     final rowWidget = LiveResultRow(
       result: result,
       rankIndex: rankIndex,
+      ageRankIndex: ageRankIndex,
       showDivider: !isLast,
       eventDistance: widget.event.distance,
       barajMatch: _evaluateBaraj(result),

@@ -15,6 +15,7 @@ import 'status_badge.dart';
 class LiveResultRow extends StatefulWidget {
   final RaceResult result;
   final int? rankIndex;
+  final int? ageRankIndex;
   final bool showDivider;
   final bool isPinnedClubRow;
   final bool highlightMyTeam;
@@ -30,6 +31,7 @@ class LiveResultRow extends StatefulWidget {
     super.key,
     required this.result,
     this.rankIndex,
+    this.ageRankIndex,
     this.showDivider = false,
     this.isPinnedClubRow = false,
     this.highlightMyTeam = true,
@@ -935,6 +937,40 @@ class _LiveResultRowState extends State<LiveResultRow> {
                             ),
                           ),
                         ),
+                        if (isCompleted &&
+                            widget.ageRankIndex != null &&
+                            widget.ageRankIndex! > 0) ...[
+                          const SizedBox(width: 4),
+                          Container(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: isCompact ? 5 : 6,
+                              vertical: AppSpacing.xs,
+                            ),
+                            decoration: BoxDecoration(
+                              color: palette.accent.withValues(alpha: 0.14),
+                              borderRadius: AppRadius.smallRadius,
+                              border: Border.all(
+                                color: palette.accent.withValues(alpha: 0.35),
+                                width: 1,
+                              ),
+                            ),
+                            alignment: Alignment.center,
+                            child: Text(
+                              '${widget.ageRankIndex}.',
+                              maxLines: 1,
+                              softWrap: false,
+                              style: TextStyle(
+                                fontFamily: AppTextStyles.fontFamily,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: palette.accent,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
                         AppSpacing.hSm,
                         Expanded(
                           child: Column(

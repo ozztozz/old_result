@@ -657,4 +657,222 @@ void main() {
       expect(find.byType(LiveResultRow).evaluate().length, lessThan(40));
     },
   );
+
+  testWidgets(
+    'LiveRaceResultsScreen Yaş Sıralaması button groups and sorts by age without overflow',
+    (WidgetTester tester) async {
+      SharedPreferences.setMockInitialValues({});
+
+      tester.view.physicalSize = const Size(360, 780);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final currentYear = DateTime.now().year;
+      final results = <RaceResult>[
+        RaceResult(
+          id: 1,
+          eventNo: '1',
+          distance: 100,
+          stroke: 'Freestyle',
+          strokeLabel: 'Serbest',
+          heat: '1',
+          lane: 4,
+          rank: '1',
+          time: '58.10',
+          timeCs: 5810,
+          resultStatus: 'OK',
+          source: 'live',
+          athleteId: 101,
+          athleteName: 'ON DÖRT HIZLI',
+          age: 14,
+          clubName: 'KULÜP A',
+        ),
+        RaceResult(
+          id: 2,
+          eventNo: '1',
+          distance: 100,
+          stroke: 'Freestyle',
+          strokeLabel: 'Serbest',
+          heat: '1',
+          lane: 5,
+          rank: '2',
+          time: '59.20',
+          timeCs: 5920,
+          resultStatus: 'OK',
+          source: 'live',
+          athleteId: 102,
+          athleteName: 'ON İKİ HIZLI',
+          birthYear: currentYear - 12,
+          clubName: 'KULÜP B',
+        ),
+        RaceResult(
+          id: 3,
+          eventNo: '1',
+          distance: 100,
+          stroke: 'Freestyle',
+          strokeLabel: 'Serbest',
+          heat: '1',
+          lane: 3,
+          rank: '3',
+          time: '01:01.00',
+          timeCs: 6100,
+          resultStatus: 'OK',
+          source: 'live',
+          athleteId: 103,
+          athleteName: 'ON İKİ İKİNCİ',
+          age: 12,
+          clubName: 'KULÜP C',
+        ),
+        RaceResult(
+          id: 4,
+          eventNo: '1',
+          distance: 100,
+          stroke: 'Freestyle',
+          strokeLabel: 'Serbest',
+          heat: '1',
+          lane: 2,
+          rank: '4',
+          time: '01:02.00',
+          timeCs: 6200,
+          resultStatus: 'OK',
+          source: 'live',
+          athleteId: 104,
+          athleteName: 'ON SEKİZ SPORCU',
+          age: 18,
+          clubName: 'KULÜP D',
+        ),
+        RaceResult(
+          id: 5,
+          eventNo: '1',
+          distance: 100,
+          stroke: 'Freestyle',
+          strokeLabel: 'Serbest',
+          heat: '1',
+          lane: 6,
+          rank: '5',
+          time: '01:03.00',
+          timeCs: 6300,
+          resultStatus: 'OK',
+          source: 'live',
+          athleteId: 105,
+          athleteName: 'YİRMİ ÜÇ SPORCU',
+          age: 23,
+          clubName: 'KULÜP E',
+        ),
+        RaceResult(
+          id: 6,
+          eventNo: '1',
+          distance: 100,
+          stroke: 'Freestyle',
+          strokeLabel: 'Serbest',
+          heat: '1',
+          lane: 7,
+          rank: '6',
+          time: '01:03.50',
+          timeCs: 6350,
+          resultStatus: 'OK',
+          source: 'live',
+          athleteId: 106,
+          athleteName: 'ON DOKUZ SPORCU',
+          age: 19,
+          clubName: 'KULÜP F',
+        ),
+        RaceResult(
+          id: 7,
+          eventNo: '1',
+          distance: 100,
+          stroke: 'Freestyle',
+          strokeLabel: 'Serbest',
+          heat: '1',
+          lane: 1,
+          rank: '7',
+          time: '01:04.50',
+          timeCs: 6450,
+          resultStatus: 'OK',
+          source: 'live',
+          athleteId: 107,
+          athleteName: 'YAŞSIZ SPORCU',
+          clubName: 'KULÜP G',
+        ),
+      ];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(const CoolSophisticatedLightPalette()),
+          home: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(360, 780),
+              textScaler: TextScaler.linear(1.3),
+            ),
+            child: LiveRaceResultsScreen(
+              live: _sampleLive(),
+              event: _sampleEvent(),
+              repository: _FakeLiveRaceRepository(results),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('12 Yaş'), findsNothing);
+      expect(find.text('14 Yaş'), findsNothing);
+
+      // Yaş Sıralaması butonuna tıkla
+      await tester.tap(find.text('Yaş Sıralaması'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      expect(find.text('12 Yaş'), findsOneWidget);
+      expect(find.text('14 Yaş'), findsOneWidget);
+
+      // 12 Yaş grubu 14 Yaş grubunun üstünde olmalı
+      final y12 = tester.getTopLeft(find.text('12 Yaş')).dy;
+      final y14 = tester.getTopLeft(find.text('14 Yaş')).dy;
+      expect(y12, lessThan(y14));
+
+      // 12 Yaş grubu içinde en hızlı olan üstte olmalı ve hem yarış sırası (2.) hem yaş sırası (1.) görünmeli
+      final y12Fast = tester.getTopLeft(find.text('On İki Hızlı')).dy;
+      final y12Second = tester.getTopLeft(find.text('On İki İkinci')).dy;
+      expect(y12Fast, lessThan(y12Second));
+      expect(find.text('2.'), findsWidgets);
+      expect(find.text('1.'), findsWidgets);
+      expect(find.text('Yaş 1.'), findsNothing);
+
+      // 18 Yaş ve 18 Yaş Üstü gruplarını doğrula (19 ve 23 tek grupta olmalı)
+      await tester.scrollUntilVisible(
+        find.text('18 Yaş Üstü'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('18 Yaş'), findsOneWidget);
+      expect(find.text('18 Yaş Üstü'), findsOneWidget);
+      expect(find.text('19 Yaş'), findsNothing);
+      expect(find.text('23 Yaş'), findsNothing);
+
+      // Yaş Bilinmiyor en altta olmalı (küçük ekranda aşağı kaydırarak doğrula)
+      await tester.scrollUntilVisible(
+        find.text('Yaş Bilinmiyor'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Yaş Bilinmiyor'), findsOneWidget);
+
+      // Yukarı kaydırıp tekrar tıklayınca genel sıralamaya dönmeli
+      await tester.scrollUntilVisible(
+        find.text('Yaş Sıralaması'),
+        -200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Yaş Sıralaması'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('12 Yaş'), findsNothing);
+      expect(find.text('14 Yaş'), findsNothing);
+    },
+  );
 }

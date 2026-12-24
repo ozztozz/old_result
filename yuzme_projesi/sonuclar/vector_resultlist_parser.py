@@ -472,6 +472,9 @@ class VectorResultListParser:
             for dm, st in cls.RE_SPLIT_PAIR.findall(joined_sp):
                 ara_dereceler[f"{dm}m"] = st.replace(",", ".")
 
+        if re.search(r"(?:türkiye\s+rekor|rekorlar[ıi]|world\s+record|european\s+record|\brekor\b)", athlete_name or "", re.IGNORECASE):
+            return None
+
         return {
             "sira": sira,
             "kulvar": kulvar,
@@ -517,7 +520,10 @@ class VectorResultListParser:
                 club_parts.append(lt)
 
         club = " ".join(club_parts).strip()
-        if derece is None or not club:
+        if derece is None or not club or re.search(r"(?:türkiye\s+rekor|rekorlar[ıi]|world\s+record|european\s+record|\brekor\b)", club, re.IGNORECASE):
+            return None
+
+        if re.search(r"(?:türkiye\s+rekor|rekorlar[ıi]|world\s+record|european\s+record|\brekor\b)", athlete_name or "", re.IGNORECASE):
             return None
 
         return {

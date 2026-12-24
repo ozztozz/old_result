@@ -265,7 +265,7 @@ def _extract_live_meet_dates(m: CanliYaris):
                 if not start_iso:
                     start_iso = m_iso.group(1)
             else:
-                from sonuclar.live_engine import parse_tr_date_range
+                from sonuclar.live_helpers import parse_tr_date_range
                 p_start, p_end = parse_tr_date_range(raw_t)
                 if not start_iso and p_start:
                     start_iso = p_start

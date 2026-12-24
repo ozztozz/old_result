@@ -1216,7 +1216,7 @@ class CanliYarisTests(TestCase):
         self.assertIn(test_url, urls)
 
         # 3. Değerlendirme testi
-        from sonuclar.live_engine import evaluate_single_meet
+        from sonuclar.live_helpers import evaluate_single_meet
         should_run, reason = evaluate_single_meet(bekleyen_data["yarislar"][0])
         self.assertTrue(should_run)
         self.assertTrue("Start listeleri" in reason)
@@ -1647,7 +1647,7 @@ class KulupIlTests(TestCase):
         self.assertIn("https://facebook.com/egeyuzme", detay_html)
 
         # Canlı parser kulüp çözümlemesi aynı il + aynı kök eşleşmesini yakalamalı
-        from sonuclar.live_engine import get_or_resolve_canonical_club
+        from sonuclar.live_helpers import get_or_resolve_canonical_club
         Kulup.objects.create(kulup_adi="Denizli Büyükşehir Belediyespor Kulübü", il="Denizli", okul_mu=0)
         matched, created = get_or_resolve_canonical_club("Denizli Büyükşehir Belediye Spor Kulübü", il="Denizli")
         self.assertFalse(created)

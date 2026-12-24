@@ -254,7 +254,7 @@ def test_bare_province_team_does_not_override_real_club():
 
 
 def test_get_or_resolve_canonical_club_never_creates_all_caps_and_matches_existing():
-    from sonuclar.live_engine import get_or_resolve_canonical_club
+    from sonuclar.live_helpers import get_or_resolve_canonical_club
     from sonuclar.models import Kulup
     from sonuclar.sqlite_tr import format_club_display_name
 
@@ -315,7 +315,7 @@ def test_get_or_resolve_canonical_club_never_creates_all_caps_and_matches_existi
 
     # 5. 1.2.3.d noktalı/noktasız kısaltma eşleştirmesi (V.A.M.O.S. <-> Vamos, K.K.T.C. <-> KKTC, U.A.E)
     from sonuclar.sqlite_tr import safe_club_stem
-    from sonuclar.live_engine import clean_and_expand_club_name
+    from sonuclar.live_helpers import clean_and_expand_club_name
 
     assert safe_club_stem("V.A.M.O.S.") == "vamos"
     assert safe_club_stem("K.K.T.C.") == "kktc"
@@ -329,7 +329,7 @@ def test_get_or_resolve_canonical_club_never_creates_all_caps_and_matches_existi
     assert m_vamos.id == vamos.id
 
     # 6. 1.2.5 maskeli veya kırık harfli kulüp adları yeni kulüp açmamalı ('Ferdi'ye yönlenmeli)
-    from sonuclar.live_engine import _is_masked_or_invalid_club
+    from sonuclar.live_helpers import _is_masked_or_invalid_club
 
     assert _is_masked_or_invalid_club("*e i*su *E*") is True
     assert _is_masked_or_invalid_club("t *") is True
@@ -343,7 +343,7 @@ def test_get_or_resolve_canonical_club_never_creates_all_caps_and_matches_existi
         assert m_bad.id == new_ferdi.id
 
     # 7. Maskeli sporcu eşleştirmesi (OCR bölünmüş token, maskeli kulüp daraltma, DB maske yeniden kullanımı)
-    from sonuclar.live_engine import _masked_token_overlap
+    from sonuclar.live_helpers import _masked_token_overlap
     from sonuclar.athlete_matcher import match_masked_athlete_exact
     from sonuclar.models import Sporcu
 

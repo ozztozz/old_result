@@ -99,6 +99,7 @@ from sonuclar.athlete_matcher import (
     normalize_gender,
     GENDER_VARIANTS,
     masked_matches_real,
+    register_athlete_in_index,
 )
 from sonuclar.turkish_names import standardize_turkish_athlete_name
 from sonuclar.club_sync import sync_event_athlete_clubs
@@ -152,6 +153,14 @@ def _extract_relay_suffix(name: str) -> str:
     """Bayrak takım adının sonundaki A/B/C/1/2/3 gibi alt-takım ekini ayırır."""
     m = re.search(r'(?:\s+|-)([A-D]|[1-4])(?:\s+tak[ıi]m[ıi])?$', (name or "").strip(), re.IGNORECASE)
     return m.group(1).upper() if m else ""
+
+
+def is_ignored_portal_test_meet(title: Optional[str]) -> bool:
+    """TYF portalında deneme amaçlı açılan sahte test müsabakalarını ayıklar."""
+    norm = normalize_tr(title or "")
+    if not norm:
+        return False
+    return "PORTAL TEST" in norm or "BASVURU YAPMAYIN" in norm
 
 
 def _resolve_or_create_relay_team(team_name: str, club: Optional[Kulup] = None) -> Sporcu:
@@ -582,11 +591,22 @@ class LocalLiveEngine:
         gender: Optional[str],
         event: Optional[Event] = None,
         yas_grubu: Optional[str] = None,
+        race_ctx: Optional[Dict[str, Any]] = None,
     ) -> Optional[int]:
         """match_athlete sonuçlarını (ve negatif/bulunamayanları) 10 dk önbellekte tutar."""
         ev_key = event.id if event else 0
         yg_key = (yas_grubu or "").strip()
-        key = (clean_name, birth_year, club_str or "", gender or "", ev_key, yg_key)
+        ctx_key = (
+            (
+                race_ctx.get("mesafe"),
+                race_ctx.get("stil"),
+                round(race_ctx["giris_sn"], 2) if race_ctx.get("giris_sn") else None,
+                round(race_ctx["derece_sn"], 2) if race_ctx.get("derece_sn") else None,
+            )
+            if race_ctx
+            else None
+        )
+        key = (clean_name, birth_year, club_str or "", gender or "", ev_key, yg_key, ctx_key)
         now_ts = time.monotonic()
         cached = self._match_cache.get(key)
         if cached and (now_ts - cached[0]) < self._match_cache_ttl:
@@ -610,6 +630,7 @@ class LocalLiveEngine:
             birth_year_or_date=birth_year,
             club=club_str,
             gender=gender,
+            race_ctx=race_ctx,
         )
         found_id = match_res.get("bulunan_id")
         if found_id and birth_year is None and min_age is not None:
@@ -803,6 +824,8 @@ class LocalLiveEngine:
 
             full_url = urljoin(base_url, href)
             fname = os.path.basename(clean_href)
+            if fname.lower().startswith(("istatistik_", "madalya_", "puan_", "takim_puan")):
+                continue
             doc_type = detect_pdf_type(fname, b"")
 
             hint = ""
@@ -915,6 +938,14 @@ class LocalLiveEngine:
         )
 
         try:
+            initial_title = yaris.musabaka_adi or (yaris.event.musabaka_adi if yaris.event else "")
+            if is_ignored_portal_test_meet(initial_title):
+                logger.info(f"  [SKIP] #{yaris.id} Portal test müsabakası atlandı: {initial_title}")
+                if yaris.durum != "TAMAMLANDI":
+                    yaris.durum = "TAMAMLANDI"
+                    db_retry(lambda: yaris.save(update_fields=["durum"]))
+                return stats
+
             if yaris.reglaman_linki and (
                 not yaris.barajlar
                 or not isinstance(yaris.barajlar, dict)
@@ -937,6 +968,12 @@ class LocalLiveEngine:
                 if prefetched_catalog is not None
                 else self.fetch_meet_pdf_catalog(yaris.canli_url, cache_id=yaris.id, force=force)
             )
+            if is_ignored_portal_test_meet(meta.get("musabaka_adi")):
+                logger.info(f"  [SKIP] #{yaris.id} Portal test müsabakası atlandı: {meta.get('musabaka_adi')}")
+                if yaris.durum != "TAMAMLANDI":
+                    yaris.durum = "TAMAMLANDI"
+                    db_retry(lambda: yaris.save(update_fields=["durum"]))
+                return stats
             if meta.get("__unchanged__"):
                 # Sayfa 304/MD5 ile değişmediyse: yalnızca bitiş tarihi geçmiş yarışın kapanışını kontrol et
                 _, end_iso = _get_meet_date_bounds(yaris, yaris.event)
@@ -1221,6 +1258,14 @@ class LocalLiveEngine:
             club_result_events_by_club: Dict[int, List[Dict[str, Any]]] = {}
             for item in pending_results:
                 try:
+                    _cs_name = re.sub(r"^ResultList_", "StartList_", item["filename"], flags=re.IGNORECASE)
+                    if _cs_name in current_start_names and not db_retry(
+                        lambda _fn=_cs_name: CanliYarisDosya.objects.filter(
+                            canli_yaris=yaris, dosya_adi=_fn, durum="ISLENDI"
+                        ).exists()
+                    ):
+                        logger.info(f"  [⏳] {item['filename']} atlandı: karşılık gelen {_cs_name} henüz ISLENDI değil.")
+                        continue
                     was_already_processed = bool(
                         item["filename"] in known_files
                         and known_files[item["filename"]].durum == "ISLENDI"
@@ -1787,6 +1832,7 @@ class LocalLiveEngine:
                     )
 
                 existing_by_athlete: Dict[int, YarisSonucu] = {}
+                existing_by_masked_dns: Dict[str, YarisSonucu] = {}
                 existing_unlaned_by_athlete: Dict[int, List[YarisSonucu]] = {}
                 existing_by_lane_num: Dict[Tuple[int, int], YarisSonucu] = {}
                 existing_by_lane: Dict[Tuple[str, int], YarisSonucu] = {}
@@ -1828,6 +1874,15 @@ class LocalLiveEngine:
                         existing_by_athlete[row.sporcu_id] = row
                     if row.sporcu_id and row.kulvar is None:
                         existing_unlaned_by_athlete.setdefault(row.sporcu_id, []).append(row)
+                    if (
+                        doc_type == "start_listesi"
+                        and row.kaynak_turu == "CANLI_SONUC"
+                        and row.kulup_id is None
+                        and row.sporcu_maskeli
+                    ):
+                        m_dns_key = normalize_tr(row.sporcu_maskeli, keep_asterisks=True)
+                        if m_dns_key and m_dns_key not in existing_by_masked_dns:
+                            existing_by_masked_dns[m_dns_key] = row
                     s_num = None
                     if row.seri and row.kulvar is not None:
                         m_cs = re.search(r"\d+", str(row.seri))
@@ -1888,6 +1943,22 @@ class LocalLiveEngine:
                 if len(pdf_implied_ages) >= 6:
                     _sorted_ag = sorted(pdf_implied_ages)
                     pdf_median_age = _sorted_ag[len(_sorted_ag) // 2]
+
+                # Ortak sporcu oylaması için aynı PDF'teki (kulüp -> [(ad, dy, cinsiyet)]) ipuçlarını topla
+                club_athlete_hints: Dict[str, List[Tuple[str, Optional[int], str]]] = {}
+                if not is_bayrak:
+                    for _sw in raw_swimmers:
+                        _rc = clean_club_name_tags((_sw.get("kulup") or "").strip())
+                        _rn = clean_athlete_name_tags((_sw.get("sporcu") or "").strip())
+                        _dy = _sw.get("dogum_yili")
+                        if _rc and _rn and _dy is not None:
+                            try:
+                                _vi = int(str(_dy).strip())
+                                _dy4 = ((1900 + _vi) if _vi >= 30 else (2000 + _vi)) if 0 <= _vi <= 99 else _vi
+                                if 1920 <= _dy4 <= 2026:
+                                    club_athlete_hints.setdefault(_rc, []).append((_rn, _dy4, cinsiyet))
+                            except (TypeError, ValueError):
+                                pass
 
                 for s in raw_swimmers:
                     raw_name = (s.get("sporcu") or "").strip()
@@ -1980,6 +2051,7 @@ class LocalLiveEngine:
                             club_lookup_str,
                             is_school=is_school,
                             il=club_il,
+                            athlete_hints=club_athlete_hints.get(club_lookup_str),
                         )
                         club_cache[ck_key] = c_obj
                         return c_obj
@@ -2033,14 +2105,33 @@ class LocalLiveEngine:
 
                         if cross_key is not None:
                             st_sp, st_mask, st_club_id, st_row = cross_unmasked[cross_key]
-                            matched_start_row = matched_start_row or st_row
-                            if not matched_start_club:
-                                matched_start_club = st_row.kulup
-                            if st_sp and not st_sp.sporcu_adi.startswith("Maskeli sporcu"):
-                                athlete = st_sp
-                            elif st_sp and not matched_masked_sp:
-                                matched_masked_sp = st_sp
-                                matched_start_mask = st_mask or ""
+                            _cross_ok = True
+                            if not is_bayrak and st_sp:
+                                if st_sp.cinsiyet and cinsiyet and st_sp.cinsiyet != cinsiyet:
+                                    _cross_ok = False
+                                elif clean_name:
+                                    _cmp_name = st_mask or (
+                                        st_sp.sporcu_adi[16:-1]
+                                        if st_sp.sporcu_adi.startswith("Maskeli sporcu (")
+                                        else st_sp.sporcu_adi
+                                    )
+                                    if not _narrow_cross_cands(
+                                        [(st_sp, _cmp_name, st_club_id, None, st_row)],
+                                        club.id if club else None,
+                                        birth_year,
+                                        clean_name,
+                                        require_name_match=True,
+                                    ):
+                                        _cross_ok = False
+                            if _cross_ok:
+                                matched_start_row = matched_start_row or st_row
+                                if not matched_start_club:
+                                    matched_start_club = st_row.kulup
+                                if st_sp and not st_sp.sporcu_adi.startswith("Maskeli sporcu"):
+                                    athlete = st_sp
+                                elif st_sp and not matched_masked_sp:
+                                    matched_masked_sp = st_sp
+                                    matched_start_mask = st_mask or ""
                         elif not seri_no and kulvar_val is not None and kulvar_val in cross_by_lane:
                             if is_bayrak and not club and club_lookup_str:
                                 club = _resolve_club_lazy()
@@ -2088,18 +2179,46 @@ class LocalLiveEngine:
                     if not athlete and seri_no and kulvar_val is not None:
                         lane_row = existing_by_lane_num.get((seri_no, kulvar_val))
                         if lane_row and lane_row.sporcu:
-                            matched_start_row = matched_start_row or lane_row
-                            if not matched_start_club and lane_row.kulup:
-                                matched_start_club = lane_row.kulup
-                            if not lane_row.sporcu.sporcu_adi.startswith("Maskeli sporcu"):
-                                athlete = lane_row.sporcu
-                            elif not matched_masked_sp:
-                                matched_masked_sp = lane_row.sporcu
-                                matched_start_mask = lane_row.sporcu_maskeli or ""
+                            _lane_sp = lane_row.sporcu
+                            _lane_ok = True
+                            if not is_bayrak:
+                                if _lane_sp.cinsiyet and cinsiyet and _lane_sp.cinsiyet != cinsiyet:
+                                    _lane_ok = False
+                                elif clean_name:
+                                    _cmp_name = (lane_row.sporcu_maskeli or "") or (
+                                        _lane_sp.sporcu_adi[16:-1]
+                                        if _lane_sp.sporcu_adi.startswith("Maskeli sporcu (")
+                                        else _lane_sp.sporcu_adi
+                                    )
+                                    if not _narrow_cross_cands(
+                                        [(_lane_sp, _cmp_name, lane_row.kulup_id, None, lane_row)],
+                                        club.id if club else None,
+                                        birth_year,
+                                        clean_name,
+                                        require_name_match=True,
+                                    ):
+                                        _lane_ok = False
+                            if _lane_ok:
+                                matched_start_row = matched_start_row or lane_row
+                                if not matched_start_club and lane_row.kulup:
+                                    matched_start_club = lane_row.kulup
+                                if not _lane_sp.sporcu_adi.startswith("Maskeli sporcu"):
+                                    athlete = _lane_sp
+                                elif not matched_masked_sp:
+                                    matched_masked_sp = _lane_sp
+                                    matched_start_mask = lane_row.sporcu_maskeli or ""
 
                     # Sonuç listesinde kulüp boşsa (ör. EXH/DSQ) StartList'teki kulübü bellekten miras al
                     if not club and matched_start_club:
                         club = matched_start_club
+
+                    # Bayrak yarışlarında StartList/kulvar önbelleğinden bireysel sporcu sızmasını engelle
+                    if is_bayrak:
+                        if athlete and athlete.cinsiyet != "Takım":
+                            athlete = None
+                        if matched_masked_sp and matched_masked_sp.cinsiyet != "Takım":
+                            matched_masked_sp = None
+                            matched_start_mask = ""
 
                     # 2. Bayrak / Relay Takımı Eşleşmesi
                     if not athlete and not matched_masked_sp and (is_bayrak or "(tk)" in raw_name.lower()):
@@ -2125,6 +2244,8 @@ class LocalLiveEngine:
                         if not result_is_clearer:
                             athlete = matched_masked_sp
 
+                    _cand_derece_sn = _time_to_seconds(s.get("derece"))
+                    _cand_giris_sn = _time_to_seconds(s.get("giris_derecesi"))
                     if not athlete and clean_name and "," not in clean_name:
                         found_id = self._cached_match_athlete(
                             clean_name,
@@ -2133,11 +2254,16 @@ class LocalLiveEngine:
                             gender=None if cinsiyet == "Karma" else cinsiyet,
                             event=event,
                             yas_grubu=sw_yas_grubu,
+                            race_ctx={
+                                "mesafe": mesafe,
+                                "stil": stil,
+                                "giris_sn": _cand_giris_sn,
+                                "derece_sn": _cand_derece_sn,
+                            },
                         )
                         if found_id:
                             athlete = Sporcu.objects.filter(id=found_id).select_related("birincil_kulup").first()
 
-                    _cand_derece_sn = _time_to_seconds(s.get("derece"))
                     # 3b. Aynı event içinde derece (ROUND 0.01) ile tekil açık sporcu eşleşmesi
                     if not athlete and "*" in clean_name and not is_bayrak and _cand_derece_sn and _cand_derece_sn > 0:
                         t_cands = {
@@ -2275,6 +2401,7 @@ class LocalLiveEngine:
                                 cinsiyet=cinsiyet,
                                 birincil_kulup=club,
                             )
+                            register_athlete_in_index(athlete)
                             if "*" in clean_name and club and birth_year and not is_bayrak:
                                 pool_key = (club.id, birth_year, (cinsiyet or "").strip())
                                 event_masked_athletes.setdefault(pool_key, []).append(athlete)
@@ -2398,6 +2525,10 @@ class LocalLiveEngine:
                             existing = existing_by_lane_num.get((seri_no, kulvar_val))
                         if not existing:
                             existing = existing_by_lane.get((str(seri_val).strip(), kulvar_val))
+                    if not existing and doc_type == "start_listesi" and not is_relay_entry and clean_name:
+                        existing = existing_by_masked_dns.pop(
+                            normalize_tr(clean_name, keep_asterisks=True), None
+                        )
                     if not existing and is_relay_entry:
                         if kulvar_val is None:
                             unlaned_q = existing_unlaned_by_athlete.get(athlete.id)
@@ -2721,6 +2852,9 @@ def discover_new_live_meets(
             title = (meta.get("musabaka_adi") or "").strip()
             if not title and not pdf_items:
                 continue
+            if is_ignored_portal_test_meet(title):
+                logger.info(f"  [SKIP] Portal test müsabakası keşifte atlandı: {title} -> {url}")
+                continue
 
             sehir = (meta.get("sehir") or "").strip() or None
             tarih = (meta.get("tarih") or "").strip() or None
@@ -2846,6 +2980,8 @@ def reopen_active_multiday_meets() -> int:
 
     completed_qs = CanliYaris.objects.filter(durum="TAMAMLANDI").select_related("event")
     for y in completed_qs:
+        if is_ignored_portal_test_meet(y.musabaka_adi or (y.event.musabaka_adi if y.event else "")):
+            continue
         _, end_iso = _get_meet_date_bounds(y, y.event)
         should_reopen = False
 
