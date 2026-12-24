@@ -141,6 +141,7 @@
   - [x] **Adım 2.5.b (`birincil_kulup_id` Okul → Gerçek Kulüp Terfisi — Yerel + Canlı):** `faz2_adim2_5_b_okul_terfi_temizle.py` ile birincil kulübü `okul_mu=1` kalmış sporcular gerçek yüzme kulüplerine (`okul_mu=0`) terfi ettirildi; `local_live_engine.py` içine otomatik terfi ve `canli_kalite_raporu.py` içine okul-hariç transfer filtresi eklendi.
   - [x] **Adım 1.2.6 (`#823` Yeni Kulüp Birleştirmesi & İl Düzeltmesi — Yerel + Canlı):** `faz1_adim1_2_6_823_kulup_birlestir.py` ile `26308→208` (`Sakarya`), `26317→6792` (`Kocaeli`), `26318→6458` (`Yalova`), `26320→14947` (`Gaziantep`) birleştirildi ve `26309` (`Egyptian Swımmıng Federatıon`) `il=NULL` yapıldı.
   - [x] **Adım 2.2.35 (`athlete_matcher.py` Çoklu Yıldız & Maskeli Birleştirmesi — Yerel + Canlı):** `athlete_matcher.py` içine kulüp eşleşmesi yoksa `strict=False` havuzuna düşen tolerans kuralı eklendi (`Doruk ****r` → `22212 Doruk AÇAR`); açığa çıkan `11` kesin maskeli kayıt (`faz2_adim2_2_35_maskeli_coklu_yildiz_birlestir.py`) birleştirildi.
+  - [x] **Adım 1.2.7 (`26306 → 3182 İBB` & `170938 Azra MİNAZ` — Yerel + Canlı):** `faz1_adim1_2_7_ibb_ve_azra_duzelt.py` ile `26306` (`İstanbul Büyükşehir Belediyesi Spor Kulübü`, `Antalya`) kulübü `3182` (`İBB Spor Kulübü`) altında birleştirildi ve `170938` (`Azra Mi NAZ` → `Azra MİNAZ`) düzeltildi.
 - **Durum:**
   - Faz 1, Faz 2 ve Faz 3 temizlik adımları `yuzme_work.db` üzerinde tamamlandı (`PRAGMA integrity_check = ok`, ana tablolarda kopuk FK `0`).
 
