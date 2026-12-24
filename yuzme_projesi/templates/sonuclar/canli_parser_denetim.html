@@ -90,13 +90,23 @@
                             <div class="text-[11px] swim-text-muted">#{{ ev.event_id }} · {{ ev.sehir }} · {{ ev.tarih }}</div>
                         </td>
                         <td class="p-2.5 text-center">{{ ev.ozet.toplam_sonuc }}</td>
-                        <td class="p-2.5 text-center font-semibold text-sky-500">{{ ev.ozet.yeni_sporcu_sayisi }}</td>
-                        <td class="p-2.5 text-center font-semibold text-indigo-500">{{ ev.ozet.yeni_kulup_sayisi }}</td>
-                        <td class="p-2.5 text-center font-semibold text-amber-500">{{ ev.ozet.kulup_degisen_sayisi }}</td>
-                        <td class="p-2.5 text-center">{{ ev.ozet.maskeli_sayisi }}</td>
-                        <td class="p-2.5 text-center">{{ ev.ozet.kulupsuz_sayisi }}</td>
+                        <td class="p-2.5 text-center font-semibold text-sky-500">
+                            <a href="?tarih={{ selected_tarih }}&event_id={{ ev.event_id }}&tab=yeni_sporcular#detay-bolumu" onclick="event.stopPropagation()" class="hover:underline inline-block px-2 py-0.5 rounded hover:bg-sky-500/15">{{ ev.ozet.yeni_sporcu_sayisi }}</a>
+                        </td>
+                        <td class="p-2.5 text-center font-semibold text-indigo-500">
+                            <a href="?tarih={{ selected_tarih }}&event_id={{ ev.event_id }}&tab=yeni_kulupler#detay-bolumu" onclick="event.stopPropagation()" class="hover:underline inline-block px-2 py-0.5 rounded hover:bg-indigo-500/15">{{ ev.ozet.yeni_kulup_sayisi }}</a>
+                        </td>
+                        <td class="p-2.5 text-center font-semibold text-amber-500">
+                            <a href="?tarih={{ selected_tarih }}&event_id={{ ev.event_id }}&tab=kulup_degisenler#detay-bolumu" onclick="event.stopPropagation()" class="hover:underline inline-block px-2 py-0.5 rounded hover:bg-amber-500/15">{{ ev.ozet.kulup_degisen_sayisi }}</a>
+                        </td>
+                        <td class="p-2.5 text-center">
+                            <a href="?tarih={{ selected_tarih }}&event_id={{ ev.event_id }}&tab=maskeli_sporcular#detay-bolumu" onclick="event.stopPropagation()" class="hover:underline inline-block px-2 py-0.5 rounded hover:bg-slate-500/15">{{ ev.ozet.maskeli_sayisi }}</a>
+                        </td>
+                        <td class="p-2.5 text-center">
+                            <a href="?tarih={{ selected_tarih }}&event_id={{ ev.event_id }}&tab=kulupsuz_sonuclar#detay-bolumu" onclick="event.stopPropagation()" class="hover:underline inline-block px-2 py-0.5 rounded hover:bg-slate-500/15">{{ ev.ozet.kulupsuz_sayisi }}</a>
+                        </td>
                         <td class="p-2.5 text-center font-bold {% if ev.ozet.anomali_sayisi > 0 %}text-rose-500{% else %}text-emerald-500{% endif %}">
-                            {{ ev.ozet.anomali_sayisi }}
+                            <a href="?tarih={{ selected_tarih }}&event_id={{ ev.event_id }}&tab=anomaliler#detay-bolumu" onclick="event.stopPropagation()" class="hover:underline inline-block px-2 py-0.5 rounded hover:bg-rose-500/15">{{ ev.ozet.anomali_sayisi }}</a>
                         </td>
                     </tr>
                     {% endfor %}
@@ -107,7 +117,7 @@
 
     <!-- Seçili Yarış Detayı -->
     {% if selected_event %}
-    <div class="swim-card p-4 space-y-4">
+    <div id="detay-bolumu" class="swim-card p-4 space-y-4">
         <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 border-b pb-3">
             <div>
                 <h2 class="text-base sm:text-lg font-bold swim-text-main">{{ selected_event.musabaka_adi }}</h2>
@@ -128,6 +138,9 @@
                 </button>
                 <button type="button" onclick="showTab('maskeli_sporcular')" class="tab-btn px-2.5 py-1 rounded border font-medium" data-tab="maskeli_sporcular">
                     Maskeli ({{ selected_event.ozet.maskeli_sayisi }})
+                </button>
+                <button type="button" onclick="showTab('kulupsuz_sonuclar')" class="tab-btn px-2.5 py-1 rounded border font-medium" data-tab="kulupsuz_sonuclar">
+                    Kulüpsüz ({{ selected_event.ozet.kulupsuz_sayisi }})
                 </button>
             </div>
         </div>
@@ -211,6 +224,24 @@
                 </tbody>
             </table>
         </div>
+
+        <div id="tab-kulupsuz_sonuclar" class="tab-panel hidden overflow-x-auto">
+            <table class="swim-table w-full text-xs sm:text-sm">
+                <thead><tr><th class="text-left p-2">Sporcu</th><th class="text-left p-2">Yarış</th><th class="text-center p-2">Derece</th><th class="text-left p-2">Dosya</th></tr></thead>
+                <tbody>
+                    {% for k in selected_event.kulupsuz_sonuclar %}
+                    <tr class="border-t">
+                        <td class="p-2">{% if k.sporcu_id %}<a href="{% url 'sonuclar:sporcu_detay' k.sporcu_id %}" class="underline">{{ k.sporcu_adi }}</a> (#{{ k.sporcu_id }}){% else %}-{% endif %}</td>
+                        <td class="p-2">{{ k.mesafe_stil }}</td>
+                        <td class="p-2 text-center">{{ k.derece|default:"-" }}</td>
+                        <td class="p-2 text-xs swim-text-muted">{{ k.dosya_adi }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="4" class="p-4 text-center swim-text-muted">Kulüpsüz sonuç yok.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
     </div>
     {% endif %}
     {% endif %}
@@ -225,6 +256,10 @@ function showTab(name) {
     const btn = document.querySelector('.tab-btn[data-tab="' + name + '"]');
     if (btn) btn.classList.add('bg-sky-500', 'text-white');
 }
-document.addEventListener('DOMContentLoaded', () => showTab('anomaliler'));
+document.addEventListener('DOMContentLoaded', () => {
+    const params = new URLSearchParams(window.location.search);
+    const tab = params.get('tab') || 'anomaliler';
+    showTab(tab);
+});
 </script>
 {% endblock %}

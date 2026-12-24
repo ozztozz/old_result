@@ -163,6 +163,7 @@ class Command(BaseCommand):
         yeni_sporcular = []
         maskeli_sporcular = []
         kulup_degisenler = []
+        kulupsuz_sonuclar = []
         eksik_bilgi = []
         seen_sp = set()
         seen_deg = set()
@@ -174,6 +175,14 @@ class Command(BaseCommand):
         for r in rows:
             if not r.kulup_id:
                 kulupsuz_cnt += 1
+                kulupsuz_sonuclar.append({
+                    "ys_id": r.id,
+                    "sporcu_id": r.sporcu_id,
+                    "sporcu_adi": r.sporcu.sporcu_adi if r.sporcu else "",
+                    "mesafe_stil": f"{r.mesafe} {r.stil}",
+                    "derece": r.derece or "",
+                    "dosya_adi": r.dosya_adi or "",
+                })
             sp = r.sporcu
             if not sp:
                 continue
@@ -305,5 +314,6 @@ class Command(BaseCommand):
             "yeni_kulupler": yeni_kulupler[:200],
             "kulup_degisenler": kulup_degisenler[:200],
             "maskeli_sporcular": maskeli_sporcular[:200],
+            "kulupsuz_sonuclar": kulupsuz_sonuclar[:200],
             "anomaliler": anomaliler[:200],
         }
