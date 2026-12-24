@@ -2283,6 +2283,14 @@ class LocalLiveEngine:
                     if athlete and not is_relay_entry:
                         seen_athlete_ids_in_pdf.add(athlete.id)
 
+                    # Eger sporcunun birincil_kulup'u bos veya okul (okul_mu=1) ise gercek kulube terfi ettir
+                    if athlete and club and not is_bayrak and not getattr(club, "okul_mu", 0):
+                        k_u = (club.kulup_adi or "").upper()
+                        if not any(t in k_u for t in ("FERD", "KARMAS", "GSİM", "GSIM", "GSGM")):
+                            if athlete.birincil_kulup_id is None or (athlete.birincil_kulup and getattr(athlete.birincil_kulup, "okul_mu", 0) == 1):
+                                athlete.birincil_kulup = club
+                                athlete.save(update_fields=["birincil_kulup"])
+
                     derece_sn = _time_to_seconds(derece_val)
                     fina = s.get("puan")
                     if (derece_sn or derece_val) and not fina and not is_bayrak:

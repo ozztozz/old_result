@@ -225,11 +225,15 @@ class Command(BaseCommand):
                             "dosya_adi": r.dosya_adi or "",
                         })
 
-            # Kulup degisen sporcu (birincil_kulup != yaristaki kulup)
+            # Kulup degisen sporcu (yalnizca iki gercek kulup arasindaki degisim; okul_mu=1 haric)
             if (
                 r.kulup_id
                 and sp.birincil_kulup_id
                 and r.kulup_id != sp.birincil_kulup_id
+                and not getattr(r.kulup, "okul_mu", 0)
+                and not getattr(sp.birincil_kulup, "okul_mu", 0)
+                and "FERD" not in (r.kulup.kulup_adi or "").upper()
+                and "FERD" not in (sp.birincil_kulup.kulup_adi or "").upper()
                 and sp.cinsiyet not in ("Takım", "Karma")
                 and (sp.id, r.kulup_id) not in seen_deg
             ):
