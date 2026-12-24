@@ -2283,13 +2283,23 @@ class LocalLiveEngine:
                     if athlete and not is_relay_entry:
                         seen_athlete_ids_in_pdf.add(athlete.id)
 
-                    # Eger sporcunun birincil_kulup'u bos veya okul (okul_mu=1) ise gercek kulube terfi ettir
-                    if athlete and club and not is_bayrak and not getattr(club, "okul_mu", 0):
-                        k_u = (club.kulup_adi or "").upper()
-                        if not any(t in k_u for t in ("FERD", "KARMAS", "GSİM", "GSIM", "GSGM")):
-                            if athlete.birincil_kulup_id is None or (athlete.birincil_kulup and getattr(athlete.birincil_kulup, "okul_mu", 0) == 1):
-                                athlete.birincil_kulup = club
-                                athlete.save(update_fields=["birincil_kulup"])
+                    # Eger sporcunun eksik dogum_yili/cinsiyet veya okul (okul_mu=1) birincil_kulup bilgisi varsa tamamla
+                    if athlete and not is_bayrak:
+                        sp_upd = []
+                        if athlete.dogum_yili is None and birth_year is not None:
+                            athlete.dogum_yili = birth_year
+                            sp_upd.append("dogum_yili")
+                        if not athlete.cinsiyet and cinsiyet in ("Erkek", "Kadın"):
+                            athlete.cinsiyet = cinsiyet
+                            sp_upd.append("cinsiyet")
+                        if club and not getattr(club, "okul_mu", 0):
+                            k_u = (club.kulup_adi or "").upper()
+                            if not any(t in k_u for t in ("FERD", "KARMAS", "GSİM", "GSIM", "GSGM")):
+                                if athlete.birincil_kulup_id is None or (athlete.birincil_kulup and getattr(athlete.birincil_kulup, "okul_mu", 0) == 1):
+                                    athlete.birincil_kulup = club
+                                    sp_upd.append("birincil_kulup")
+                        if sp_upd:
+                            athlete.save(update_fields=sp_upd)
 
                     derece_sn = _time_to_seconds(derece_val)
                     fina = s.get("puan")
