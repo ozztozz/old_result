@@ -25,6 +25,46 @@ _MASKED_POOL_CACHE: Dict[
 _MASKED_POOL_TTL = 300.0
 _MASKED_POOL_MAX_KEYS = 32
 
+GENDER_VARIANTS: Dict[str, List[str]] = {
+    "Erkek": ["Erkek", "ERKEK", "Erkekler", "ERKEKLER", "Bay", "BAY"],
+    "Kadın": ["Kadın", "KADIN", "Kızlar", "KIZLAR", "Kız", "KIZ", "Bayan", "BAYAN", "Bayanlar", "BAYANLAR"],
+}
+
+
+def normalize_gender(val: Any) -> Optional[str]:
+    """Farklı kaynaklardan gelen cinsiyet metnini veritabanı standardına ('Erkek' / 'Kadın') çevirir."""
+    if not val:
+        return None
+    s = str(val).strip()
+    if not s:
+        return None
+    low = s.replace("İ", "i").replace("I", "ı").lower()
+    if any(k in low for k in ("kadın", "kadin", "kız", "kiz", "bayan", "girl", "female", "women")):
+        return "Kadın"
+    if any(k in low for k in ("erkek", "bay", "boy", "male", "men")) and "bayan" not in low:
+        return "Erkek"
+    if low == "k":
+        return "Kadın"
+    if low == "e":
+        return "Erkek"
+    return None
+
+
+def masked_matches_real(masked_text: str, real_text: str) -> bool:
+    """Maskeli ('*' içeren) ad veya kulüp metninin gerçek metinle uyumlu olup olmadığını kontrol eder."""
+    m_toks = [normalize_tr(w, keep_asterisks=True) for w in (masked_text or "").split() if w]
+    r_toks = [normalize_tr(w) for w in (real_text or "").split() if w]
+    if not m_toks or not r_toks:
+        return False
+    if len(m_toks) == len(r_toks):
+        return all(_token_match_tier(mt, ct, strict=False) > 0 for mt, ct in zip(m_toks, r_toks))
+    if len(m_toks) == 2 and len(r_toks) >= 3:
+        return (
+            _token_match_tier(m_toks[0], r_toks[0], strict=False) > 0
+            and _token_match_tier(m_toks[-1], r_toks[-1], strict=False) > 0
+        )
+    return False
+
 try:
     from rapidfuzz import fuzz
 except ImportError:
@@ -218,13 +258,7 @@ def match_masked_athlete_exact(
     clean_club = clean_club_name_tags(club)
     norm_club = normalize_tr(clean_club, keep_asterisks=True) if clean_club else None
 
-    target_gender = None
-    if gender:
-        g = str(gender).strip().upper()
-        if g.startswith("E") or "BOY" in g or "MALE" in g or "MEN" in g:
-            target_gender = "ERKEK"
-        elif g.startswith("K") or "GIRL" in g or "FEMALE" in g or "WOMEN" in g:
-            target_gender = "KADIN"
+    target_gender = normalize_gender(gender)
 
     sorgu_info = {
         "ad": masked_name.strip(),
@@ -258,7 +292,8 @@ def match_masked_athlete_exact(
         if year_filter:
             cand_qs = cand_qs.filter(Q(dogum_yili=year_filter) | Q(yas_dogum_yili=str(year_filter)[-2:]))
         if gender_filter:
-            cand_qs = cand_qs.filter(Q(cinsiyet__iexact=gender_filter) | Q(cinsiyet__isnull=True) | Q(cinsiyet=""))
+            variants = GENDER_VARIANTS.get(gender_filter, [gender_filter])
+            cand_qs = cand_qs.filter(Q(cinsiyet__in=variants) | Q(cinsiyet__isnull=True) | Q(cinsiyet=""))
 
         pool: List[Tuple[int, List[str]]] = []
         by_first_token: Dict[str, List[Tuple[int, List[str]]]] = {}
@@ -347,11 +382,20 @@ def match_masked_athlete_exact(
             if matched_cands:
                 break
 
-    # 4. Aşama (Fallback): Yaş/cinsiyet ile hiç aday yoksa yalnızca isim üzerinden ara
+    # 4. Aşama (Fallback): Yaş/cinsiyet ile hiç aday yoksa yalnızca isim üzerinden ara (çelişki korumalı)
     if not matched_cands and (target_year or target_gender):
-        matched_cands = _search_in_pool(None, None, strict=True)
-        if not matched_cands:
-            matched_cands = _search_in_pool(None, None, strict=False)
+        raw_fb = _search_in_pool(None, None, strict=True)
+        if not raw_fb:
+            raw_fb = _search_in_pool(None, None, strict=False)
+        filtered_fb = []
+        for sp in raw_fb:
+            if target_year and sp.dogum_yili is not None and abs(sp.dogum_yili - target_year) > 1:
+                continue
+            sp_g = normalize_gender(sp.cinsiyet)
+            if target_gender and sp_g and sp_g != target_gender:
+                continue
+            filtered_fb.append(sp)
+        matched_cands = filtered_fb
 
     def _cand_clubs_for(sp: Sporcu) -> List[str]:
         clubs = [normalize_tr(sp.birincil_kulup.kulup_adi)] if sp.birincil_kulup else []
@@ -454,6 +498,24 @@ def match_masked_athlete_exact(
                     sp for sp in matched_cands
                     if any(c and (norm_club in c or c in norm_club) for c in _cand_clubs_for(sp))
                 ]
+            if not exact_club_matched and target_year is not None:
+                tol_cands = _search_in_pool(target_year, target_gender, strict=False)
+                if tol_cands:
+                    if "*" in norm_club:
+                        m_club_toks = [t for t in norm_club.split() if t]
+                        exact_club_matched = [
+                            sp for sp in tol_cands
+                            if any(
+                                c and len(m_club_toks) <= len(c.split())
+                                and all(token_1to1_match(mt, ct, strict=False) for mt, ct in zip(m_club_toks, c.split()))
+                                for c in _cand_clubs_for(sp)
+                            )
+                        ]
+                    else:
+                        exact_club_matched = [
+                            sp for sp in tol_cands
+                            if any(c and (norm_club in c or c in norm_club) for c in _cand_clubs_for(sp))
+                        ]
             if len(exact_club_matched) > 1:
                 exact_club_matched = _narrow_same_club_duplicates(exact_club_matched)
             if len(exact_club_matched) == 1:
@@ -584,13 +646,7 @@ def match_athlete(
     clean_club = clean_club_name_tags(club)
     norm_club = normalize_tr(clean_club) if clean_club else None
 
-    target_gender = None
-    if gender:
-        g = str(gender).strip().upper()
-        if g.startswith("E") or "BOY" in g or "MALE" in g or "MEN" in g:
-            target_gender = "ERKEK"
-        elif g.startswith("K") or "GIRL" in g or "FEMALE" in g or "WOMEN" in g:
-            target_gender = "KADIN"
+    target_gender = normalize_gender(gender)
 
     sorgu_info = {
         "ad": name.strip(),
