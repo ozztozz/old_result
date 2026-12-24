@@ -882,7 +882,7 @@ def canli_yaris_listesi(request):
             tarih_val = None
             start_d, end_d = '', ''
             try:
-                from .live_engine import fetch_meet_pdf_urls
+                from .live_helpers import fetch_meet_pdf_urls
                 title_scraped, city_scraped, date_scraped, start_d, end_d, _ = fetch_meet_pdf_urls(canli_url)
                 if not musabaka_adi and title_scraped:
                     musabaka_adi = title_scraped
@@ -947,7 +947,7 @@ def canli_yaris_listesi(request):
         else:
             messages.error(request, "Lütfen geçerli bir canlı yarış linki girin.")
 
-    from .live_engine import parse_tr_date_range
+    from .live_helpers import parse_tr_date_range
 
     def _canli_yaris_sort_key(y):
         iso_date = ""
@@ -1446,7 +1446,7 @@ def musabaka_detay(request, pk):
         kc_qs = (
             event.yaris_sonuclari.filter(kulup_id=secili_kulup_id)
             .exclude(yaris_no__isnull=True).exclude(yaris_no='')
-            .values('yaris_no')
+            .values('yaris_no', 'tur')
             .annotate(
                 kulup_toplam=Count('id'),
                 kulup_tamamlanan=Count('id', filter=~Q(derece='Bekleniyor')),
@@ -1455,11 +1455,18 @@ def musabaka_detay(request, pk):
         )
         for kc in kc_qs:
             yno_str = str(kc['yaris_no']).strip()
-            kulup_yaris_counts[yno_str] = {
-                'toplam': kc['kulup_toplam'],
-                'tamamlanan': kc['kulup_tamamlanan'],
-                'bekleyen': kc['kulup_bekleyen'],
-            }
+            tur_k = (kc.get('tur') or '').strip()
+            k_key = (yno_str, tur_k)
+            if k_key not in kulup_yaris_counts:
+                kulup_yaris_counts[k_key] = {
+                    'toplam': kc['kulup_toplam'],
+                    'tamamlanan': kc['kulup_tamamlanan'],
+                    'bekleyen': kc['kulup_bekleyen'],
+                }
+            else:
+                kulup_yaris_counts[k_key]['toplam'] += kc['kulup_toplam']
+                kulup_yaris_counts[k_key]['tamamlanan'] += kc['kulup_tamamlanan']
+                kulup_yaris_counts[k_key]['bekleyen'] += kc['kulup_bekleyen']
             kulup_toplam_yaris_sayisi += kc['kulup_toplam']
         
         kulup_katilinan_yaris_sayisi = len(kulup_yaris_counts)
@@ -1497,8 +1504,7 @@ def musabaka_detay(request, pk):
         if not yno:
             continue
         tur_str = (r.get('tur') or '').strip()
-        has_multi_round = len(rounds_by_yno.get(yno, ())) > 1
-        ykey = (yno, tur_str) if (has_multi_round and tur_str) else (yno, '')
+        ykey = (yno, tur_str)
 
         event_toplam_tamamlanan += r['tamamlanan']
         event_toplam_bekleyen += r['bekleyen']
@@ -1554,7 +1560,7 @@ def musabaka_detay(request, pk):
             toplam_bekleyen_yaris += 1
 
         # Kulübe ait yarış istatistikleri
-        k_info = kulup_yaris_counts.get(yno)
+        k_info = kulup_yaris_counts.get((yno, data.get('tur', '')))
         if k_info:
             kulup_sporcu_sayisi = k_info['toplam']
             kulup_tamamlanan = k_info['tamamlanan']
@@ -1605,6 +1611,8 @@ def musabaka_detay(request, pk):
             sonuclar_qs = sonuclar_qs.filter(yaris_no=secili_yaris_no)
         if secili_tur:
             sonuclar_qs = sonuclar_qs.filter(tur=secili_tur)
+        elif secili_yaris_no and rounds_by_yno.get(secili_yaris_no):
+            sonuclar_qs = sonuclar_qs.filter(Q(tur__isnull=True) | Q(tur=''))
         if secili_kulup_id:
             sonuclar_qs = sonuclar_qs.filter(kulup_id=secili_kulup_id)
         if secili_sporcu and secili_sporcu.isdigit():
@@ -2100,9 +2108,12 @@ def musabaka_analiz(request, pk):
         yno = str(r['yaris_no']).strip()
         if not yno:
             continue
-        if yno not in yaris_dict:
-            yaris_dict[yno] = {
+        tur_str = (r.get('tur') or '').strip()
+        ykey = (yno, tur_str)
+        if ykey not in yaris_dict:
+            yaris_dict[ykey] = {
                 'yaris_no': yno,
+                'tur': tur_str,
                 'mesafe': r['mesafe'],
                 'stil': (r['stil'] or '').strip(),
                 'cinsiyet': (r['cinsiyet'] or '').strip(),
@@ -2111,8 +2122,8 @@ def musabaka_analiz(request, pk):
                 'puanli_sayisi': r['puanli_sayisi'],
             }
         else:
-            yaris_dict[yno]['toplam'] += r['toplam']
-            yaris_dict[yno]['puanli_sayisi'] += r['puanli_sayisi']
+            yaris_dict[ykey]['toplam'] += r['toplam']
+            yaris_dict[ykey]['puanli_sayisi'] += r['puanli_sayisi']
 
     yaris_programi = list(yaris_dict.values())
     def _sort_yaris(x):
@@ -2122,12 +2133,17 @@ def musabaka_analiz(request, pk):
             return 9999
     yaris_programi.sort(key=_sort_yaris)
 
-    secili_yaris_detay = next((y for y in yaris_programi if y['yaris_no'] == secili_yaris_no), None)
+    secili_yaris_detay = next(
+        (y for y in yaris_programi if y['yaris_no'] == secili_yaris_no and (not secili_tur or y.get('tur') == secili_tur)),
+        None,
+    )
 
     # 2. Ana Filtreleme (Base Queryset)
     base_qs = event.yaris_sonuclari.all()
     if secili_yaris_no:
         base_qs = base_qs.filter(yaris_no=secili_yaris_no)
+    if secili_tur:
+        base_qs = base_qs.filter(tur=secili_tur)
     if cinsiyet_filtre == 'E':
         base_qs = base_qs.filter(cinsiyet__istartswith='E')
     elif cinsiyet_filtre == 'K':
@@ -2687,5 +2703,70 @@ def mobil_uygulama_sil(request, surum_id):
             except Exception:
                 pass
         surum.delete()
-        messages.success(request, f"v{v_name} sürümü ve APK dosyası başarıyla silindi.")
+        messages.success(request, f"v{v_name} sürümü ve APK dosyasının kaydı başarıyla silindi.")
     return redirect('sonuclar:mobil_uygulama_yukle')
+
+
+def _get_parser_denetim_dir():
+    from pathlib import Path
+    from django.conf import settings
+    prod = Path("/home/ubuntu/app/logs/parser_denetim")
+    if Path("/home/ubuntu/app/logs").exists():
+        return prod
+    return Path(settings.BASE_DIR).parent / "logs" / "parser_denetim"
+
+
+def _load_parser_denetim_report(tarih_str=""):
+    import json
+    denetim_dir = _get_parser_denetim_dir()
+    if not denetim_dir.exists():
+        return None, []
+    daily_files = sorted(denetim_dir.glob("daily_*.json"), reverse=True)
+    available_dates = [p.stem.replace("daily_", "") for p in daily_files[:30]]
+    target_path = (denetim_dir / f"daily_{tarih_str}.json") if tarih_str else (denetim_dir / "latest.json")
+    if not target_path.exists() and daily_files:
+        target_path = daily_files[0]
+    if not target_path.exists():
+        return None, available_dates
+    try:
+        data = json.loads(target_path.read_text(encoding="utf-8"))
+        return data, available_dates
+    except Exception:
+        return None, available_dates
+
+
+def canli_parser_denetim(request):
+    """Canli yaris parser kalite ve anomali raporunu yaris bazli gosterir."""
+    tarih_str = request.GET.get("tarih", "").strip()
+    event_id_raw = request.GET.get("event_id", "").strip()
+    report, available_dates = _load_parser_denetim_report(tarih_str)
+
+    selected_event = None
+    if report and report.get("events"):
+        ev_list = report["events"]
+        if event_id_raw.isdigit():
+            eid = int(event_id_raw)
+            selected_event = next((e for e in ev_list if e.get("event_id") == eid), None)
+        if not selected_event:
+            selected_event = ev_list[0]
+
+    return render(
+        request,
+        "sonuclar/canli_parser_denetim.html",
+        {
+            "report": report,
+            "selected_event": selected_event,
+            "available_dates": available_dates,
+            "selected_tarih": tarih_str or (report.get("tarih") if report else ""),
+        },
+    )
+
+
+def api_canli_parser_denetim(request):
+    """Parser denetim JSON raporunu ham JSON olarak dondurur."""
+    tarih_str = request.GET.get("tarih", "").strip()
+    report, _ = _load_parser_denetim_report(tarih_str)
+    if not report:
+        return JsonResponse({"error": "Rapor bulunamadı", "events": []}, status=404)
+    return JsonResponse(report, json_dumps_params={"ensure_ascii": False})
+

@@ -25,7 +25,10 @@
                 Aynı gün yayınlanan Start Listelerini Gemini Flash Lite ile anlık tarayıp sisteme aktarın.
             </p>
         </div>
-        <div class="shrink-0">
+        <div class="shrink-0 flex items-center gap-2">
+            <a href="{% url 'sonuclar:canli_parser_denetim' %}" class="swim-btn-secondary text-xs sm:text-sm px-3 py-2 rounded-lg border inline-flex items-center gap-1.5">
+                <i class="bi bi-shield-check"></i> Parser Denetim Raporu
+            </a>
             <button class="swim-btn-primary" type="button" data-swim-target="#yeniYarisFormu" data-bs-toggle="collapse">
                 <i class="bi bi-plus-circle"></i> Yeni Canlı Yarış Ekle
             </button>

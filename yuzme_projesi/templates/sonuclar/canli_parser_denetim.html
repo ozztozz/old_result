@@ -1,0 +1,230 @@
+{% extends 'base.html' %}
+
+{% block title %}Canlı Parser Denetim Raporu - Yüzme Sonuçları{% endblock %}
+
+{% block content %}
+<div class="py-2 space-y-4">
+    <!-- Üst Başlık ve Tarih Seçici -->
+    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+        <div>
+            <h1 class="text-xl sm:text-2xl font-bold swim-text-main tracking-tight flex items-center gap-2">
+                <i class="bi bi-shield-check text-emerald-500"></i> Canlı Parser Denetim Raporu
+            </h1>
+            <p class="text-xs sm:text-sm swim-text-muted mt-0.5">
+                Günlük canlı yarışlarda yeni sporcu, yeni kulüp, kulüp değişimi, maskeli ve yaş/rekor anomalileri.
+            </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+            <form method="get" class="flex items-center gap-2">
+                <select name="tarih" onchange="this.form.submit()" class="swim-input text-xs sm:text-sm py-1.5 px-2.5 rounded-lg">
+                    {% for d in available_dates %}
+                    <option value="{{ d }}" {% if d == selected_tarih %}selected{% endif %}>{{ d }}</option>
+                    {% endfor %}
+                </select>
+            </form>
+            {% if report %}
+            <a href="{% url 'sonuclar:api_canli_parser_denetim' %}?tarih={{ selected_tarih }}" target="_blank"
+               class="text-xs sm:text-sm px-3 py-1.5 rounded-lg border swim-text-main hover:opacity-80 inline-flex items-center gap-1">
+                <i class="bi bi-filetype-json"></i> JSON
+            </a>
+            {% endif %}
+            <a href="{% url 'sonuclar:canli_yaris_listesi' %}" class="text-xs sm:text-sm px-3 py-1.5 rounded-lg border swim-text-muted hover:opacity-80">
+                ← Canlı Panel
+            </a>
+        </div>
+    </div>
+
+    {% if not report %}
+    <div class="swim-card p-6 text-center swim-text-muted">
+        Henüz üretilmiş denetim raporu bulunamadı. Sunucuda <code>python manage.py canli_kalite_raporu</code> çalıştırıldığında burada görüntülenecektir.
+    </div>
+    {% else %}
+    <!-- Genel Özet -->
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div class="swim-card p-3">
+            <div class="text-xs swim-text-muted">Rapor Tarihi</div>
+            <div class="text-base font-bold swim-text-main mt-0.5">{{ report.tarih }}</div>
+            <div class="text-[11px] swim-text-muted">{{ report.generated_at|slice:":19" }}</div>
+        </div>
+        <div class="swim-card p-3">
+            <div class="text-xs swim-text-muted">Denetlenen Yarış</div>
+            <div class="text-lg font-bold swim-text-main mt-0.5">{{ report.event_sayisi }}</div>
+        </div>
+        <div class="swim-card p-3">
+            <div class="text-xs swim-text-muted">Toplam Anomali</div>
+            <div class="text-lg font-bold {% if report.toplam_anomali > 0 %}text-rose-500{% else %}text-emerald-500{% endif %} mt-0.5">
+                {{ report.toplam_anomali }}
+            </div>
+        </div>
+        <div class="swim-card p-3">
+            <div class="text-xs swim-text-muted">Kapsam</div>
+            <div class="text-base font-semibold swim-text-main mt-0.5">Son {{ report.son_gun }} gün</div>
+        </div>
+    </div>
+
+    <!-- Yarış Listesi -->
+    <div class="swim-card overflow-hidden">
+        <div class="px-4 py-2.5 border-b font-semibold text-sm swim-text-main">
+            Yarış Bazlı Özet
+        </div>
+        <div class="overflow-x-auto">
+            <table class="swim-table w-full text-xs sm:text-sm">
+                <thead>
+                    <tr>
+                        <th class="text-left p-2.5">Müsabaka</th>
+                        <th class="text-center p-2.5">Sonuç</th>
+                        <th class="text-center p-2.5">Yeni Sporcu</th>
+                        <th class="text-center p-2.5">Yeni Kulüp</th>
+                        <th class="text-center p-2.5">Kulüp Değişen</th>
+                        <th class="text-center p-2.5">Maskeli</th>
+                        <th class="text-center p-2.5">Kulüpsüz</th>
+                        <th class="text-center p-2.5">Anomali</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for ev in report.events %}
+                    <tr class="swim-tr border-t cursor-pointer {% if selected_event and selected_event.event_id == ev.event_id %}bg-sky-500/10{% endif %}"
+                        onclick="window.location='?tarih={{ selected_tarih }}&event_id={{ ev.event_id }}'">
+                        <td class="p-2.5">
+                            <div class="font-medium swim-text-main">{{ ev.musabaka_adi }}</div>
+                            <div class="text-[11px] swim-text-muted">#{{ ev.event_id }} · {{ ev.sehir }} · {{ ev.tarih }}</div>
+                        </td>
+                        <td class="p-2.5 text-center">{{ ev.ozet.toplam_sonuc }}</td>
+                        <td class="p-2.5 text-center font-semibold text-sky-500">{{ ev.ozet.yeni_sporcu_sayisi }}</td>
+                        <td class="p-2.5 text-center font-semibold text-indigo-500">{{ ev.ozet.yeni_kulup_sayisi }}</td>
+                        <td class="p-2.5 text-center font-semibold text-amber-500">{{ ev.ozet.kulup_degisen_sayisi }}</td>
+                        <td class="p-2.5 text-center">{{ ev.ozet.maskeli_sayisi }}</td>
+                        <td class="p-2.5 text-center">{{ ev.ozet.kulupsuz_sayisi }}</td>
+                        <td class="p-2.5 text-center font-bold {% if ev.ozet.anomali_sayisi > 0 %}text-rose-500{% else %}text-emerald-500{% endif %}">
+                            {{ ev.ozet.anomali_sayisi }}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Seçili Yarış Detayı -->
+    {% if selected_event %}
+    <div class="swim-card p-4 space-y-4">
+        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 border-b pb-3">
+            <div>
+                <h2 class="text-base sm:text-lg font-bold swim-text-main">{{ selected_event.musabaka_adi }}</h2>
+                <div class="text-xs swim-text-muted">Event #{{ selected_event.event_id }} · {{ selected_event.sehir }} · {{ selected_event.tarih }}</div>
+            </div>
+            <div class="flex flex-wrap gap-1.5 text-xs">
+                <button type="button" onclick="showTab('anomaliler')" class="tab-btn px-2.5 py-1 rounded border font-medium" data-tab="anomaliler">
+                    Anomaliler ({{ selected_event.ozet.anomali_sayisi }})
+                </button>
+                <button type="button" onclick="showTab('yeni_sporcular')" class="tab-btn px-2.5 py-1 rounded border font-medium" data-tab="yeni_sporcular">
+                    Yeni Sporcu ({{ selected_event.ozet.yeni_sporcu_sayisi }})
+                </button>
+                <button type="button" onclick="showTab('yeni_kulupler')" class="tab-btn px-2.5 py-1 rounded border font-medium" data-tab="yeni_kulupler">
+                    Yeni Kulüp ({{ selected_event.ozet.yeni_kulup_sayisi }})
+                </button>
+                <button type="button" onclick="showTab('kulup_degisenler')" class="tab-btn px-2.5 py-1 rounded border font-medium" data-tab="kulup_degisenler">
+                    Kulüp Değişen ({{ selected_event.ozet.kulup_degisen_sayisi }})
+                </button>
+                <button type="button" onclick="showTab('maskeli_sporcular')" class="tab-btn px-2.5 py-1 rounded border font-medium" data-tab="maskeli_sporcular">
+                    Maskeli ({{ selected_event.ozet.maskeli_sayisi }})
+                </button>
+            </div>
+        </div>
+
+        <div id="tab-anomaliler" class="tab-panel overflow-x-auto">
+            <table class="swim-table w-full text-xs sm:text-sm">
+                <thead><tr><th class="text-left p-2">Tür</th><th class="text-left p-2">Sporcu</th><th class="text-left p-2">Detay</th><th class="text-left p-2">Dosya</th></tr></thead>
+                <tbody>
+                    {% for a in selected_event.anomaliler %}
+                    <tr class="border-t">
+                        <td class="p-2 font-semibold text-rose-500">{{ a.tur }}</td>
+                        <td class="p-2"><a href="{% url 'sonuclar:sporcu_detay' a.sporcu_id %}" class="underline">{{ a.sporcu_adi }}</a> (#{{ a.sporcu_id }})</td>
+                        <td class="p-2">{{ a.detay }}</td>
+                        <td class="p-2 text-xs swim-text-muted">{{ a.dosya_adi }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="4" class="p-4 text-center swim-text-muted">Bu yarışta anomali tespit edilmedi.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <div id="tab-yeni_sporcular" class="tab-panel hidden overflow-x-auto">
+            <table class="swim-table w-full text-xs sm:text-sm">
+                <thead><tr><th class="text-left p-2">ID</th><th class="text-left p-2">Sporcu</th><th class="text-center p-2">DY</th><th class="text-center p-2">Cinsiyet</th><th class="text-left p-2">Kulüp</th></tr></thead>
+                <tbody>
+                    {% for s in selected_event.yeni_sporcular %}
+                    <tr class="border-t">
+                        <td class="p-2">#{{ s.id }}</td>
+                        <td class="p-2"><a href="{% url 'sonuclar:sporcu_detay' s.id %}" class="underline">{{ s.sporcu_adi }}</a></td>
+                        <td class="p-2 text-center">{{ s.dogum_yili|default:"-" }}</td>
+                        <td class="p-2 text-center">{{ s.cinsiyet|default:"-" }}</td>
+                        <td class="p-2">{{ s.kulup_adi|default:"-" }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="5" class="p-4 text-center swim-text-muted">Yeni sporcu yok.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <div id="tab-yeni_kulupler" class="tab-panel hidden overflow-x-auto">
+            <table class="swim-table w-full text-xs sm:text-sm">
+                <thead><tr><th class="text-left p-2">ID</th><th class="text-left p-2">Kulüp Adı</th><th class="text-left p-2">İl</th></tr></thead>
+                <tbody>
+                    {% for k in selected_event.yeni_kulupler %}
+                    <tr class="border-t"><td class="p-2">#{{ k.id }}</td><td class="p-2">{{ k.kulup_adi }}</td><td class="p-2">{{ k.il|default:"-" }}</td></tr>
+                    {% empty %}
+                    <tr><td colspan="3" class="p-4 text-center swim-text-muted">Yeni kulüp yok.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <div id="tab-kulup_degisenler" class="tab-panel hidden overflow-x-auto">
+            <table class="swim-table w-full text-xs sm:text-sm">
+                <thead><tr><th class="text-left p-2">Sporcu</th><th class="text-left p-2">Birincil Kulüp</th><th class="text-left p-2">Yarıştaki Kulüp</th></tr></thead>
+                <tbody>
+                    {% for d in selected_event.kulup_degisenler %}
+                    <tr class="border-t">
+                        <td class="p-2"><a href="{% url 'sonuclar:sporcu_detay' d.sporcu_id %}" class="underline">{{ d.sporcu_adi }}</a> (#{{ d.sporcu_id }})</td>
+                        <td class="p-2">{{ d.birincil_kulup }}</td>
+                        <td class="p-2 font-medium text-amber-500">{{ d.yaris_kulup }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="3" class="p-4 text-center swim-text-muted">Kulüp değişikliği yok.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <div id="tab-maskeli_sporcular" class="tab-panel hidden overflow-x-auto">
+            <table class="swim-table w-full text-xs sm:text-sm">
+                <thead><tr><th class="text-left p-2">ID</th><th class="text-left p-2">Maskeli Ad</th><th class="text-center p-2">DY</th><th class="text-left p-2">Kulüp</th></tr></thead>
+                <tbody>
+                    {% for m in selected_event.maskeli_sporcular %}
+                    <tr class="border-t"><td class="p-2">#{{ m.id }}</td><td class="p-2">{{ m.sporcu_adi }}</td><td class="p-2 text-center">{{ m.dogum_yili|default:"-" }}</td><td class="p-2">{{ m.kulup_adi|default:"-" }}</td></tr>
+                    {% empty %}
+                    <tr><td colspan="4" class="p-4 text-center swim-text-muted">Maskeli sporcu yok.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+    {% endif %}
+</div>
+
+<script>
+function showTab(name) {
+    document.querySelectorAll('.tab-panel').forEach(el => el.classList.add('hidden'));
+    document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('bg-sky-500', 'text-white'));
+    const target = document.getElementById('tab-' + name);
+    if (target) target.classList.remove('hidden');
+    const btn = document.querySelector('.tab-btn[data-tab="' + name + '"]');
+    if (btn) btn.classList.add('bg-sky-500', 'text-white');
+}
+document.addEventListener('DOMContentLoaded', () => showTab('anomaliler'));
+</script>
+{% endblock %}
