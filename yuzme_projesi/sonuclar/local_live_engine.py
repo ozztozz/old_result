@@ -1872,6 +1872,23 @@ class LocalLiveEngine:
                                 )
                             cross_by_lane.setdefault(row.kulvar, []).append(cand_tuple)
 
+                ev_year_ctx = self._get_event_year(event)
+                pdf_implied_ages = []
+                for _sw in raw_swimmers:
+                    _dy_raw = _sw.get("dogum_yili")
+                    if _dy_raw is not None and ev_year_ctx:
+                        try:
+                            _v = int(str(_dy_raw).strip())
+                            _dy4 = ((1900 + _v) if _v >= 30 else (2000 + _v)) if 0 <= _v <= 99 else _v
+                            if 1920 <= _dy4 <= ev_year_ctx - 4:
+                                pdf_implied_ages.append(ev_year_ctx - _dy4)
+                        except (TypeError, ValueError):
+                            pass
+                pdf_median_age = None
+                if len(pdf_implied_ages) >= 6:
+                    _sorted_ag = sorted(pdf_implied_ages)
+                    pdf_median_age = _sorted_ag[len(_sorted_ag) // 2]
+
                 for s in raw_swimmers:
                     raw_name = (s.get("sporcu") or "").strip()
                     if not raw_name:
@@ -1887,14 +1904,23 @@ class LocalLiveEngine:
                             by_int = int(str(birth_year).strip())
                             if 0 <= by_int <= 99:
                                 cand_dy = (1900 + by_int) if by_int >= 30 else (2000 + by_int)
-                                ev_year = self._get_event_year(event)
+                                ev_year = ev_year_ctx
                                 min_ag, max_ag = self._extract_age_bounds(sw_yas_grubu, event)
                                 ev_title_u = (event.musabaka_adi or "").upper() if event else ""
                                 is_senior_meet = any(k in ev_title_u for k in ("YILDIZ", "GENÇ", "GENC", "AÇIK YAŞ", "ACIK YAS", "BÜYÜK", "BUYUK"))
                                 if ev_year and 10 <= by_int <= 29:
                                     implied_ag = ev_year - cand_dy
-                                    if (min_ag is not None and implied_ag < min_ag - 1 and min_ag - 1 <= by_int <= (max_ag or 99) + 1) or (
-                                        is_senior_meet and implied_ag <= 8 and 13 <= by_int <= 25
+                                    peer_age_match = (
+                                        pdf_median_age is not None
+                                        and pdf_median_age >= 13
+                                        and implied_ag <= 11
+                                        and (pdf_median_age - implied_ag) >= 4
+                                        and abs(by_int - pdf_median_age) <= 2.5
+                                    )
+                                    if (
+                                        (min_ag is not None and implied_ag < min_ag - 1 and min_ag - 1 <= by_int <= (max_ag or 99) + 1)
+                                        or (is_senior_meet and implied_ag <= 11 and 13 <= by_int <= 25)
+                                        or peer_age_match
                                     ):
                                         cand_dy = ev_year - by_int
                                 by_int = cand_dy
