@@ -1,8 +1,12 @@
 # -*- coding: utf-8 -*-
+import json
+import re
 from collections import Counter
+from django.core.cache import cache
 from django.db.models import Count, F, Prefetch, Q, Window
 from django.db.models.functions import RowNumber
-from django.views.decorators.http import require_GET
+from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_GET, require_POST
 from django.core.paginator import Paginator
 from django.utils import timezone
 from sonuclar.models import Sporcu, YarisSonucu, CanliYaris
@@ -517,6 +521,95 @@ def get_athletes_summary(request):
         })
 
     return api_response({'data': summary_data}, request=request, cache_seconds=20)
+
+
+def _normalize_search_tr(text: str) -> str:
+    tr_map = str.maketrans('İIıŞşĞğÜüÖöÇç', 'iiissgguuoocc')
+    return re.sub(r'\s+', ' ', text.translate(tr_map).replace('\u0307', '').lower()).strip()
+
+
+def _is_masked_name(raw: str) -> bool:
+    trimmed = (raw or '').strip()
+    if not trimmed:
+        return True
+    cleaned = re.sub(r'(?:maskel[iİı]\s+sporcu|MASKEL[İI]\s+SPORCU)\s*[-–:]?\s*', '', trimmed, flags=re.IGNORECASE)
+    cleaned = cleaned.replace('(', '').replace(')', '').strip()
+    return (not cleaned) or ('*' in cleaned) or cleaned.lower() == 'isimsiz sporcu'
+
+
+def _matches_masked_pattern(masked_raw: str, candidate: str) -> bool:
+    norm_cand = _normalize_search_tr(candidate)
+    if not norm_cand or '*' in candidate:
+        return False
+    cleaned = re.sub(r'(?:maskel[iİı]\s+sporcu|MASKEL[İI]\s+SPORCU)\s*[-–:]?\s*', '', masked_raw or '', flags=re.IGNORECASE)
+    cleaned = cleaned.replace('(', '').replace(')', '').strip()
+    if not cleaned or cleaned.lower() == 'isimsiz sporcu':
+        return True
+
+    mask_tokens = [t for t in _normalize_search_tr(cleaned).split(' ') if t]
+    if not mask_tokens or not any(t.replace('*', '') for t in mask_tokens):
+        return True
+
+    cand_tokens = [t for t in norm_cand.split(' ') if t]
+    if len(cand_tokens) != len(mask_tokens):
+        return False
+
+    for m_tok, c_tok in zip(mask_tokens, cand_tokens):
+        prefix = m_tok.split('*', 1)[0] if '*' in m_tok else m_tok
+        if prefix and not c_tok.startswith(prefix):
+            return False
+    return True
+
+
+@csrf_exempt
+@require_POST
+def update_athlete_name(request, athlete_id: int):
+    """
+    Maskeli veya hatalı sporcu adını veritabanında ve Redis'te günceller.
+    Body: {"name": "Doğru Ad Soyad"}
+    """
+    try:
+        payload = json.loads(request.body.decode('utf-8') or '{}')
+    except (ValueError, UnicodeDecodeError):
+        return api_error('INVALID_JSON', 'Geçersiz istek gövdesi.', status=400)
+
+    raw_name = (payload.get('name') or '').strip() if isinstance(payload, dict) else ''
+    raw_name = re.sub(r'\s{2,}', ' ', raw_name)
+    if not raw_name or len(raw_name) > 100:
+        return api_error('INVALID_NAME', 'Geçerli bir sporcu adı giriniz.', status=400)
+    if '*' in raw_name or re.search(r'maskel[iİı]\s+sporcu', raw_name, re.IGNORECASE):
+        return api_error('INVALID_NAME', 'Maskeli ifade yerine gerçek sporcu adını giriniz.', status=400)
+
+    sporcu = Sporcu.objects.filter(id=athlete_id).first()
+    if sporcu is None:
+        return api_error('NOT_FOUND', 'Sporcu bulunamadı.', status=404)
+
+    if _is_masked_name(sporcu.sporcu_adi) and not _matches_masked_pattern(sporcu.sporcu_adi, raw_name):
+        return api_error(
+            'PATTERN_MISMATCH',
+            'Girilen ad maskeli sporcu kaydı ile uyuşmuyor.',
+            status=400,
+        )
+
+    sporcu.sporcu_adi = raw_name
+    sporcu.save(update_fields=['sporcu_adi'])
+
+    try:
+        from sonuclar.live_redis import update_athlete_name_in_redis
+        update_athlete_name_in_redis(sporcu.id, sporcu.sporcu_adi)
+    except Exception:
+        pass
+
+    try:
+        cache.clear()
+    except Exception:
+        pass
+
+    return api_response(
+        {'data': {'id': sporcu.id, 'name': sporcu.sporcu_adi}},
+        status=200,
+        request=request,
+    )
 
 
 @require_GET

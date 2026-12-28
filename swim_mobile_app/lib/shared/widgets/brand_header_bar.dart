@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/components/soft_glass_panel.dart';
 import '../../core/theme/tokens/tokens.dart';
+import 'command_palette_sheet.dart';
 
 /// Uygulama genelinde sabit marka başlığı (Logo + KulvaR + Sayfa Alt Başlığı)
 /// ve alt sayfalarda geri butonu sağlayan ortak üst bar.
@@ -45,63 +46,85 @@ class BrandHeaderBar extends StatelessWidget {
             ),
             const SizedBox(width: 10),
           ],
-          SizedBox(
-            width: 32,
-            height: 32,
-            child: ClipOval(
-              child: Image.asset(
-                'assets/images/app_logo.png',
-                fit: BoxFit.cover,
+          Expanded(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => CommandPaletteSheet.show(context),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 32,
+                    height: 32,
+                    child: ClipOval(
+                      child: Image.asset(
+                        'assets/images/app_logo.png',
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text.rich(
+                          TextSpan(
+                            style: TextStyle(
+                              fontFamily: AppTextStyles.displayFontFamily,
+                              fontFamilyFallback:
+                                  AppTextStyles.fontFamilyFallback,
+                              fontSize: 17,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.5,
+                              height: 1.0,
+                            ),
+                            children: [
+                              TextSpan(
+                                text: 'Kulva',
+                                style: TextStyle(color: palette.textPrimary),
+                              ),
+                              TextSpan(
+                                text: 'R',
+                                style: TextStyle(color: coralColor),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 1),
+                        Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: AppTextStyles.displayFontFamily,
+                            fontFamilyFallback: AppTextStyles.fontFamilyFallback,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w600,
+                            color: palette.accent,
+                            letterSpacing: 0.2,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text.rich(
-                  TextSpan(
-                    style: TextStyle(
-                      fontFamily: AppTextStyles.displayFontFamily,
-                      fontFamilyFallback: AppTextStyles.fontFamilyFallback,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.5,
-                      height: 1.0,
-                    ),
-                    children: [
-                      TextSpan(
-                        text: 'Kulva',
-                        style: TextStyle(color: palette.textPrimary),
-                      ),
-                      TextSpan(
-                        text: 'R',
-                        style: TextStyle(color: coralColor),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 1),
-                Text(
-                  subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: AppTextStyles.displayFontFamily,
-                    fontFamilyFallback: AppTextStyles.fontFamilyFallback,
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w600,
-                    color: palette.accent,
-                    letterSpacing: 0.2,
-                  ),
-                ),
-              ],
+          IconButton(
+            key: const ValueKey('brand_header_quick_search'),
+            onPressed: () => CommandPaletteSheet.show(context),
+            tooltip: 'Hızlı Arama',
+            visualDensity: VisualDensity.compact,
+            icon: Icon(
+              Icons.search_rounded,
+              size: 20,
+              color: palette.textSecondary,
             ),
           ),
           if (actions.isNotEmpty) ...[
-            const SizedBox(width: 8),
+            const SizedBox(width: 4),
             ...actions,
           ],
         ],

@@ -82,7 +82,7 @@ class AppScaffold extends StatelessWidget {
                         _buildNavItem(
                           context,
                           2,
-                          'Favorilerim',
+                          'Sporcular',
                           Icons.star_border,
                           Icons.star_border,
                         ),
@@ -193,7 +193,7 @@ class AppScaffold extends StatelessWidget {
         NavigationRailDestination(
           icon: Icon(Icons.star_border),
           selectedIcon: Icon(Icons.star_border),
-          label: Text('Favorilerim'),
+          label: Text('Sporcular'),
         ),
       ],
     );

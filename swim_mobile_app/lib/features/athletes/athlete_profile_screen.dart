@@ -432,13 +432,61 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
     AppColorPalette palette,
     AthleteDetail a,
   ) {
+    final palette = context.palette;
     final pbs = _selectedCourseIndex == 0 ? a.pbs50m : a.pbs25m;
     final courseLabel =
         _selectedCourseIndex == 0 ? '50m Uzun Kulvar' : '25m Kısa Kulvar';
     final groupedPbs = _groupPbsByStroke(pbs);
     final chip50 = '50m Uzun Kulvar (${a.pbs50m.length})';
     final chip25 = '25m Kısa Kulvar (${a.pbs25m.length})';
-    final selectedChip = _selectedCourseIndex == 0 ? chip50 : chip25;
+
+    Widget buildCourseChip(String label, int index) {
+      final isSelected = _selectedCourseIndex == index;
+      return Expanded(
+        child: SoftGlassPanel(
+          level: 3,
+          height: 36,
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+          borderRadius: AppRadius.chipRadius,
+          animationDuration: const Duration(milliseconds: 180),
+          fillColorOverride: isSelected ? palette.activeChipFill : null,
+          borderAlphaOverride:
+              isSelected ? palette.activeChipBorderAlpha : null,
+          shadowsOverride: isSelected
+              ? [
+                  BoxShadow(
+                    color: palette.activeChipShadow,
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ]
+              : null,
+          onTap: () {
+            HapticFeedback.selectionClick();
+            setState(() => _selectedCourseIndex = index);
+          },
+          child: Center(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                maxLines: 1,
+                softWrap: false,
+                style: TextStyle(
+                  fontFamily: AppTextStyles.fontFamily,
+                  fontSize: 13,
+                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                  color: isSelected
+                      ? palette.activeChipText
+                      : palette.textTertiary,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -450,18 +498,12 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
             AppSpacing.s20,
             AppSpacing.s12,
           ),
-          child: ModernFilterChipBar(
-            chips: [
-              FilterChipItem(label: chip50),
-              FilterChipItem(label: chip25),
+          child: Row(
+            children: [
+              buildCourseChip(chip50, 0),
+              AppSpacing.hSm,
+              buildCourseChip(chip25, 1),
             ],
-            selectedChip: selectedChip,
-            onSelected: (label) {
-              HapticFeedback.selectionClick();
-              setState(() {
-                _selectedCourseIndex = label == chip50 ? 0 : 1;
-              });
-            },
           ),
         ),
         Expanded(
@@ -1040,6 +1082,40 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
     return s;
   }
 
+  bool _isOlderThanOneYear(String raw) {
+    final s = raw.trim();
+    if (s.isEmpty) return false;
+    DateTime? parsed = DateTime.tryParse(s);
+    if (parsed == null && s.length >= 10 && s[4] == '-' && s[7] == '-') {
+      parsed = DateTime.tryParse(s.substring(0, 10));
+    }
+    if (parsed == null) return false;
+    return DateTime.now().difference(parsed).inDays > 365;
+  }
+
+  List<int> _expectedDistancesForStroke(
+    String strokeName,
+    List<PersonalBest> strokePbs,
+  ) {
+    final lower = StringUtils.toTurkishLower(strokeName);
+    final present = strokePbs.map((e) => e.distance).toSet();
+    final List<int> base;
+    if (lower.contains('serbest') || lower.contains('freestyle')) {
+      final hasLong = present.any((d) => d > 200);
+      base = hasLong
+          ? const [50, 100, 200, 400, 800, 1500]
+          : const [50, 100, 200];
+    } else if (lower.contains('karışık') ||
+        lower.contains('karisik') ||
+        lower.contains('medley')) {
+      base = const [100, 200, 400];
+    } else {
+      base = const [50, 100, 200];
+    }
+    final merged = <int>{...base, ...present}.toList()..sort();
+    return merged;
+  }
+
   Widget _buildStrokeSection(
     AppColorPalette palette,
     String strokeName,
@@ -1050,16 +1126,26 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
         ? palette.surfaceSecondary
         : (isDark
             ? Colors.white.withValues(alpha: 0.06)
-            : palette.textPrimary.withValues(alpha: 0.05));
-    final tileBorderColor = palette.isCrispCardTheme
-        ? palette.border
-        : Colors.white.withValues(alpha: isDark ? 0.10 : 0.25);
+            : palette.accent.withValues(alpha: 0.07));
+    final placeholderBorderColor =
+        palette.textMuted.withValues(alpha: isDark ? 0.28 : 0.34);
+    final dateColor =
+        palette.textPrimary.withValues(alpha: isDark ? 0.78 : 0.72);
+    const innerRadius = 12.0;
+    const outerPadding = AppSpacing.s12; // 12.0
+    final outerRadius = BorderRadius.circular(innerRadius + outerPadding);
+    final innerBorderRadius = BorderRadius.circular(innerRadius);
+
+    final pbByDistance = <int, PersonalBest>{
+      for (final pb in strokePbs) pb.distance: pb,
+    };
+    final distances = _expectedDistancesForStroke(strokeName, strokePbs);
 
     return SoftGlassPanel(
       level: 2,
       width: double.infinity,
-      borderRadius: AppRadius.cardRadius,
-      padding: AppSpacing.cardPadding,
+      borderRadius: outerRadius,
+      padding: const EdgeInsets.all(outerPadding),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1090,26 +1176,85 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
               ),
             ],
           ),
-          AppSpacing.v12,
+          AppSpacing.vSm,
           LayoutBuilder(
             builder: (context, constraints) {
-              const spacing = AppSpacing.sm;
-              final columns = ((constraints.maxWidth + spacing) / 100)
-                  .floor()
-                  .clamp(3, 6);
+              const columns = 3;
+              const spacing = 8.0;
               final tileWidth =
                   (constraints.maxWidth - spacing * (columns - 1)) / columns;
 
               return Wrap(
                 spacing: spacing,
                 runSpacing: spacing,
-                children: strokePbs.map((pb) {
+                children: distances.map((distance) {
+                  final pb = pbByDistance[distance];
+                  if (pb == null) {
+                    return SizedBox(
+                      width: tileWidth,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 62),
+                        child: CustomPaint(
+                          painter: _DashedRRectPainter(
+                            color: placeholderBorderColor,
+                            radius: innerRadius,
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.xs,
+                              vertical: 8,
+                            ),
+                            child: Opacity(
+                              opacity: 0.52,
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: [
+                                  Text(
+                                    '${distance}m',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontFamily:
+                                          AppTextStyles.displayFontFamily,
+                                      fontFamilyFallback:
+                                          AppTextStyles.fontFamilyFallback,
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: -0.2,
+                                      color: palette.textMuted,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '—',
+                                    maxLines: 1,
+                                    style: TextStyle(
+                                      fontFamily: AppTextStyles.fontFamily,
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600,
+                                      color: palette.textMuted,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  }
+
                   return SizedBox(
                     width: tileWidth,
                     child: Material(
                       color: Colors.transparent,
                       child: InkWell(
-                        borderRadius: AppRadius.medium,
+                        borderRadius: innerBorderRadius,
                         onTap: () {
                           HapticFeedback.selectionClick();
                           PbHistorySheet.show(
@@ -1121,162 +1266,113 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
                           );
                         },
                         child: ConstrainedBox(
-                          constraints: const BoxConstraints(minHeight: 44),
+                          constraints: const BoxConstraints(minHeight: 62),
                           child: Container(
                             decoration: BoxDecoration(
                               color: tileFill,
-                              borderRadius: AppRadius.medium,
-                              border: Border.all(
-                                color: tileBorderColor,
-                                width: 1.0,
-                              ),
+                              borderRadius: innerBorderRadius,
                             ),
                             child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: AppSpacing.xs,
-                                    vertical: AppSpacing.sm,
-                                  ),
-                                  child: Center(
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.center,
-                                      children: [
-                                        Text(
-                                          '${pb.distance}',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontFamily: AppTextStyles
-                                                .displayFontFamily,
-                                            fontFamilyFallback:
-                                                AppTextStyles.fontFamilyFallback,
-                                            fontSize: 15,
-                                            fontWeight: FontWeight.w800,
-                                            letterSpacing: -0.4,
-                                            color: palette.accent,
-                                          ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpacing.xs,
+                                vertical: 8,
+                              ),
+                              child: Center(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.center,
+                                  children: [
+                                    Text(
+                                      '${pb.distance}m',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontFamily:
+                                            AppTextStyles.displayFontFamily,
+                                        fontFamilyFallback:
+                                            AppTextStyles.fontFamilyFallback,
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: -0.2,
+                                        color: palette.accent,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        SwimTimeFormatter.formatCs(
+                                          pb.timeCs,
                                         ),
-                                        const SizedBox(height: 2),
-                                        FittedBox(
-                                          fit: BoxFit.scaleDown,
-                                          child: Text(
-                                            SwimTimeFormatter.formatCs(
-                                              pb.timeCs,
-                                            ),
-                                            maxLines: 1,
-                                            softWrap: false,
-                                            style: TextStyle(
-                                              fontFamily:
-                                                  AppTextStyles.fontFamily,
-                                              fontSize: 16,
-                                              fontWeight: FontWeight.w700,
-                                              color: palette.textPrimary,
-                                              fontFeatures: const [
-                                                FontFeature.tabularFigures(),
+                                        maxLines: 1,
+                                        softWrap: false,
+                                        style: TextStyle(
+                                          fontFamily: AppTextStyles.fontFamily,
+                                          fontSize: 14.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: palette.textPrimary,
+                                          fontFeatures: const [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                    if (pb.date.trim().isNotEmpty) ...[
+                                      const SizedBox(height: 2),
+                                      Builder(
+                                        builder: (context) {
+                                          final isOld = _isOlderThanOneYear(
+                                            pb.date,
+                                          );
+                                          final effectiveDateColor = isOld
+                                              ? (isDark
+                                                  ? const Color(0xFFE5BA73)
+                                                  : const Color(0xFF9E6E3B))
+                                              : dateColor;
+                                          return FittedBox(
+                                            fit: BoxFit.scaleDown,
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment.center,
+                                              children: [
+                                                if (isOld) ...[
+                                                  Icon(
+                                                    Icons.history,
+                                                    size: 12,
+                                                    color: effectiveDateColor,
+                                                  ),
+                                                  const SizedBox(width: 2.5),
+                                                ],
+                                                Text(
+                                                  _formatPbDate(pb.date),
+                                                  maxLines: 1,
+                                                  softWrap: false,
+                                                  style: TextStyle(
+                                                    fontFamily: AppTextStyles
+                                                        .fontFamily,
+                                                    fontSize: 10.5,
+                                                    fontWeight: FontWeight.w500,
+                                                    color: effectiveDateColor,
+                                                    fontFeatures: const [
+                                                      FontFeature
+                                                          .tabularFigures(),
+                                                    ],
+                                                  ),
+                                                ),
                                               ],
                                             ),
-                                          ),
-                                        ),
-                                        if (pb.date.trim().isNotEmpty) ...[
-                                          const SizedBox(height: 2),
-                                          FittedBox(
-                                            fit: BoxFit.scaleDown,
-                                            child: Text(
-                                              _formatPbDate(pb.date),
-                                              maxLines: 1,
-                                              softWrap: false,
-                                              style: TextStyle(
-                                                fontFamily:
-                                                    AppTextStyles.fontFamily,
-                                                fontSize: 10.5,
-                                                fontWeight: FontWeight.w500,
-                                                color: palette.textSecondary,
-                                                fontFeatures: const [
-                                                  FontFeature.tabularFigures(),
-                                                ],
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                        if (pb.rudolphPoints != null ||
-                                            pb.trPoints != null) ...[
-                                          const SizedBox(height: 3),
-                                          Wrap(
-                                            spacing: 4,
-                                            runSpacing: 2,
-                                            alignment: WrapAlignment.end,
-                                            children: [
-                                              if (pb.rudolphPoints != null)
-                                                Container(
-                                                  padding: const EdgeInsets
-                                                      .symmetric(
-                                                    horizontal: 6,
-                                                    vertical: 1.5,
-                                                  ),
-                                                  decoration: BoxDecoration(
-                                                    color: palette.primary
-                                                        .withValues(
-                                                            alpha: 0.14),
-                                                    borderRadius: AppRadius.small,
-                                                  ),
-                                                  child: Text(
-                                                    'Rudolph ${pb.rudolphPoints}',
-                                                    style: TextStyle(
-                                                      fontFamily: AppTextStyles
-                                                          .fontFamily,
-                                                      fontSize: 9.5,
-                                                      fontWeight:
-                                                          FontWeight.w700,
-                                                      color: palette.primary,
-                                                      fontFeatures: const [
-                                                        FontFeature
-                                                            .tabularFigures(),
-                                                      ],
-                                                    ),
-                                                  ),
-                                                ),
-                                                Container(
-                                                  padding: const EdgeInsets
-                                                      .symmetric(
-                                                    horizontal: 6,
-                                                    vertical: 1.5,
-                                                  ),
-                                                  decoration: BoxDecoration(
-                                                    color: (pb.trPoints != null
-                                                            ? palette.secondary
-                                                            : palette.textMuted)
-                                                        .withValues(
-                                                            alpha: 0.14),
-                                                    borderRadius: AppRadius.small,
-                                                  ),
-                                                  child: Text(
-                                                    pb.trPoints != null
-                                                        ? 'TR ${pb.trPoints}/100${pb.trPointsLowConfidence ? ' · Düşük güven' : ''}'
-                                                        : 'TR veri yok',
-                                                    style: TextStyle(
-                                                      fontFamily: AppTextStyles
-                                                          .fontFamily,
-                                                      fontSize: 9.5,
-                                                      fontWeight:
-                                                          FontWeight.w700,
-                                                      color: pb.trPoints != null
-                                                          ? palette.secondary
-                                                          : palette.textMuted,
-                                                      fontFeatures: const [
-                                                        FontFeature
-                                                            .tabularFigures(),
-                                                      ],
-                                                    ),
-                                                  ),
-                                                ),
-                                            ],
-                                          ),
-                                        ],
-                                      ],
-                                    ),
-                                  ),
+                                          );
+                                        },
+                                      ),
+                                    ],
+                                  ],
                                 ),
+                              ),
+                            ),
                           ),
                         ),
                       ),
@@ -2123,6 +2219,46 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
       ),
     );
   }
+}
+
+class _DashedRRectPainter extends CustomPainter {
+  final Color color;
+  final double radius;
+
+  const _DashedRRectPainter({
+    required this.color,
+    required this.radius,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 1.0
+      ..style = PaintingStyle.stroke;
+
+    final rrect = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      Radius.circular(radius),
+    ).deflate(0.5);
+
+    final path = Path()..addRRect(rrect);
+    const dashWidth = 4.0;
+    const dashGap = 3.0;
+
+    for (final metric in path.computeMetrics()) {
+      var distance = 0.0;
+      while (distance < metric.length) {
+        final next = (distance + dashWidth).clamp(0.0, metric.length);
+        canvas.drawPath(metric.extractPath(distance, next), paint);
+        distance += dashWidth + dashGap;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashedRRectPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.radius != radius;
 }
 
 

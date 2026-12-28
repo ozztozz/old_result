@@ -7,11 +7,13 @@ import 'soft_glass_panel.dart';
 class AppBottomSheet extends StatelessWidget {
   final Widget child;
   final bool scrollable;
+  final Color? fillColorOverride;
 
   const AppBottomSheet({
     super.key,
     required this.child,
     this.scrollable = true,
+    this.fillColorOverride,
   });
 
   static Future<T?> show<T>(
@@ -56,12 +58,13 @@ class AppBottomSheet extends StatelessWidget {
           )
         : Expanded(child: child);
 
-    final sheetFill = palette.isDark
-        ? Color.alphaBlend(
-            Colors.white.withValues(alpha: 0.08),
-            palette.surface.withValues(alpha: 0.94),
-          )
-        : palette.surface.withValues(alpha: 0.94);
+    final sheetFill = fillColorOverride ??
+        (palette.isDark
+            ? Color.alphaBlend(
+                Colors.white.withValues(alpha: 0.08),
+                palette.surface.withValues(alpha: 0.94),
+              )
+            : palette.surface.withValues(alpha: 0.94));
 
     final sheet = Padding(
       padding: EdgeInsets.only(bottom: viewInsetsBottom),

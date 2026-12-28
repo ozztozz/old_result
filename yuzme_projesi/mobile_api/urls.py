@@ -23,6 +23,7 @@ urlpatterns = [
     path('athletes/<int:athlete_id>/races/', views_athletes.get_athlete_races, name='athlete_races'),
     path('athletes/<int:athlete_id>/baraj-targets/', views_athletes.get_athlete_baraj_targets, name='athlete_baraj_targets'),
     path('athletes/<int:athlete_id>/clubs/', views_athletes.get_athlete_clubs, name='athlete_clubs'),
+    path('athletes/<int:athlete_id>/name/', views_athletes.update_athlete_name, name='update_athlete_name'),
     path('athletes/summary/', views_athletes.get_athletes_summary, name='athletes_summary'),
 
     # 4. Canlı Yarış Takibi

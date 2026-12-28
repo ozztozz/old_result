@@ -174,6 +174,18 @@ class SwimRepository {
         .toList();
   }
 
+  /// Maskeli sporcu adını veritabanında günceller
+  Future<String> updateAthleteName(int athleteId, String name) async {
+    final cleaned = name.trim();
+    final res = await apiClient.post(
+      '/athletes/$athleteId/name/',
+      data: {'name': cleaned},
+    );
+    final data = res.data['data'] as Map<String, dynamic>?;
+    final updated = (data?['name'] as String?)?.trim();
+    return (updated != null && updated.isNotEmpty) ? updated : cleaned;
+  }
+
   /// Canlı yarış oturumları listesi
   Future<List<LiveMeetSummary>> getLiveMeets({int? cacheVersion}) async {
     final res = await apiClient.get(
@@ -328,10 +340,16 @@ class SwimRepository {
     String q, {
     String type = 'all',
     String? city,
+    int? clubId,
+    List<int>? athleteIds,
   }) async {
     final query = <String, dynamic>{'q': q};
     if (type != 'all') query['type'] = type;
     if (city != null && city.trim().isNotEmpty) query['city'] = city.trim();
+    if (clubId != null && clubId > 0) query['club_id'] = clubId;
+    if (athleteIds != null && athleteIds.isNotEmpty) {
+      query['athlete_ids'] = athleteIds.join(',');
+    }
     final res = await apiClient.get('/search/', queryParameters: query);
     return GlobalSearchResult.fromJson(res.data as Map<String, dynamic>);
   }

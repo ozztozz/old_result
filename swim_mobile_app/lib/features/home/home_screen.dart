@@ -10,14 +10,13 @@ import '../../core/theme/tokens/tokens.dart';
 import '../../core/utils/bottom_navigation_reselect.dart';
 import '../../core/utils/responsive.dart';
 import '../../core/utils/string_utils.dart';
-import '../../data/models/athlete.dart';
 import '../../data/models/live_meet.dart';
 import '../../data/models/meet.dart';
 import '../../data/models/tyf_news.dart';
 import '../../data/repositories/swim_repository.dart';
 import '../../shared/widgets/action_tile_card.dart';
+import '../../shared/widgets/command_palette_sheet.dart';
 import '../../shared/widgets/formatted_summary_view.dart';
-import '../athletes/athlete_profile_screen.dart';
 import '../barajlar/barajlar_screen.dart';
 import '../calendar/event_calendar_screen.dart';
 import '../clubs/club_search_screen.dart';
@@ -238,23 +237,6 @@ class _HomeScreenState extends State<HomeScreen>
     }
   }
 
-  void _openSearchModal() {
-    showSearch(
-      context: context,
-      delegate: _SwimSearchDelegate(
-        repository: widget.repository,
-        onClubSelected: (club) {
-          ClubSearchScreen.showClubActionsSheet(
-            context,
-            club: club,
-            repository: widget.repository,
-            onMeetSelected: widget.onOpenMeetInLive,
-          );
-        },
-      ),
-    );
-  }
-
   void _openClubSearch() {
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -350,8 +332,6 @@ class _HomeScreenState extends State<HomeScreen>
                             _buildHeroAnnouncements(c, palette),
                           const SizedBox(height: 16),
                           _buildToolCards(c),
-                          const SizedBox(height: 14),
-                          _buildSearchPill(c),
                           if (SelectedClubService.instance.hasSelectedClub &&
                               _clubRecentMeets.isNotEmpty) ...[
                             const SizedBox(height: 22),
@@ -480,6 +460,20 @@ class _HomeScreenState extends State<HomeScreen>
                 ),
                 const SizedBox(width: 4),
                 IconButton(
+                  key: const ValueKey('home_quick_search_button'),
+                  onPressed: () => CommandPaletteSheet.show(
+                    context,
+                    repository: widget.repository,
+                  ),
+                  tooltip: 'Hızlı Arama',
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(
+                    Icons.search_rounded,
+                    size: 22,
+                    color: c.textPrimary,
+                  ),
+                ),
+                IconButton(
                   onPressed: _newsFeed.isNotEmpty
                       ? () {
                           _newsPageController.animateToPage(
@@ -567,7 +561,7 @@ class _HomeScreenState extends State<HomeScreen>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SizedBox(
-              height: 218,
+              height: 176,
               child: PageView.builder(
                 controller: _newsPageController,
                 itemCount: total,
@@ -612,7 +606,7 @@ class _HomeScreenState extends State<HomeScreen>
             ),
             if (total > 1)
               Padding(
-                padding: const EdgeInsets.only(bottom: 14),
+                padding: const EdgeInsets.only(bottom: 10),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: List.generate(
@@ -655,6 +649,7 @@ class _HomeScreenState extends State<HomeScreen>
           accentColor: c.cyan,
           title: 'BARAJLAR',
           subtitle: hasClub ? 'Kulüp baraj durumu' : 'A / B baraj süreleri',
+          height: 94,
           onTap: () {
             HapticFeedback.selectionClick();
             Navigator.push(
@@ -676,6 +671,7 @@ class _HomeScreenState extends State<HomeScreen>
       accentColor: c.coral,
       title: 'TOP 25',
       subtitle: 'Branş ve yaş sırası',
+      height: 94,
       onTap: () {
         HapticFeedback.selectionClick();
         Navigator.push(
@@ -693,6 +689,7 @@ class _HomeScreenState extends State<HomeScreen>
       accentColor: c.cyan,
       title: 'TAKVİM',
       subtitle: 'Yarış takvimi',
+      height: 94,
       onTap: () {
         HapticFeedback.selectionClick();
         Navigator.push(
@@ -717,6 +714,7 @@ class _HomeScreenState extends State<HomeScreen>
           accentColor: const Color(0xFF7DD3FC),
           title: 'KULÜPLER',
           subtitle: subtitle,
+          height: 94,
           onTap: () {
             HapticFeedback.selectionClick();
             if (club.hasSelectedClub) {
@@ -768,52 +766,6 @@ class _HomeScreenState extends State<HomeScreen>
             ),
         );
       },
-    );
-  }
-
-  Widget _buildSearchPill(_PoolColors c) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Material(
-        color: c.card,
-        shape: RoundedRectangleBorder(
-          borderRadius: AppRadius.full,
-          side: BorderSide(color: c.border, width: 1),
-        ),
-        child: InkWell(
-          onTap: () {
-            HapticFeedback.selectionClick();
-            _openSearchModal();
-          },
-          borderRadius: AppRadius.full,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-            child: Row(
-              children: [
-                Icon(Icons.search, size: 21, color: c.textSecondary),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    'Sporcu veya kulüp ara',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: _display(
-                      14.5,
-                      weight: FontWeight.w400,
-                      color: c.textSecondary,
-                    ),
-                  ),
-                ),
-                Icon(
-                  Icons.chevron_right_rounded,
-                  size: 20,
-                  color: c.textSecondary,
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
     );
   }
 
@@ -1105,8 +1057,8 @@ class _FlippableAnnouncementCardState extends State<_FlippableAnnouncementCard>
         if (widget.dayMonth != null)
           Positioned(
             right: 12,
-            top: 18,
-            bottom: 12,
+            top: 12,
+            bottom: 8,
             child: IgnorePointer(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -1115,7 +1067,7 @@ class _FlippableAnnouncementCardState extends State<_FlippableAnnouncementCard>
                   Text(
                     widget.dayMonth!.day,
                     style: _num(
-                      84,
+                      64,
                       weight: FontWeight.w800,
                       color: Colors.white.withAlpha(38),
                       height: 0.88,
@@ -1124,10 +1076,10 @@ class _FlippableAnnouncementCardState extends State<_FlippableAnnouncementCard>
                   Text(
                     widget.dayMonth!.month,
                     style: _display(
-                      22,
+                      16,
                       weight: FontWeight.w800,
                       color: c.cyan.withAlpha(78),
-                      letterSpacing: 3,
+                      letterSpacing: 2.5,
                       height: 1.0,
                     ),
                   ),
@@ -1136,31 +1088,31 @@ class _FlippableAnnouncementCardState extends State<_FlippableAnnouncementCard>
             ),
           ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(18, 14, 18, 10),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
                   Container(
-                    width: 8,
-                    height: 8,
+                    width: 7,
+                    height: 7,
                     decoration: BoxDecoration(
                       color: dotColor,
                       shape: BoxShape.circle,
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 7),
                   Expanded(
                     child: Text(
                       topLabel,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: _display(
-                        11.5,
+                        10.5,
                         weight: FontWeight.w700,
                         color: c.cyan,
-                        letterSpacing: 1.2,
+                        letterSpacing: 1.0,
                       ),
                     ),
                   ),
@@ -1168,14 +1120,14 @@ class _FlippableAnnouncementCardState extends State<_FlippableAnnouncementCard>
                   Text(
                     '${widget.index + 1} / ${widget.total}',
                     style: _num(
-                      12,
+                      11,
                       weight: FontWeight.w600,
                       color: Colors.white.withAlpha(210),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 320),
                 child: Text(
@@ -1183,28 +1135,28 @@ class _FlippableAnnouncementCardState extends State<_FlippableAnnouncementCard>
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: _display(
-                    19,
+                    15.5,
                     weight: FontWeight.w800,
                     color: Colors.white,
-                    height: 1.14,
-                    letterSpacing: -0.4,
+                    height: 1.16,
+                    letterSpacing: -0.3,
                   ),
                 ),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 4),
               if (item.sehirYer.isNotEmpty) ...[
                 Container(
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                      const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
                   decoration: BoxDecoration(
                     color: c.cyan.withAlpha(36),
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(7),
                     border: Border.all(color: c.cyan.withAlpha(90)),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.location_on_rounded, size: 14, color: c.cyan),
+                      Icon(Icons.location_on_rounded, size: 12, color: c.cyan),
                       const SizedBox(width: 4),
                       Flexible(
                         child: Text(
@@ -1212,7 +1164,7 @@ class _FlippableAnnouncementCardState extends State<_FlippableAnnouncementCard>
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: _display(
-                            12.5,
+                            11,
                             weight: FontWeight.w700,
                             color: Colors.white,
                           ),
@@ -1221,14 +1173,14 @@ class _FlippableAnnouncementCardState extends State<_FlippableAnnouncementCard>
                     ],
                   ),
                 ),
-                const SizedBox(height: 5),
+                const SizedBox(height: 4),
               ],
               Text(
                 metaLine,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: _display(
-                  12,
+                  11,
                   weight: FontWeight.w500,
                   color: Colors.white.withAlpha(235),
                 ),
@@ -1247,8 +1199,8 @@ class _FlippableAnnouncementCardState extends State<_FlippableAnnouncementCard>
                       borderRadius: AppRadius.full,
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 18,
-                          vertical: 9,
+                          horizontal: 14,
+                          vertical: 7,
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
@@ -1256,15 +1208,15 @@ class _FlippableAnnouncementCardState extends State<_FlippableAnnouncementCard>
                             Text(
                               'Detayları gör',
                               style: _display(
-                                13.5,
+                                12,
                                 weight: FontWeight.w700,
                                 color: const Color(0xFF0F273B),
                               ),
                             ),
-                            const SizedBox(width: 6),
+                            const SizedBox(width: 5),
                             const Icon(
                               Icons.arrow_forward,
-                              size: 16,
+                              size: 14,
                               color: Color(0xFF0F273B),
                             ),
                           ],
@@ -1273,7 +1225,7 @@ class _FlippableAnnouncementCardState extends State<_FlippableAnnouncementCard>
                     ),
                   ),
                   if (widget.onOpenPdf != null) ...[
-                    const SizedBox(width: 10),
+                    const SizedBox(width: 8),
                     Material(
                       color: Colors.white.withAlpha(38),
                       shape: RoundedRectangleBorder(
@@ -1291,22 +1243,22 @@ class _FlippableAnnouncementCardState extends State<_FlippableAnnouncementCard>
                         borderRadius: AppRadius.full,
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 15,
-                            vertical: 10,
+                            horizontal: 12,
+                            vertical: 7,
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               const Icon(
                                 Icons.picture_as_pdf_rounded,
-                                size: 16,
+                                size: 14,
                                 color: Colors.white,
                               ),
-                              const SizedBox(width: 5),
+                              const SizedBox(width: 4),
                               Text(
                                 'PDF',
                                 style: _display(
-                                  12.5,
+                                  11.5,
                                   weight: FontWeight.w700,
                                   color: Colors.white,
                                 ),
@@ -1338,8 +1290,8 @@ class _FlippableAnnouncementCardState extends State<_FlippableAnnouncementCard>
     ];
 
     return Container(
-      margin: const EdgeInsets.fromLTRB(16, 12, 16, 10),
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+      margin: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
       decoration: BoxDecoration(
         color: Colors.white.withAlpha(14),
         borderRadius: BorderRadius.circular(18),
@@ -1532,140 +1484,6 @@ class _FlippableAnnouncementCardState extends State<_FlippableAnnouncementCard>
           ],
         ],
       ),
-    );
-  }
-}
-
-/// Sporcu ve Kulüp Arama Delegesi
-class _SwimSearchDelegate extends SearchDelegate {
-  final SwimRepository repository;
-  final ValueChanged<ClubSearchItem> onClubSelected;
-
-  _SwimSearchDelegate({
-    required this.repository,
-    required this.onClubSelected,
-  });
-
-  @override
-  String get searchFieldLabel => 'Sporcu veya kulüp ara...';
-
-  @override
-  List<Widget>? buildActions(BuildContext context) {
-    return [
-      if (query.isNotEmpty)
-        IconButton(icon: const Icon(Icons.clear), onPressed: () => query = ''),
-    ];
-  }
-
-  @override
-  Widget? buildLeading(BuildContext context) {
-    return IconButton(
-      icon: const Icon(Icons.arrow_back),
-      onPressed: () => close(context, null),
-    );
-  }
-
-  @override
-  Widget buildResults(BuildContext context) => _buildSearchResults(context);
-
-  @override
-  Widget buildSuggestions(BuildContext context) => _buildSearchResults(context);
-
-  Widget _buildSearchResults(BuildContext context) {
-    if (query.trim().length < 2) {
-      return const Center(child: Text('Aramak için en az 2 harf girin.'));
-    }
-
-    return FutureBuilder<GlobalSearchResult>(
-      future: repository.searchGlobal(query.trim()),
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        if (!snapshot.hasData || snapshot.hasError) {
-          return const Center(child: Text('Sonuç bulunamadı.'));
-        }
-
-        final athletes = snapshot.data!.athletes;
-        final clubs = snapshot.data!.clubs;
-
-        if (athletes.isEmpty && clubs.isEmpty) {
-          return const Center(
-            child: Text('Eşleşen sporcu veya kulüp bulunamadı.'),
-          );
-        }
-
-        return ListView(
-          children: [
-            if (clubs.isNotEmpty) ...[
-              const Padding(
-                padding: EdgeInsets.all(12),
-                child: Text(
-                  'Kulüpler',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                ),
-              ),
-              ...clubs.map(
-                (club) => ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: Theme.of(context).colorScheme.secondary,
-                    child: Icon(
-                      Icons.shield_rounded,
-                      color: Theme.of(context).colorScheme.onSecondary,
-                      size: 20,
-                    ),
-                  ),
-                  title: Text(StringUtils.toTitleCase(club.name)),
-                  subtitle: Text(
-                    club.city != null && club.city!.isNotEmpty
-                        ? '${StringUtils.toTitleCase(club.city!)} · ${club.athleteCount} Sporcu'
-                        : '${club.athleteCount} Sporcu',
-                  ),
-                  onTap: () {
-                    close(context, null);
-                    onClubSelected(club);
-                  },
-                ),
-              ),
-            ],
-            if (athletes.isNotEmpty) ...[
-              const Padding(
-                padding: EdgeInsets.all(12),
-                child: Text(
-                  'Sporcular',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                ),
-              ),
-              ...athletes.map(
-                (a) => ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: Theme.of(context).colorScheme.primary,
-                    child: Icon(
-                      Icons.person,
-                      color: Theme.of(context).colorScheme.onPrimary,
-                      size: 20,
-                    ),
-                  ),
-                  title: Text(StringUtils.formatAthleteName(a.name)),
-                  subtitle: Text('${a.birthYear ?? '-'} · ${a.clubName}'),
-                  onTap: () {
-                    close(context, null);
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => AthleteProfileScreen(
-                          athleteId: a.id,
-                          athleteName: a.name,
-                          repository: repository,
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ],
-          ],
-        );
-      },
     );
   }
 }

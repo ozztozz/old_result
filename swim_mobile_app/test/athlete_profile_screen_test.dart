@@ -116,10 +116,15 @@ void main() {
     await tester.tap(find.text('Best Time'));
     await tester.pumpAndSettle();
 
-    // Kurbağalama stroke card and 50m tile should be visible
+    // Kurbağalama stroke card and 50m tile (plus 100m/200m placeholders) should be visible
     expect(find.text('Kurbağalama'), findsOneWidget);
-    expect(find.text('50'), findsOneWidget);
+    expect(find.text('50m'), findsOneWidget);
+    expect(find.text('100m'), findsOneWidget);
+    expect(find.text('200m'), findsOneWidget);
+    expect(find.text('—'), findsNWidgets(2));
     expect(find.text('26.83'), findsOneWidget);
+    // 2023-05-10 is > 365 days old, so history icon should appear beside the date
+    expect(find.byIcon(Icons.history), findsOneWidget);
 
     // Switch to Scout Analizi tab
     await tester.tap(find.text('Scout Analizi'));
@@ -200,11 +205,13 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.text('Serbest'), findsOneWidget);
-    expect(find.text('50'), findsOneWidget);
-    expect(find.text('100'), findsOneWidget);
-    expect(find.text('200'), findsOneWidget);
-    expect(find.text('400'), findsOneWidget);
-    expect(find.text('1500'), findsOneWidget);
+    expect(find.text('50m'), findsOneWidget);
+    expect(find.text('100m'), findsOneWidget);
+    expect(find.text('200m'), findsOneWidget);
+    expect(find.text('400m'), findsOneWidget);
+    expect(find.text('800m'), findsOneWidget);
+    expect(find.text('1500m'), findsOneWidget);
+    expect(find.text('—'), findsOneWidget);
   });
 }
 

@@ -271,3 +271,76 @@ def get_engine_heartbeat(engine_name: str) -> Optional[Dict[str, Any]]:
         return json.loads(raw) if raw else None
     except Exception:
         return None
+
+
+def update_athlete_name_in_redis(athlete_id: int, new_name: str) -> int:
+    """
+    Redis'teki canlı yarış snapshot'larında geçen ilgili sporcu adını günceller
+    ve etkilenen canlı yarışların versiyon sayaçlarını artırır.
+    Güncellenen snapshot sayısını döner.
+    """
+    raw_client = get_redis_client(decode_responses=False)
+    str_client = get_redis_client(decode_responses=True)
+    if raw_client is None or str_client is None:
+        return 0
+
+    updated_snapshots = 0
+    try:
+        for key in str_client.scan_iter(match="yuzme:live:meet:*:snapshot"):
+            parts = key.split(":")
+            meet_id = int(parts[3]) if len(parts) >= 5 and parts[3].isdigit() else None
+            raw = raw_client.get(key)
+            if not raw:
+                continue
+            try:
+                decoded = zlib.decompress(raw).decode("utf-8")
+            except zlib.error:
+                decoded = raw.decode("utf-8")
+            data = json.loads(decoded)
+            if not isinstance(data, dict):
+                continue
+
+            changed = False
+            for list_key in ("data", "results"):
+                rows = data.get(list_key)
+                if not isinstance(rows, list):
+                    continue
+                for row in rows:
+                    if not isinstance(row, dict):
+                        continue
+                    athlete_obj = row.get("athlete")
+                    if isinstance(athlete_obj, dict) and athlete_obj.get("id") == athlete_id:
+                        if athlete_obj.get("name") != new_name:
+                            athlete_obj["name"] = new_name
+                            changed = True
+                    if row.get("athlete_id") == athlete_id:
+                        if row.get("athlete_name") != new_name:
+                            row["athlete_name"] = new_name
+                            changed = True
+                        if "sporcu_adi" in row and row.get("sporcu_adi") != new_name:
+                            row["sporcu_adi"] = new_name
+                            changed = True
+
+            if not changed:
+                continue
+
+            updated_snapshots += 1
+            if meet_id is not None:
+                pipe = str_client.pipeline(transaction=False)
+                ver_key = live_meet_version_key(meet_id)
+                g_ver_key = live_global_version_key()
+                pipe.incr(ver_key)
+                pipe.expire(ver_key, _VERSION_TTL_SECONDS)
+                pipe.incr(g_ver_key)
+                pipe.expire(g_ver_key, _VERSION_TTL_SECONDS)
+                res = pipe.execute()
+                if res and "version" in data:
+                    data["version"] = int(res[0])
+
+            ttl = raw_client.ttl(key)
+            effective_ttl = ttl if isinstance(ttl, int) and ttl > 0 else 1800
+            new_bytes = json.dumps(data, ensure_ascii=False).encode("utf-8")
+            raw_client.set(key, zlib.compress(new_bytes, level=1), ex=effective_ttl)
+    except Exception as exc:
+        logger.debug("Redis sporcu adı güncellenemedi (athlete_id=%s): %s", athlete_id, exc)
+    return updated_snapshots

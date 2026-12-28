@@ -42,9 +42,13 @@ class LiveEventHeader extends StatelessWidget {
             : '';
     final timeText = (event.estimatedTime ?? '').trim();
     final roundText = (event.round ?? '').trim();
-    final dayTimeText = [
+    final eventNoText = event.eventNo.trim();
+    final metaLine = [
       if (dayText.isNotEmpty) dayText,
       if (timeText.isNotEmpty) timeText,
+      if (roundText.isNotEmpty) roundText,
+      if (eventNoText.isNotEmpty) 'Yarış $eventNoText',
+      if (ageText.isNotEmpty) ageText,
     ].join(' · ');
 
     final genderColor = isFemale
@@ -167,106 +171,37 @@ class LiveEventHeader extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          strokeText,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontFamily: AppTextStyles.displayFontFamily,
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w700,
-                            color: palette.textPrimary,
-                          ),
-                        ),
-                      ),
-                      if (roundText.isNotEmpty) ...[
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: palette.accent.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            roundText,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontFamily: AppTextStyles.fontFamily,
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w700,
-                              color: palette.accent,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
+                  Text(
+                    strokeText,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: AppTextStyles.displayFontFamily,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: palette.textPrimary,
+                    ),
                   ),
-                  if (dayTimeText.isNotEmpty) ...[
+                  if (metaLine.isNotEmpty) ...[
                     const SizedBox(height: 2),
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.schedule_rounded,
-                          size: 11,
-                          color: palette.textSecondary,
-                        ),
-                        const SizedBox(width: 4),
-                        Flexible(
-                          child: Text(
-                            dayTimeText,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontFamily: AppTextStyles.fontFamily,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: palette.textSecondary,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
+                    Text(
+                      metaLine,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: AppTextStyles.fontFamily,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                        color: palette.textSecondary,
+                        fontFeatures: const [
+                          FontFeature.tabularFigures(),
+                        ],
+                      ),
                     ),
                   ],
                 ],
               ),
             ),
-            if (event.eventNo.trim().isNotEmpty) ...[
-              const SizedBox(width: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 7,
-                  vertical: 3,
-                ),
-                decoration: BoxDecoration(
-                  color: palette.surfaceContrast,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  'Yarış ${event.eventNo.trim()}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: AppTextStyles.fontFamily,
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w700,
-                    color: palette.textOnContrast,
-                    fontFeatures: const [
-                      FontFeature.tabularFigures(),
-                    ],
-                  ),
-                ),
-              ),
-            ],
             if (showStatusIcon) ...[
               const SizedBox(width: 6),
               Tooltip(
@@ -279,94 +214,53 @@ class LiveEventHeader extends StatelessWidget {
               ),
             ],
             if (showChevron) ...[
-              const SizedBox(width: 6),
-              Container(
-                width: 26,
-                height: 26,
-                decoration: BoxDecoration(
-                  color: palette.accent.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Icon(
-                  Icons.chevron_right_rounded,
-                  size: 16,
-                  color: palette.accent,
-                ),
+              const SizedBox(width: 4),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 18,
+                color: palette.textMuted,
               ),
             ],
           ],
         ),
-        if (ageText.isNotEmpty || athleteCountBadge != null) ...[
+        if (athleteCountBadge != null) ...[
           const SizedBox(height: 6),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              if (ageText.isNotEmpty)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: palette.surface,
-                    borderRadius: BorderRadius.circular(7),
-                    border: Border.all(
-                      color: palette.border.withValues(alpha: 0.7),
-                      width: 1,
-                    ),
-                  ),
-                  child: Text(
-                    ageText,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: AppTextStyles.fontFamily,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w500,
-                      color: palette.textSecondary,
-                    ),
-                  ),
+          Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 8,
+              vertical: 3,
+            ),
+            decoration: BoxDecoration(
+              color: palette.accent.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(7),
+              border: Border.all(
+                color: palette.accent.withValues(alpha: 0.25),
+                width: 1,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.person_outline_rounded,
+                  size: 12,
+                  color: palette.accent,
                 ),
-              if (athleteCountBadge != null)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: palette.accent.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(7),
-                    border: Border.all(
-                      color: palette.accent.withValues(alpha: 0.25),
-                      width: 1,
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.person_outline_rounded,
-                        size: 12,
-                        color: palette.accent,
-                      ),
-                      const SizedBox(width: 3),
-                      Text(
-                        '$athleteCountBadge',
-                        style: TextStyle(
-                          fontFamily: AppTextStyles.fontFamily,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: palette.accent,
-                          fontFeatures: const [
-                            FontFeature.tabularFigures(),
-                          ],
-                        ),
-                      ),
+                const SizedBox(width: 3),
+                Text(
+                  '$athleteCountBadge',
+                  style: TextStyle(
+                    fontFamily: AppTextStyles.fontFamily,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: palette.accent,
+                    fontFeatures: const [
+                      FontFeature.tabularFigures(),
                     ],
                   ),
                 ),
-            ],
+              ],
+            ),
           ),
         ],
       ],

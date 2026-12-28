@@ -30,6 +30,7 @@ class ActionTileCard extends StatelessWidget {
     final palette = context.palette;
     final navy = baseColor ?? palette.surfaceContrast;
     final secondaryStop = Color.lerp(navy, const Color(0xFF1A3E5C), 0.6)!;
+    final isCompact = height < 110;
 
     return Material(
       color: Colors.transparent,
@@ -49,7 +50,7 @@ class ActionTileCard extends StatelessWidget {
           child: SizedBox(
             height: height,
             child: Padding(
-              padding: const EdgeInsets.all(15),
+              padding: EdgeInsets.all(isCompact ? 12 : 15),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -57,12 +58,12 @@ class ActionTileCard extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(icon, size: 28, color: accentColor),
+                      Icon(icon, size: isCompact ? 22 : 28, color: accentColor),
                       Text(
                         number,
                         style: TextStyle(
                           fontFamily: AppTextStyles.displayFontFamily,
-                          fontSize: 12,
+                          fontSize: isCompact ? 11 : 12,
                           fontWeight: FontWeight.w700,
                           color: accentColor,
                           fontFeatures: const [FontFeature.tabularFigures()],
@@ -87,13 +88,13 @@ class ActionTileCard extends StatelessWidget {
                                 fontFamily: AppTextStyles.displayFontFamily,
                                 fontFamilyFallback:
                                     AppTextStyles.fontFamilyFallback,
-                                fontSize: 15.5,
+                                fontSize: isCompact ? 14 : 15.5,
                                 fontWeight: FontWeight.w800,
                                 color: Colors.white,
                                 height: 1.1,
                               ),
                             ),
-                            const SizedBox(height: 3),
+                            const SizedBox(height: 2),
                             Text(
                               subtitle,
                               maxLines: 1,
@@ -102,7 +103,7 @@ class ActionTileCard extends StatelessWidget {
                                 fontFamily: AppTextStyles.displayFontFamily,
                                 fontFamilyFallback:
                                     AppTextStyles.fontFamilyFallback,
-                                fontSize: 11.5,
+                                fontSize: isCompact ? 11 : 11.5,
                                 fontWeight: FontWeight.w500,
                                 color: Colors.white.withAlpha(232),
                               ),
@@ -113,7 +114,7 @@ class ActionTileCard extends StatelessWidget {
                       const SizedBox(width: 4),
                       Icon(
                         Icons.chevron_right_rounded,
-                        size: 18,
+                        size: isCompact ? 16 : 18,
                         color: Colors.white.withAlpha(190),
                       ),
                     ],

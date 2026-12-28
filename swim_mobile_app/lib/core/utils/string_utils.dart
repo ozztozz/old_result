@@ -117,6 +117,21 @@ abstract final class StringUtils {
     return toTitleCase(cleaned);
   }
 
+  /// Ham sporcu adının maskeli ("E*** Y***", "Maskeli sporcu", "İsimsiz Sporcu" vb.)
+  /// olup olmadığını döndürür.
+  static bool isMaskedAthleteName(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return true;
+    final formatted = formatAthleteName(trimmed);
+    return formatted.isEmpty ||
+        formatted.contains('*') ||
+        formatted == 'İsimsiz Sporcu' ||
+        RegExp(
+          r'maskel[iİı]\s+sporcu',
+          caseSensitive: false,
+        ).hasMatch(formatted);
+  }
+
   /// Cümle/not içindeki "Maskeli sporcu (Ad Soyad)" ifadelerini ve parantezleri
   /// cümle düzenini bozmadan temizler.
   static String cleanMaskedText(String text) {
@@ -137,5 +152,74 @@ abstract final class StringUtils {
       ),
       '',
     );
+  }
+
+  /// Arama ve filtreleme için Türkçe karakterleri normalize eder
+  /// (`ı->i, ş->s, ğ->g, ü->u, ö->o, ç->c`) ve küçük harfe çevirir.
+  static String normalizeForSearch(String text) {
+    return text
+        .replaceAll('İ', 'i')
+        .replaceAll('I', 'i')
+        .replaceAll('ı', 'i')
+        .replaceAll('Ş', 's')
+        .replaceAll('ş', 's')
+        .replaceAll('Ğ', 'g')
+        .replaceAll('ğ', 'g')
+        .replaceAll('Ü', 'u')
+        .replaceAll('ü', 'u')
+        .replaceAll('Ö', 'o')
+        .replaceAll('ö', 'o')
+        .replaceAll('Ç', 'c')
+        .replaceAll('ç', 'c')
+        .replaceAll('\u0307', '')
+        .toLowerCase()
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+  }
+
+  /// Kullanıcının girdiği yeni sporcu adının, maskeli kayıt kalıbıyla
+  /// (ör. `Maskeli sporcu (E*** Y***)` -> 2 kelime, `e` ve `y` ile başlar)
+  /// uyuşup uyuşmadığını kontrol eder.
+  static bool matchesMaskedPattern(String maskedRaw, String candidate) {
+    final cleanedCandidate = normalizeForSearch(candidate);
+    if (cleanedCandidate.isEmpty || candidate.contains('*')) {
+      return false;
+    }
+
+    final formattedMask = formatAthleteName(maskedRaw);
+    if (formattedMask == 'İsimsiz Sporcu' || formattedMask.isEmpty) {
+      return true;
+    }
+
+    final normalizedMask = normalizeForSearch(formattedMask);
+    final maskTokens = normalizedMask
+        .split(' ')
+        .where((t) => t.isNotEmpty)
+        .toList();
+    if (maskTokens.isEmpty) return true;
+
+    final hasAnyVisiblePrefix = maskTokens.any(
+      (t) => t.replaceAll('*', '').isNotEmpty,
+    );
+    if (!hasAnyVisiblePrefix) return true;
+
+    final candidateTokens = cleanedCandidate
+        .split(' ')
+        .where((t) => t.isNotEmpty)
+        .toList();
+    if (candidateTokens.length != maskTokens.length) {
+      return false;
+    }
+
+    for (var i = 0; i < maskTokens.length; i++) {
+      final maskToken = maskTokens[i];
+      final starIdx = maskToken.indexOf('*');
+      final prefix =
+          starIdx == -1 ? maskToken : maskToken.substring(0, starIdx);
+      if (prefix.isNotEmpty && !candidateTokens[i].startsWith(prefix)) {
+        return false;
+      }
+    }
+    return true;
   }
 }

@@ -58,8 +58,28 @@ def search_global(request):
     res_meets = []
 
     if search_type in ('all', 'athlete') and len(q) >= 2:
+        raw_club_id = (request.GET.get('club_id') or '').strip()
+        raw_athlete_ids = (request.GET.get('athlete_ids') or '').strip()
+        club_id_filter = int(raw_club_id) if raw_club_id.isdigit() else None
+        fav_ids_filter = [
+            int(x) for x in raw_athlete_ids.split(',') if x.strip().isdigit()
+        ][:100]
+
+        athletes_filter = Q(sporcu_adi__icontains=q)
+        club_q = (
+            Q(birincil_kulup_id=club_id_filter)
+            | Q(kulup_tarihcesi__kulup_id=club_id_filter, kulup_tarihcesi__aktif_kulup_mu=1)
+        ) if club_id_filter is not None else None
+        if club_q is not None and fav_ids_filter:
+            athletes_filter &= (club_q | Q(id__in=fav_ids_filter))
+        elif club_q is not None:
+            athletes_filter &= club_q
+        elif fav_ids_filter:
+            athletes_filter &= Q(id__in=fav_ids_filter)
+
         athletes_qs = (
-            Sporcu.objects.filter(sporcu_adi__icontains=q)
+            Sporcu.objects.filter(athletes_filter)
+            .distinct()
             .select_related('birincil_kulup')
             .prefetch_related(
                 Prefetch(

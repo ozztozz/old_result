@@ -64,8 +64,8 @@ void main() {
     test('toggles, persists and removes favorite athlete IDs', () async {
       SharedPreferences.setMockInitialValues({});
       final service = FavoriteAthletesService.instance;
-      await service.init();
       await service.clearAll();
+      await service.init();
 
       expect(service.isFavorite(42), isFalse);
 
@@ -77,6 +77,56 @@ void main() {
       await service.removeFavorite(42);
       expect(service.isFavorite(42), isFalse);
       expect(service.isEmpty, isTrue);
+    });
+
+    test('saves, resolves and clears custom names for masked athletes', () async {
+      SharedPreferences.setMockInitialValues({});
+      final service = FavoriteAthletesService.instance;
+      await service.clearAll();
+      await service.init();
+
+      expect(StringUtils.isMaskedAthleteName('Maskeli sporcu (E*** Y***)'), isTrue);
+      expect(StringUtils.isMaskedAthleteName('E*** Y***'), isTrue);
+      expect(StringUtils.isMaskedAthleteName('Maskeli sporcu'), isTrue);
+      expect(StringUtils.isMaskedAthleteName('Ahmet Şahin'), isFalse);
+
+      expect(
+        StringUtils.matchesMaskedPattern('Maskeli sporcu (E*** Y***)', 'Elif Yılmaz'),
+        isTrue,
+      );
+      expect(
+        StringUtils.matchesMaskedPattern('Maskeli sporcu (E*** Y***)', 'Ahmet Yılmaz'),
+        isFalse,
+      );
+      expect(
+        StringUtils.matchesMaskedPattern('Maskeli sporcu (E*** Y***)', 'Elif'),
+        isFalse,
+      );
+      expect(
+        StringUtils.matchesMaskedPattern('Maskeli sporcu', 'Elif Yılmaz'),
+        isTrue,
+      );
+
+      expect(
+        service.resolveDisplayName(501, 'Maskeli sporcu (E*** Y***)'),
+        'E*** Y***',
+      );
+
+      await service.setCustomName(501, '  Elif Yılmaz  ');
+      expect(service.getCustomName(501), 'Elif Yılmaz');
+      expect(
+        service.resolveDisplayName(501, 'Maskeli sporcu (E*** Y***)'),
+        'Elif Yılmaz',
+      );
+      // Unmasked athlete names should not be overridden
+      expect(service.resolveDisplayName(501, 'Elif Yılmaz'), 'Elif Yılmaz');
+
+      await service.clearCustomName(501);
+      expect(service.getCustomName(501), isNull);
+      expect(
+        service.resolveDisplayName(501, 'Maskeli sporcu (E*** Y***)'),
+        'E*** Y***',
+      );
     });
   });
 

@@ -15,13 +15,18 @@ import 'package:swim_mobile_app/shared/widgets/modern_filter_chips.dart';
 class _FakeLiveScreenRepository implements SwimRepository {
   final List<LiveMeetSummary> meets;
   final List<RaceResult> summaryResults;
+  final List<LiveEventProgramItem>? eventsOverride;
   int getLiveEventsCalls = 0;
   int getLiveSummaryCalls = 0;
   int getLiveFeedFullCalls = 0;
   int getMeetDetailCalls = 0;
   int getMeetResultsCalls = 0;
 
-  _FakeLiveScreenRepository(this.meets, {this.summaryResults = const []});
+  _FakeLiveScreenRepository(
+    this.meets, {
+    this.summaryResults = const [],
+    this.eventsOverride,
+  });
 
   @override
   Future<MeetDetail> getMeetDetail(int meetId) async {
@@ -86,19 +91,20 @@ class _FakeLiveScreenRepository implements SwimRepository {
     return LiveFeedResponse(
       liveId: liveMeetId,
       status: 'CANLI',
-      events: [
-        LiveEventProgramItem(
-          eventNo: '1',
-          name: '100m Serbest',
-          distance: 100,
-          stroke: 'free',
-          strokeLabel: 'Serbest',
-          gender: 'Erkekler',
-          isPending: false,
-          status: 'Sonuçlandı',
-          totalAthletes: 16,
-        ),
-      ],
+      events: eventsOverride ??
+          [
+            LiveEventProgramItem(
+              eventNo: '1',
+              name: '100m Serbest',
+              distance: 100,
+              stroke: 'free',
+              strokeLabel: 'Serbest',
+              gender: 'Erkekler',
+              isPending: false,
+              status: 'Sonuçlandı',
+              totalAthletes: 16,
+            ),
+          ],
       data: summaryResults,
     );
   }
@@ -112,19 +118,20 @@ class _FakeLiveScreenRepository implements SwimRepository {
     return LiveFeedResponse(
       liveId: liveMeetId,
       status: 'CANLI',
-      events: [
-        LiveEventProgramItem(
-          eventNo: '1',
-          name: '100m Serbest',
-          distance: 100,
-          stroke: 'free',
-          strokeLabel: 'Serbest',
-          gender: 'Erkekler',
-          isPending: false,
-          status: 'Sonuçlandı',
-          totalAthletes: 16,
-        ),
-      ],
+      events: eventsOverride ??
+          [
+            LiveEventProgramItem(
+              eventNo: '1',
+              name: '100m Serbest',
+              distance: 100,
+              stroke: 'free',
+              strokeLabel: 'Serbest',
+              gender: 'Erkekler',
+              isPending: false,
+              status: 'Sonuçlandı',
+              totalAthletes: 16,
+            ),
+          ],
       data: const [],
     );
   }
@@ -551,6 +558,107 @@ void main() {
       // Athlete in both selected club and favorites is deduplicated (shown once)
       expect(find.text('Ortak Sporcu'), findsOneWidget);
       expect(find.text('51.00'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'LiveScreen hides rounds without matching club athletes when sharing eventNo',
+    (WidgetTester tester) async {
+      SharedPreferences.setMockInitialValues({});
+      await FavoriteAthletesService.instance.clearAll();
+      await SelectedClubService.instance.setClub(id: 77, name: 'Test Kulüp');
+
+      addTearDown(() async {
+        await SelectedClubService.instance.clearClub();
+        await FavoriteAthletesService.instance.clearAll();
+      });
+
+      final events = [
+        LiveEventProgramItem(
+          eventNo: '64',
+          name: '400m Serbest',
+          distance: 400,
+          stroke: 'Freestyle',
+          strokeLabel: 'Serbest',
+          round: 'Hızlı Seri',
+          status: 'Sonuçlandı',
+          isPending: false,
+        ),
+        LiveEventProgramItem(
+          eventNo: '64',
+          name: '400m Serbest',
+          distance: 400,
+          stroke: 'Freestyle',
+          strokeLabel: 'Serbest',
+          round: 'Yavaş Seri',
+          status: 'Sonuçlandı',
+          isPending: false,
+        ),
+      ];
+
+      final results = [
+        RaceResult(
+          id: 1,
+          eventNo: '64',
+          round: 'Hızlı Seri',
+          distance: 400,
+          stroke: 'Freestyle',
+          strokeLabel: 'Serbest',
+          heat: '1',
+          lane: 4,
+          rank: '1',
+          time: '4:05.00',
+          resultStatus: 'OK',
+          source: 'live',
+          athleteId: 501,
+          athleteName: 'DİĞER SPORCU',
+          clubId: 99,
+          clubName: 'Rakip Kulüp',
+        ),
+        RaceResult(
+          id: 2,
+          eventNo: '64',
+          round: 'Yavaş Seri',
+          distance: 400,
+          stroke: 'Freestyle',
+          strokeLabel: 'Serbest',
+          heat: '2',
+          lane: 3,
+          rank: '87',
+          time: '4:24.04',
+          resultStatus: 'OK',
+          source: 'live',
+          athleteId: 502,
+          athleteName: 'CAN TUNA GENÇASLAN',
+          clubId: 77,
+          clubName: 'Test Kulüp',
+        ),
+      ];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(const CoolSophisticatedLightPalette()),
+          home: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(360, 780),
+              disableAnimations: true,
+            ),
+            child: LiveScreen(
+              repository: _FakeLiveScreenRepository(
+                _sampleMeets(),
+                eventsOverride: events,
+                summaryResults: results,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Yavaş Seri'), findsOneWidget);
+      expect(find.text('Can Tuna Gençaslan'), findsOneWidget);
+      expect(find.textContaining('Hızlı Seri'), findsNothing);
     },
   );
 }

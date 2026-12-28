@@ -22,6 +22,7 @@ import 'features/favorites/favorites_screen.dart';
 import 'features/onboarding/onboarding_screen.dart';
 import 'features/splash/splash_screen.dart';
 import 'shared/widgets/app_scaffold.dart';
+import 'shared/widgets/command_palette_sheet.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -246,6 +247,11 @@ class _MainNavigationContainerState extends State<MainNavigationContainer> {
 
   @override
   Widget build(BuildContext context) {
+    CommandPaletteRegistry.instance.configure(
+      repository: widget.repository,
+      onSelectTab: _onNavigationChanged,
+      currentTabIndex: _currentIndex,
+    );
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {

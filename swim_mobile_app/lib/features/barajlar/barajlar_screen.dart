@@ -15,10 +15,14 @@ import 'federasyon_karmasi_screen.dart';
 /// Resmi TYF Katılım & Harcırah Barajları Ekranı
 class BarajlarScreen extends StatefulWidget {
   final SwimRepository repository;
+  final String? initialBarajName;
+  final int? initialEventId;
 
   const BarajlarScreen({
     super.key,
     required this.repository,
+    this.initialBarajName,
+    this.initialEventId,
   });
 
   @override
@@ -45,6 +49,8 @@ class _BarajlarScreenState extends State<BarajlarScreen> {
   @override
   void initState() {
     super.initState();
+    _selectedBaraj = widget.initialBarajName ?? '';
+    _selectedEventId = widget.initialEventId;
     _loadBarajlar(initial: true);
   }
 
