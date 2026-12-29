@@ -11,6 +11,7 @@ import '../models/tyf_news.dart';
 import '../models/calendar_event.dart';
 import '../models/baraj_rule.dart';
 import '../models/club_achievement_card.dart';
+import '../models/athlete_profile_card_model.dart';
 
 /// Mobil API Servislerini Yöneten Ana Veri Deposu (Repository)
 class SwimRepository {
@@ -648,6 +649,33 @@ class SwimRepository {
     }
     _clubCardImageCache[cacheKey] = bytes;
     return bytes;
+  }
+
+  /// Sporcu Profili Performans Tahmini & Hedef Merdiveni Kartı
+  Future<AthleteProfileCard> fetchAthleteProfileCard(
+    int athleteId, {
+    String? branch,
+    bool includeShap = true,
+  }) async {
+    final query = <String, dynamic>{
+      'shap': includeShap ? '1' : '0',
+    };
+    if (branch != null && branch.trim().isNotEmpty) {
+      query['branch'] = branch.trim();
+    }
+    final res = await apiClient.get(
+      '/athletes/$athleteId/profile-card/',
+      queryParameters: query,
+    );
+    final data = res.data;
+    if (data is Map<String, dynamic>) {
+      final inner = data['data'];
+      if (inner is Map<String, dynamic>) {
+        return AthleteProfileCard.fromJson(inner);
+      }
+      return AthleteProfileCard.fromJson(data);
+    }
+    throw StateError('Sporcu tahmin kartı verisi çözümlenemedi.');
   }
 }
 

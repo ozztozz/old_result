@@ -15,6 +15,7 @@ import '../../core/utils/responsive.dart';
 import '../../core/utils/string_utils.dart';
 import '../../core/utils/swim_time_formatter.dart';
 import '../../data/models/athlete.dart';
+import '../../data/models/athlete_profile_card_model.dart';
 import '../../data/models/baraj_rule.dart';
 import '../../data/repositories/swim_repository.dart';
 import '../../shared/widgets/athlete_development_sheet.dart';
@@ -28,6 +29,7 @@ import '../../shared/widgets/modern_filter_chips.dart';
 import '../../shared/widgets/modern_segmented_tab_bar.dart';
 import '../calendar/event_calendar_screen.dart';
 import 'athlete_compare_screen.dart';
+import 'widgets/athlete_perf_card.dart';
 import 'widgets/pb_history_sheet.dart';
 
 const double _profileTabBarHeight = 46;
@@ -95,6 +97,10 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
   bool _isFavorite = false;
   late TabController _tabController;
   int _selectedCourseIndex = 0; // 0: 50m Uzun Kulvar, 1: 25m Kısa Kulvar
+  AthleteProfileCard? _profileCard;
+  bool _isPerfCardLoading = false;
+  String? _perfCardError;
+  String? _selectedPerfBranch;
 
   @override
   void initState() {
@@ -110,6 +116,7 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
       _athlete = widget.initialAthlete;
       _isLoading = false;
       _loadBarajDataOnly();
+      _loadProfileCard();
     } else {
       _loadAthleteData();
     }
@@ -149,6 +156,39 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
     } catch (_) {}
   }
 
+  Future<void> _loadProfileCard({String? branch}) async {
+    if (!mounted) return;
+    setState(() {
+      _isPerfCardLoading = true;
+      _perfCardError = null;
+      if (branch != null) {
+        _selectedPerfBranch = branch;
+      }
+    });
+    try {
+      final card = await widget.repository.fetchAthleteProfileCard(
+        widget.athleteId,
+        branch: branch ?? _selectedPerfBranch,
+        includeShap: true,
+      );
+      if (mounted) {
+        setState(() {
+          _profileCard = card;
+          _selectedPerfBranch ??= card.profile.selectedBranch;
+          _isPerfCardLoading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _isPerfCardLoading = false;
+          _perfCardError =
+              'Performans tahmini ve hedef basamakları yüklenemedi.';
+        });
+      }
+    }
+  }
+
   Future<void> _loadAthleteData() async {
     setState(() => _isLoading = true);
     try {
@@ -159,6 +199,7 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
           _isLoading = false;
         });
         unawaited(_loadBarajDataOnly());
+        unawaited(_loadProfileCard());
       }
     } catch (e) {
       if (mounted) setState(() => _isLoading = false);
@@ -1416,6 +1457,27 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
         _bottomListPadding(context),
       ),
       children: [
+        // 00. Yarış Tahmini (CQR + SHAP) & Hedef Merdiveni
+        const SectionHeader(
+          title: 'Performans Tahmini & Hedefler',
+          trailingText: '50m Model',
+        ),
+        AppSpacing.v12,
+        AthletePerfCard(
+          card: _profileCard,
+          isLoading: _isPerfCardLoading,
+          errorMessage: _perfCardError,
+          onRetry: () => _loadProfileCard(branch: _selectedPerfBranch),
+          availableBranches: a.pbs50m
+              .where((pb) => pb.distance >= 50 && !(pb.stroke.toLowerCase() == 'medley' && pb.distance == 100))
+              .map((pb) => '${pb.stroke.toLowerCase()}_${pb.distance}')
+              .toSet()
+              .toList(),
+          selectedBranch: _selectedPerfBranch,
+          onBranchChanged: (br) => _loadProfileCard(branch: br),
+        ),
+        AppSpacing.vLg,
+
         // 0. Seviye Dilimi, İlerleme & 3 Aylık Dönem Grafiği
         if (a.coachSummary != null &&
             (a.coachSummary!.levelTier?.isNotEmpty ?? false)) ...[

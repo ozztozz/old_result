@@ -1,0 +1,753 @@
+# -*- coding: utf-8 -*-
+"""
+tyf_perf_engine/services/predict_service.py
+===========================================
+Thread-safe Singleton tahmin, CQR belirsizlik bandı, SHAP açıklama ve
+14-17 Nisan 2027 Milli Takım Seçmesi hedef merdiveni servisi.
+
+Kurallar:
+- Mevcut final üretim modeli (LGBM_Huber P1_P2_Core 63 öznitelik + CQR p10/p50/p90)
+  değiştirilmeden ve yeniden eğitilmeden doğrudan yüklenir.
+- `baraj_kurallari` / `gap_to_milli_takim` modele girdi olarak verilmez;
+  yalnızca Sporcu Profili "Hedef Basamakları" (goal_ladder) katmanında kullanılır.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+import threading
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+import lightgbm as lgb
+import numpy as np
+import pandas as pd
+import shap
+
+from ..features.base_loader import map_stroke, normalize_gender
+from ..features.config import DB_PATH, OLYMPIC_EVENTS, REF_DIR, ROOT_DIR
+
+FEAT_DIR = ROOT_DIR / "output" / "features"
+FINAL_DIR = ROOT_DIR / "output" / "models" / "final"
+
+FEATURE_TR_LABELS: Dict[str, str] = {
+    "pb_z_observed_history": "Tarihsel en iyi derecesi (PB)",
+    "pb_z_12m": "Son 12 aydaki en iyi derecesi",
+    "pb_z_24m": "Son 24 aydaki en iyi derecesi",
+    "son_3_medyan": "Son 3 yarıştaki güncel formu",
+    "top3_mean_z_prev": "Kariyerdeki en iyi 3 yarış ortalaması",
+    "age_exact": "Yaş ve biyolojik gelişim eğrisi",
+    "puberty_window_weight": "Ergenlik gelişim penceresi etkisi",
+    "club_median_z_12m_prev": "Kulüp antrenman ortamı seviyesi",
+    "province_median_z_12m_prev": "İl geneli rekabet ortamı",
+    "last_vs_pb_z_prev": "Son yarışının kendi PB'sine yakınlığı",
+    "neighbor_distance_z_prev": "Aynı stildeki komşu mesafe seviyesi",
+    "gap_to_p05": "Elit %5 tavanına olan mesafesi",
+    "days_since_season_start": "Sezon içi dönem ilerlemesi",
+    "days_since_pb": "Son PB'den bu yana geçen süre",
+    "days_gap_before_race": "Yarış öncesi dinlenme/ara süresi",
+    "slope_z_6m": "Son 6 aylık gelişim ivmesi",
+    "slope_z_12m": "Son 12 aylık gelişim trendi",
+    "z_volatilite_son_6": "Son yarışlardaki istikrar düzeyi",
+    "branch_share_12m": "Branş odaklanma oranı",
+    "z_rel_to_best_branch": "Ana branşına göre seviye farkı",
+    "dayaniklilik_katsayisi_100_50": "100m/50m dayanıklılık katsayısı",
+    "dayaniklilik_katsayisi_200_100": "200m/100m dayanıklılık katsayısı",
+    "dayaniklilik_katsayisi_400_200": "400m/200m dayanıklılık katsayısı",
+    "pb_distance_mean_son_5": "Son 5 yarışın PB'ye ortalama uzaklığı",
+    "is_home_province": "Ev sahibi il avantajı/etkisi",
+    "musabaka_seviyesi_num": "Müsabaka seviyesi (İl/Bölge/Ulusal)",
+    "field_strength_median_z_prev": "Başlangıç listesindeki rakip gücü",
+    "is_first_attempt": "Bu branştaki ilk resmi denemesi",
+    "is_history_left_censored": "Uzun süreli geçmiş veri derinliği",
+    "history_coverage_years": "Sistemdeki yarış geçmişi süresi",
+    "history_coverage_days": "Sistemdeki yarış geçmişi süresi (gün)",
+    "month_sin": "Mevsimsel takvim etkisi",
+    "month_cos": "Mevsimsel takvim etkisi",
+    "season_phase": "Sezon içi dönem fazı",
+    "season_race_seq": "Sezon içi yarış sırası",
+    "is_summer_peak_window": "Yaz zirve müsabaka dönemi",
+    "is_club_transfer_prev": "Kulüp değişikliği geçmişi",
+    "days_in_current_club": "Mevcut kulüpteki süresi",
+    "okul_mu": "Okul/kulüp takımı bağlamı",
+    "cross_stroke_breadth_12m": "Farklı stillerdeki yarış çeşitliliği",
+    "best_other_stroke_z_prev": "Diğer stillerdeki en iyi seviyesi",
+    "best_distance_log": "En güçlü olduğu mesafe profili",
+    "national_race_share_12m": "Ulusal seviye müsabaka oranı",
+    "pb_improvement_count_12m": "Son 12 aydaki PB geliştirme sayısı",
+    "pb_improvement_velocity": "Kişisel rekor geliştirme hızı",
+    "season_best_vs_pb": "Sezon en iyisinin kariyer PB'sine yakınlığı",
+    "acceleration_z_3m": "Son 3 aylık gelişim ivmelenmesi",
+    "deceleration_score": "Son dönem yavaşlama/yorgunluk sinyali",
+    "growth_consistency": "Gelişim istikrarı oranı",
+    "positive_trend_streak": "Art arda gelişim serisi",
+    "negative_trend_streak": "Art arda gerileme serisi",
+    "is_negative_shock_prev": "Son yarıştaki ani form düşüşü",
+    "cinsiyet_num": "Cinsiyet normu etkisi",
+    "cinsiyet_x_age_exact": "Cinsiyet ve yaş gelişim etkileşimi",
+    "cinsiyet_x_puberty_window_weight": "Cinsiyet ve ergenlik fazı etkileşimi",
+    "z_sprint_minus_endurance": "Sürat ve dayanıklılık dengesi",
+    "branch_race_count_12m": "Son 12 aydaki branş yarış sayısı",
+    "trend_r2": "Gelişim trendinin tutarlılık düzeyi",
+    "months_since_growth": "Son PB gelişiminden bu yana geçen süre",
+    "athlete_tier_prev": "Sporcunun mevcut seviye dilimi",
+    "club_n_athletes_12m": "Kulüpteki aktif sporcu yoğunluğu",
+}
+
+FEATURE_GROUP_MAP: Dict[str, str] = {
+    "age_exact": "Yaş Gelişimi",
+    "puberty_window_weight": "Yaş Gelişimi",
+    "cinsiyet_num": "Yaş Gelişimi",
+    "cinsiyet_x_age_exact": "Yaş Gelişimi",
+    "cinsiyet_x_puberty_window_weight": "Yaş Gelişimi",
+    "pb_z_observed_history": "Kişisel En İyi Derece (PB)",
+    "pb_z_12m": "Kişisel En İyi Derece (PB)",
+    "pb_z_24m": "Kişisel En İyi Derece (PB)",
+    "top3_mean_z_prev": "Kişisel En İyi Derece (PB)",
+    "season_best_vs_pb": "Kişisel En İyi Derece (PB)",
+    "gap_to_p05": "Kişisel En İyi Derece (PB)",
+    "athlete_tier_prev": "Kişisel En İyi Derece (PB)",
+    "days_since_pb": "Kişisel En İyi Derece (PB)",
+    "last_vs_pb_z_prev": "Kişisel En İyi Derece (PB)",
+    "pb_distance_mean_son_5": "Kişisel En İyi Derece (PB)",
+    "son_3_medyan": "Güncel Form (Son Yarışlar)",
+    "z_volatilite_son_6": "Güncel Form (Son Yarışlar)",
+    "is_negative_shock_prev": "Güncel Form (Son Yarışlar)",
+    "deceleration_score": "Güncel Form (Son Yarışlar)",
+    "z_rel_to_best_branch": "Güncel Form (Son Yarışlar)",
+    "neighbor_distance_z_prev": "Güncel Form (Son Yarışlar)",
+    "best_other_stroke_z_prev": "Güncel Form (Son Yarışlar)",
+    "best_distance_log": "Güncel Form (Son Yarışlar)",
+    "z_sprint_minus_endurance": "Güncel Form (Son Yarışlar)",
+    "dayaniklilik_katsayisi_100_50": "Güncel Form (Son Yarışlar)",
+    "dayaniklilik_katsayisi_200_100": "Güncel Form (Son Yarışlar)",
+    "dayaniklilik_katsayisi_400_200": "Güncel Form (Son Yarışlar)",
+    "slope_z_6m": "Gelişim İvmesi (12 Ay)",
+    "slope_z_12m": "Gelişim İvmesi (12 Ay)",
+    "acceleration_z_3m": "Gelişim İvmesi (12 Ay)",
+    "trend_r2": "Gelişim İvmesi (12 Ay)",
+    "growth_consistency": "Gelişim İvmesi (12 Ay)",
+    "positive_trend_streak": "Gelişim İvmesi (12 Ay)",
+    "negative_trend_streak": "Gelişim İvmesi (12 Ay)",
+    "pb_improvement_count_12m": "Gelişim İvmesi (12 Ay)",
+    "pb_improvement_velocity": "Gelişim İvmesi (12 Ay)",
+    "months_since_growth": "Gelişim İvmesi (12 Ay)",
+    "days_gap_before_race": "Yarış Sıklığı & Dinlenme",
+    "branch_race_count_12m": "Yarış Sıklığı & Dinlenme",
+    "branch_share_12m": "Yarış Sıklığı & Dinlenme",
+    "season_race_seq": "Yarış Sıklığı & Dinlenme",
+    "days_since_season_start": "Yarış Sıklığı & Dinlenme",
+    "season_phase": "Yarış Sıklığı & Dinlenme",
+    "month_sin": "Yarış Sıklığı & Dinlenme",
+    "month_cos": "Yarış Sıklığı & Dinlenme",
+    "is_summer_peak_window": "Yarış Sıklığı & Dinlenme",
+    "cross_stroke_breadth_12m": "Yarış Sıklığı & Dinlenme",
+    "is_first_attempt": "Yarış Sıklığı & Dinlenme",
+    "is_history_left_censored": "Yarış Sıklığı & Dinlenme",
+    "history_coverage_years": "Yarış Sıklığı & Dinlenme",
+    "history_coverage_days": "Yarış Sıklığı & Dinlenme",
+    "club_median_z_12m_prev": "Kulüp & Müsabaka Ortamı",
+    "province_median_z_12m_prev": "Kulüp & Müsabaka Ortamı",
+    "is_home_province": "Kulüp & Müsabaka Ortamı",
+    "musabaka_seviyesi_num": "Kulüp & Müsabaka Ortamı",
+    "field_strength_median_z_prev": "Kulüp & Müsabaka Ortamı",
+    "is_club_transfer_prev": "Kulüp & Müsabaka Ortamı",
+    "days_in_current_club": "Kulüp & Müsabaka Ortamı",
+    "okul_mu": "Kulüp & Müsabaka Ortamı",
+    "national_race_share_12m": "Kulüp & Müsabaka Ortamı",
+    "club_n_athletes_12m": "Kulüp & Müsabaka Ortamı",
+}
+
+
+def load_active_milli_baraj_map(db_path: Path = DB_PATH) -> Dict[Tuple[str, str, int, int], Tuple[float, float, str]]:
+    """
+    14-17 Nisan 2027 Milli Takım Seçmesi (belge_id = 6 veya event_id = 827) için
+    50m (LCM) barajlarını (cinsiyet, stil, mesafe, age_int) -> (sure_saniye, log_perf, milli_source)
+    olarak yükler.
+    Öncelik: Katılım Barajı ('official_katilim') > Harcırah Barajı ('official_harcirah').
+    """
+    if not db_path.is_file():
+        return {}
+    db_uri = f"file:{db_path.resolve()}?mode=ro"
+    conn = sqlite3.connect(db_uri, uri=True)
+    try:
+        bdf = pd.read_sql_query(
+            """
+            SELECT b.baraj_adi, b.baraj_turu, b.havuz, b.cinsiyet,
+                   b.min_yas, b.max_yas, b.mesafe, b.stil, b.sure_saniye
+            FROM baraj_kurallari b
+            LEFT JOIN tyf_belgeler t ON t.id = b.belge_id
+            WHERE b.havuz = '50m'
+              AND b.sure_saniye > 0
+              AND (b.belge_id = 6 OR b.event_id = 827)
+            """,
+            conn,
+        )
+    finally:
+        conn.close()
+
+    if bdf.empty:
+        return {}
+
+    bdf["cinsiyet_n"] = bdf["cinsiyet"].apply(normalize_gender)
+    bdf["stil_n"] = bdf["stil"].apply(lambda s: map_stroke(s) if pd.notna(s) else None)
+    bdf["mesafe_n"] = pd.to_numeric(bdf["mesafe"], errors="coerce")
+    bdf = bdf[
+        bdf["cinsiyet_n"].isin(["M", "F"])
+        & bdf["stil_n"].isin(OLYMPIC_EVENTS.keys())
+        & bdf["mesafe_n"].notna()
+    ].copy()
+    bdf["mesafe_n"] = bdf["mesafe_n"].astype(int)
+
+    is_katilim = bdf["baraj_turu"].astype(str).str.contains("Katılım", case=False)
+    bdf["prio"] = np.where(is_katilim, 0, 1)
+    bdf["milli_src"] = np.where(is_katilim, "official_katilim", "official_harcirah")
+    bdf = bdf.sort_values(["prio", "sure_saniye"])
+
+    out: Dict[Tuple[str, str, int, int], Tuple[float, float, str]] = {}
+    for r in bdf.itertuples(index=False):
+        a_min = int(r.min_yas) if pd.notna(r.min_yas) else 7
+        a_max = int(r.max_yas) if pd.notna(r.max_yas) else 20
+        sec = float(r.sure_saniye)
+        lp = float(-np.log(sec))
+        msrc = str(r.milli_src)
+        for age_i in range(max(7, a_min), min(20, a_max) + 1):
+            key = (str(r.cinsiyet_n), str(r.stil_n), int(r.mesafe_n), age_i)
+            if key not in out:
+                out[key] = (sec, lp, msrc)
+    return out
+
+
+class TyfPredictService:
+    """Thread-safe Singleton tahmin ve sporcu profil servisi."""
+
+    _instance: Optional["TyfPredictService"] = None
+    _lock: threading.Lock = threading.Lock()
+
+    def __init__(self) -> None:
+        meta = json.loads((FINAL_DIR / "best_model_metadata.json").read_text(encoding="utf-8"))
+        qrep = json.loads((FINAL_DIR / "quantile_coverage_report.json").read_text(encoding="utf-8"))
+
+        self.feature_cols: List[str] = list(meta["selected_features"])
+        self.val_cqr_delta: float = float(qrep["conformalized_cqr"]["val_cqr_delta"])
+
+        # 63 öznitelikli final üretim modelleri
+        self.huber_model = lgb.Booster(model_file=str(FINAL_DIR / "lgbm_huber_final.txt"))
+        self.q10_model = lgb.Booster(model_file=str(FINAL_DIR / "lgbm_q10.txt"))
+        self.q50_model = lgb.Booster(model_file=str(FINAL_DIR / "lgbm_q50.txt"))
+        self.q90_model = lgb.Booster(model_file=str(FINAL_DIR / "lgbm_q90.txt"))
+        self.explainer = shap.TreeExplainer(self.huber_model)
+
+        # Referans dağılımı (CSV veya Parquet)
+        ref_pq = REF_DIR / "reference_distribution_50m_7_20.parquet"
+        ref_csv = REF_DIR / "reference_distribution_50m_7_20.csv"
+        ref_df = pd.read_parquet(ref_pq) if ref_pq.is_file() else pd.read_csv(ref_csv)
+        self.ref_lookup: Dict[Tuple[str, int, str, int], Dict[str, Any]] = {}
+        for r in ref_df.to_dict("records"):
+            key = (str(r["cinsiyet"]), int(r["age_int"]), str(r["stil"]), int(r["mesafe"]))
+            self.ref_lookup[key] = r
+
+        # Aktif 14-17 Nisan 2027 Milli Takım Seçmesi baraj haritası
+        self.active_milli_map = load_active_milli_baraj_map(DB_PATH)
+
+        # Sporcu profil & son yarış özellik indeksi (lazy-loaded veya warm-up ile RAM'de)
+        self._athlete_latest_df: Optional[pd.DataFrame] = None
+        self._athlete_index: Dict[int, pd.DataFrame] = {}
+        self._load_athlete_index()
+
+    def _load_athlete_index(self) -> None:
+        feat_pq = FEAT_DIR / "features_50m_7_20_full.parquet"
+        if not feat_pq.is_file():
+            return
+        df = pd.read_parquet(feat_pq)
+        df = df.sort_values(["sporcu_id", "event_date", "result_id"])
+        self._athlete_latest_df = df
+        for aid, grp in df.groupby("sporcu_id", sort=False):
+            self._athlete_index[int(aid)] = grp
+
+    @classmethod
+    def get_instance(cls) -> "TyfPredictService":
+        if cls._instance is None:
+            with cls._lock:
+                if cls._instance is None:
+                    cls._instance = cls()
+        return cls._instance
+
+    @staticmethod
+    def _safe_round(val: Any, digits: int = 3) -> Optional[float]:
+        if val is None or pd.isna(val):
+            return None
+        fval = float(val)
+        return round(fval, digits) if np.isfinite(fval) else None
+
+    @staticmethod
+    def _latest_non_null(df: pd.DataFrame, col: str) -> Any:
+        if col not in df.columns or df.empty:
+            return None
+        s = df[col].dropna()
+        return s.iloc[-1] if not s.empty else None
+
+    @staticmethod
+    def _get_dq_rate_pct(sporcu_id: int, stil_sel: str, mesafe_sel: int) -> Optional[float]:
+        if not DB_PATH.is_file():
+            return None
+        db_uri = f"file:{DB_PATH.resolve()}?mode=ro"
+        conn = sqlite3.connect(db_uri, uri=True)
+        try:
+            q = (
+                "SELECT stil, zaman_kontrolu, sira, derece_saniye "
+                "FROM yaris_sonuclari WHERE sporcu_id = ? AND mesafe = ?"
+            )
+            rdf = pd.read_sql_query(q, conn, params=(int(sporcu_id), int(mesafe_sel)))
+        finally:
+            conn.close()
+        if rdf.empty:
+            return None
+        rdf["stil_n"] = rdf["stil"].apply(lambda s: map_stroke(s) if pd.notna(s) else None)
+        rdf = rdf[rdf["stil_n"] == stil_sel]
+        if rdf.empty:
+            return None
+        zk = rdf["zaman_kontrolu"].fillna("").astype(str).str.upper().str.strip()
+        sira_str = rdf["sira"].fillna("").astype(str).str.lower()
+        is_dq = zk.isin(["DSQ", "DISK"]) | sira_str.str.contains("disk", na=False)
+        is_valid_or_finished = (
+            zk.isin(["GEÇERLİ", "BERABERLİK", "DNF", "DSQ", "DISK", "TASNİF_DIŞI"])
+            | (pd.to_numeric(rdf["derece_saniye"], errors="coerce").fillna(0) > 0)
+        )
+        total_n = int((is_valid_or_finished | is_dq).sum())
+        if total_n <= 0:
+            return None
+        return round(100.0 * int(is_dq.sum()) / total_n, 1)
+
+    def _build_development_signals(
+        self,
+        ath_df: pd.DataFrame,
+        latest_row: pd.Series,
+        cinsiyet: str,
+        age_exact: float,
+        slope_12m: Any,
+        days_since_pb_val: Optional[int],
+    ) -> Dict[str, Any]:
+        c_norm = normalize_gender(cinsiyet) or str(cinsiyet).upper()
+        if c_norm == "F":
+            growth_window = 10.5 <= age_exact <= 13.5
+        else:
+            growth_window = 12.0 <= age_exact <= 15.5
+
+        growth_note: Optional[str] = None
+        if growth_window:
+            slope_neg = pd.notna(slope_12m) and float(slope_12m) < -0.10
+            pb_stale = days_since_pb_val is not None and days_since_pb_val > 240
+            if slope_neg or pb_stale:
+                growth_note = (
+                    "Hızlı fiziksel değişim ve boy/kas kütlesi artışına bağlı geçici koordinasyon "
+                    "dalgalanmaları veya performans platolarının sık görüldüğü bir yaş penceresindedir; "
+                    "bu dönemde teknik süreklilik ve düzenli yarış takibi öne çıkar."
+                )
+            else:
+                growth_note = (
+                    "Hızlı fiziksel gelişim penceresindedir; mevcut gelişim ivmesini korurken "
+                    "sakatlık önleyici temel antrenman ve teknik verimlilik önceliklidir."
+                )
+
+        r100_50 = latest_row.get("dayaniklilik_katsayisi_100_50")
+        if pd.isna(r100_50):
+            r100_50 = self._latest_non_null(ath_df, "dayaniklilik_katsayisi_100_50")
+        r200_100 = latest_row.get("dayaniklilik_katsayisi_200_100")
+        if pd.isna(r200_100):
+            r200_100 = self._latest_non_null(ath_df, "dayaniklilik_katsayisi_200_100")
+
+        return {
+            "growth_phase_window": bool(growth_window),
+            "growth_phase_note_tr": growth_note,
+            "endurance_ratio_100_50": self._safe_round(r100_50, 3),
+            "endurance_ratio_200_100": self._safe_round(r200_100, 3),
+            "club_environment_z": self._safe_round(latest_row.get("club_median_z_12m_prev"), 3),
+            "total_50m_races_all_branches": int(len(ath_df)),
+        }
+
+    def _build_branch_analysis(
+        self,
+        br_df: pd.DataFrame,
+        latest_row: pd.Series,
+        sporcu_id: int,
+        stil_sel: str,
+        mesafe_sel: int,
+        cur_best_sec: float,
+        days_since_pb_val: Optional[int],
+        slope_12m: Any,
+    ) -> Dict[str, Any]:
+        last3_med = (
+            round(float(br_df.tail(3)["derece_saniye"].median()), 2)
+            if not br_df.empty
+            else None
+        )
+        spread_5: Optional[float] = None
+        if len(br_df) >= 2:
+            s_val = float(br_df.tail(5)["derece_saniye"].std(ddof=1))
+            if np.isfinite(s_val):
+                spread_5 = round(s_val, 2)
+
+        z_vol = latest_row.get("z_volatilite_son_6")
+        cons_level: Optional[str] = None
+        cons_label: Optional[str] = None
+        cons_note: Optional[str] = None
+        if pd.notna(z_vol) and np.isfinite(float(z_vol)):
+            zv = float(z_vol)
+            if zv <= 0.15:
+                cons_level = "high"
+            elif zv <= 0.35:
+                cons_level = "medium"
+            else:
+                cons_level = "variable"
+        elif spread_5 is not None and cur_best_sec > 0:
+            cv = spread_5 / cur_best_sec
+            if cv <= 0.015:
+                cons_level = "high"
+            elif cv <= 0.035:
+                cons_level = "medium"
+            else:
+                cons_level = "variable"
+
+        if cons_level == "high":
+            cons_label = "Yüksek Tutarlılık"
+            cons_note = "Son yarışlarında kendi performans bandına çok yakın, istikrarlı dereceler üretiyor."
+        elif cons_level == "medium":
+            cons_label = "Orta Tutarlılık"
+            cons_note = "Son yarışlarında genel olarak dengeli bir seyir izlese de zaman zaman küçük dalgalanmalar görülüyor."
+        elif cons_level == "variable":
+            cons_label = "Değişken Seyir"
+            cons_note = (
+                "Yarıştan yarışa derece aralığı geniş seyrediyor; müsabaka rutini ve "
+                "yarış öncesi hazırlık standardı bu bandı daraltmaya yardımcı olabilir."
+            )
+
+        delta_big: Optional[float] = None
+        big_label: Optional[str] = None
+        if not br_df.empty and "musabaka_seviyesi_num" in br_df.columns and "z_perf_target" in br_df.columns:
+            big_mask = br_df["musabaka_seviyesi_num"].fillna(0) >= 1.0
+            norm_mask = br_df["musabaka_seviyesi_num"].fillna(0) == 0.0
+            if big_mask.any() and norm_mask.any():
+                big_med = float(br_df.loc[big_mask, "z_perf_target"].median())
+                norm_med = float(br_df.loc[norm_mask, "z_perf_target"].median())
+                if np.isfinite(big_med) and np.isfinite(norm_med):
+                    delta_big = round(big_med - norm_med, 3)
+                    if delta_big > 0.08:
+                        big_label = "Kritik Yarışlarda Yükselen"
+                    elif delta_big < -0.08:
+                        big_label = "Kritik Yarışlarda Baskı Altında"
+                    else:
+                        big_label = "Dengeli Müsabaka Tepkisi"
+
+        return {
+            "days_since_pb": days_since_pb_val,
+            "slope_z_12m": self._safe_round(slope_12m, 3),
+            "trend_r2": self._safe_round(latest_row.get("trend_r2"), 3),
+            "last_3_median_seconds": last3_med,
+            "branch_races_count": int(len(br_df)),
+            "consistency": {
+                "spread_sec_last5": spread_5,
+                "level": cons_level,
+                "label_tr": cons_label,
+                "note_tr": cons_note,
+            },
+            "big_meet_response": {
+                "delta_vs_normal_z": delta_big,
+                "label_tr": big_label,
+            },
+            "dq_rate_pct": self._get_dq_rate_pct(sporcu_id, stil_sel, mesafe_sel),
+            "field_strength_z": self._safe_round(latest_row.get("field_strength_median_z_prev"), 3),
+        }
+
+    @staticmethod
+    def _parse_branch(branch: str) -> Tuple[str, int]:
+        parts = str(branch).strip().lower().split("_")
+        return parts[0], int(parts[1])
+
+    def get_ref_cell(self, cinsiyet: str, age_int: int, branch: str) -> Optional[Dict[str, Any]]:
+        stil, mesafe = self._parse_branch(branch)
+        c_norm = normalize_gender(cinsiyet) or str(cinsiyet).upper()
+        age_c = int(np.clip(int(age_int), 7, 20))
+        return self.ref_lookup.get((c_norm, age_c, stil, mesafe))
+
+    def z_to_seconds(self, z: float, cinsiyet: str, age_int: int, branch: str) -> Optional[float]:
+        """Asimetrik ölçek kullanarak (z >= 0 -> scale_fast, z < 0 -> scale_slow) saniye dönüşümü yapar."""
+        cell = self.get_ref_cell(cinsiyet, age_int, branch)
+        if cell is None or not np.isfinite(z):
+            return None
+        mu = float(cell["median_log_perf"])
+        sc = float(cell["scale_fast"]) if z >= 0.0 else float(cell["scale_slow"])
+        lp = mu + float(z) * sc
+        return round(float(np.exp(-lp)), 2)
+
+    @staticmethod
+    def _format_shap_tr(feat_name: str, shap_val: float) -> str:
+        label = FEATURE_TR_LABELS.get(feat_name)
+        if not label:
+            label = "Performans geçmişi bağlamı"
+        direction = "yukarı (hızlı yöne)" if shap_val > 0 else "aşağı (yavaş yöne)"
+        return f"{label} tahmini {direction} çekiyor ({shap_val:+.2f} SD)."
+
+    def predict_pre_race(
+        self,
+        features: Dict[str, Any],
+        cinsiyet: str,
+        age_int: int,
+        branch: str,
+        include_shap: bool = True,
+    ) -> Dict[str, Any]:
+        row_dict = {col: features.get(col, np.nan) for col in self.feature_cols}
+        X_row = pd.DataFrame([row_dict], columns=self.feature_cols).astype(np.float64)
+
+        z_huber = float(self.huber_model.predict(X_row)[0])
+        q10 = float(self.q10_model.predict(X_row)[0])
+        q50 = float(self.q50_model.predict(X_row)[0])
+        q90 = float(self.q90_model.predict(X_row)[0])
+
+        z_cqr_low = min(q10, q90) - self.val_cqr_delta
+        z_cqr_high = max(q10, q90) + self.val_cqr_delta
+        z_p50 = float(np.clip(q50, z_cqr_low, z_cqr_high))
+
+        # Yüksek z -> düşük saniye
+        sec_p50 = self.z_to_seconds(z_p50, cinsiyet, age_int, branch)
+        sec_low = self.z_to_seconds(z_cqr_high, cinsiyet, age_int, branch)
+        sec_high = self.z_to_seconds(z_cqr_low, cinsiyet, age_int, branch)
+        band_w_sec = round(float(sec_high - sec_low), 2) if (sec_low is not None and sec_high is not None) else None
+
+        # Belirsizlik uyarı bayrağı (is_history_left_censored == 1 kesinlikle düşük güven uyarısı yapılmaz!)
+        tier_val = features.get("athlete_tier_prev", -1)
+        is_tier3 = (tier_val is None) or (not np.isfinite(tier_val)) or (float(tier_val) < 5.0)
+        prov_cov = features.get("province_coverage_tier", 2.0)
+        is_low_prov = (prov_cov is None) or (not np.isfinite(prov_cov)) or (float(prov_cov) < 2.0)
+        b_share = float(features.get("branch_share_12m") or 0.0) if np.isfinite(features.get("branch_share_12m") or np.nan) else 0.0
+        z_rel = float(features.get("z_rel_to_best_branch") or -99.0) if np.isfinite(features.get("z_rel_to_best_branch") or np.nan) else -99.0
+        is_dominant = (b_share >= 0.25) or (z_rel >= -0.5)
+
+        show_wide_badge = bool(is_tier3 or is_low_prov or (not is_dominant))
+        band_w_z = z_cqr_high - z_cqr_low
+        if show_wide_badge or band_w_z >= 1.5:
+            conf_label = "genis_belirsizlik"
+        elif band_w_z <= 1.0:
+            conf_label = "yuksek_tutarlilik"
+        else:
+            conf_label = "normal_bant"
+
+        base_ref_sec = self.z_to_seconds(0.0, cinsiyet, age_int, branch)
+        cell = self.get_ref_cell(cinsiyet, age_int, branch)
+
+        ui_explanations_tr: List[str] = []
+        factor_breakdown_seconds: List[Dict[str, Any]] = []
+        if include_shap:
+            sv = self.explainer.shap_values(X_row)[0]
+            top3 = np.argsort(np.abs(sv))[::-1][:3]
+            ui_explanations_tr = [self._format_shap_tr(self.feature_cols[j], float(sv[j])) for j in top3]
+
+            if cell is not None and sec_p50 is not None and np.isfinite(sec_p50):
+                sc = float(cell["scale_fast"]) if z_p50 >= 0.0 else float(cell["scale_slow"])
+                grouped: Dict[str, Dict[str, Any]] = {}
+                for j, fname in enumerate(self.feature_cols):
+                    sval = float(sv[j])
+                    if not np.isfinite(sval):
+                        continue
+                    # Yüksek z -> düşük saniye; dolayısıyla pozitif SHAP hızlandırır (negatif delta_seconds)
+                    d_sec = -sval * sc * float(sec_p50)
+                    grp_name = FEATURE_GROUP_MAP.get(fname, "Kulüp & Müsabaka Ortamı")
+                    entry = grouped.get(grp_name)
+                    if entry is None:
+                        grouped[grp_name] = {
+                            "delta_sum": d_sec,
+                            "top_feat": fname,
+                            "top_abs": abs(d_sec),
+                        }
+                    else:
+                        entry["delta_sum"] += d_sec
+                        if abs(d_sec) > entry["top_abs"]:
+                            entry["top_feat"] = fname
+                            entry["top_abs"] = abs(d_sec)
+
+                items: List[Dict[str, Any]] = []
+                for grp_name, info in grouped.items():
+                    d_round = round(float(info["delta_sum"]), 2)
+                    if d_round <= -0.01:
+                        direction = "faster"
+                    elif d_round >= 0.01:
+                        direction = "slower"
+                    else:
+                        direction = "neutral"
+                    detail_tr = FEATURE_TR_LABELS.get(info["top_feat"], "Performans geçmişi bağlamı")
+                    items.append({
+                        "label": grp_name,
+                        "delta_seconds": d_round,
+                        "direction": direction,
+                        "detail_tr": detail_tr,
+                    })
+                items.sort(key=lambda x: abs(float(x["delta_seconds"])), reverse=True)
+                non_zero = [it for it in items if abs(float(it["delta_seconds"])) >= 0.01]
+                factor_breakdown_seconds = (non_zero if len(non_zero) >= 4 else items)[:5]
+
+        return {
+            "z_huber": round(z_huber, 4),
+            "z_p50": round(z_p50, 4),
+            "z_cqr_low": round(z_cqr_low, 4),
+            "z_cqr_high": round(z_cqr_high, 4),
+            "base_reference_seconds": base_ref_sec,
+            "expected_seconds_p50": sec_p50,
+            "cqr_low_seconds_p10": sec_low,
+            "cqr_high_seconds_p90": sec_high,
+            "band_width_seconds": band_w_sec,
+            "confidence_label": conf_label,
+            "show_wide_uncertainty_badge": show_wide_badge,
+            "ui_explanations_tr": ui_explanations_tr,
+            "factor_breakdown_seconds": factor_breakdown_seconds,
+        }
+
+    def get_athlete_profile_card(self, sporcu_id: int, branch: Optional[str] = None, include_shap: bool = True) -> Optional[Dict[str, Any]]:
+        ath_df = self._athlete_index.get(int(sporcu_id))
+        if ath_df is None or ath_df.empty:
+            return None
+
+        # Baskın branşı bul (en çok yüzülen veya en yüksek z_perf olan branş)
+        br_stats = (
+            ath_df.groupby(["stil", "mesafe"], as_index=False)
+            .agg(n=("result_id", "count"), best_z=("z_perf_target", "max"))
+            .sort_values(["n", "best_z"], ascending=[False, False])
+        )
+        dom_row = br_stats.iloc[0]
+        dominant_branch = f"{dom_row['stil']}_{int(dom_row['mesafe'])}"
+
+        selected_branch = str(branch).strip().lower() if branch else dominant_branch
+        stil_sel, mesafe_sel = self._parse_branch(selected_branch)
+        br_df = ath_df[(ath_df["stil"] == stil_sel) & (ath_df["mesafe"] == mesafe_sel)]
+        latest_row = br_df.iloc[-1] if not br_df.empty else ath_df.iloc[-1]
+        if br_df.empty:
+            selected_branch = f"{latest_row['stil']}_{int(latest_row['mesafe'])}"
+            stil_sel, mesafe_sel = str(latest_row["stil"]), int(latest_row["mesafe"])
+
+        overall_latest = ath_df.iloc[-1]
+        cinsiyet = str(overall_latest["cinsiyet"])
+        age_int = int(overall_latest["age_int"])
+        age_exact = round(float(overall_latest["age_exact"]), 2)
+
+        tier_val = latest_row.get("athlete_tier_prev")
+        if pd.isna(tier_val):
+            athlete_tier = "tier_3_taban"
+        elif float(tier_val) >= 9.0:
+            athlete_tier = "tier_1_elit"
+        elif float(tier_val) >= 5.0:
+            athlete_tier = "tier_2_gelisen_rekabetci"
+        else:
+            athlete_tier = "tier_3_taban"
+
+        sp_end = latest_row.get("z_sprint_minus_endurance")
+        cur_best_sec = float(br_df["derece_saniye"].min()) if not br_df.empty else float(latest_row["derece_saniye"])
+
+        # Profil kartı KPI'ı için: seçili branştaki gerçek en hızlı saniye (cur_best_sec) tarihinden bugüne geçen gün
+        days_since_pb_val: Optional[int] = None
+        if not br_df.empty and "event_date" in br_df.columns:
+            pb_dates = pd.to_datetime(br_df.loc[br_df["derece_saniye"] <= cur_best_sec + 1e-9, "event_date"], errors="coerce").dropna()
+            if not pb_dates.empty:
+                latest_pb_dt = pb_dates.max().normalize()
+                days_since_pb_val = max(0, int((pd.Timestamp.today().normalize() - latest_pb_dt).days))
+        if days_since_pb_val is None:
+            days_pb = latest_row.get("days_since_pb")
+            days_since_pb_val = int(round(float(days_pb))) if pd.notna(days_pb) else None
+
+        slope_12m = latest_row.get("slope_z_12m")
+        dev_signals = self._build_development_signals(
+            ath_df=ath_df,
+            latest_row=latest_row,
+            cinsiyet=cinsiyet,
+            age_exact=age_exact,
+            slope_12m=slope_12m,
+            days_since_pb_val=days_since_pb_val,
+        )
+        branch_analysis = self._build_branch_analysis(
+            br_df=br_df,
+            latest_row=latest_row,
+            sporcu_id=int(sporcu_id),
+            stil_sel=stil_sel,
+            mesafe_sel=mesafe_sel,
+            cur_best_sec=cur_best_sec,
+            days_since_pb_val=days_since_pb_val,
+            slope_12m=slope_12m,
+        )
+        profile_block = {
+            "sporcu_id": int(sporcu_id),
+            "selected_branch": selected_branch,
+            "age_exact": age_exact,
+            "cinsiyet": cinsiyet,
+            "athlete_tier": athlete_tier,
+            "dominant_branch": dominant_branch,
+            "is_history_left_censored": bool(float(latest_row.get("is_history_left_censored") or 0.0) == 1.0),
+            "sprinter_endurance_score": round(float(sp_end), 3) if pd.notna(sp_end) else None,
+            "days_since_pb": days_since_pb_val,
+            "slope_z_12m": round(float(slope_12m), 3) if pd.notna(slope_12m) else None,
+            "total_races_count": int(len(ath_df)),
+            "development_signals": dev_signals,
+        }
+
+        # Hedef basamakları (goal_ladder): p25 -> p10 -> p05 -> p01 -> milli_takim
+        cell = self.get_ref_cell(cinsiyet, age_int, selected_branch)
+        goal_ladder: List[Dict[str, Any]] = []
+        if cell is not None:
+            for step_key, col_sec, src_str in (
+                ("p25", "p25", "reference_table"),
+                ("p10", "p10", "reference_table"),
+                ("p05", "p05", "reference_table"),
+                ("p01", "p01", str(cell.get("p01_source", "exact_p01"))),
+            ):
+                t_sec = round(float(cell[col_sec]), 2)
+                gap_sec = round(cur_best_sec - t_sec, 2)
+                goal_ladder.append({
+                    "step": step_key,
+                    "target_seconds": t_sec,
+                    "gap_seconds": gap_sec,
+                    "reached": bool(cur_best_sec <= t_sec),
+                    "source": src_str,
+                })
+
+            # Milli Takım basamağı: 14-17 Nisan 2027 Seçmesi öncelikli -> yoksa reference fallback
+            m_entry = self.active_milli_map.get((cinsiyet, stil_sel, mesafe_sel, age_int))
+            if m_entry is not None:
+                m_sec, _m_lp, m_src = m_entry
+                m_sec = round(float(m_sec), 2)
+            else:
+                m_sec = round(float(cell["milli_takim_sec"]), 2)
+                m_src = str(cell.get("milli_source", "top3_proxy"))
+                if m_src in ("official_katilim", "official_harcirah"):
+                    m_src = "top3_proxy"
+            goal_ladder.append({
+                "step": "milli_takim",
+                "target_seconds": m_sec,
+                "gap_seconds": round(cur_best_sec - m_sec, 2),
+                "reached": bool(cur_best_sec <= m_sec),
+                "source": m_src,
+                "baraj_event": "14-17 Nisan 2027 Seçmesi",
+            })
+
+            # Yavaştan hızlıya (target_seconds azalan) sırala ve ilk ulaşılmamış hedefi işaretle
+            goal_ladder.sort(key=lambda x: float(x["target_seconds"]), reverse=True)
+            next_assigned = False
+            for step_item in goal_ladder:
+                if not step_item["reached"] and not next_assigned:
+                    step_item["is_next_target"] = True
+                    next_assigned = True
+                else:
+                    step_item["is_next_target"] = False
+
+        # Bir sonraki yarış tahmini (son yarış özellikleriyle pre-race inference)
+        feat_dict = {col: latest_row.get(col, np.nan) for col in self.feature_cols}
+        # Raporlama / badge kontrolü için ek bağlam sütunları
+        feat_dict["province_coverage_tier"] = latest_row.get("province_coverage_tier", np.nan)
+        next_pred = self.predict_pre_race(
+            feat_dict, cinsiyet=cinsiyet, age_int=age_int, branch=selected_branch, include_shap=include_shap
+        )
+
+        return {
+            "profile": profile_block,
+            "current_best_seconds": round(cur_best_sec, 2),
+            "branch_analysis": branch_analysis,
+            "goal_ladder": goal_ladder,
+            "next_race_prediction": next_pred,
+        }

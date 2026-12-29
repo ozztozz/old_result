@@ -1,0 +1,470 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:swim_mobile_app/core/theme/app_theme.dart';
+import 'package:swim_mobile_app/data/models/athlete_profile_card_model.dart';
+import 'package:swim_mobile_app/features/athletes/widgets/athlete_perf_card.dart';
+
+void main() {
+  group('AthleteProfileCard.fromJson', () {
+    test('sorts goal_ladder descending (slowest -> fastest) for Cagan 1169', () {
+      final json1169 = <String, dynamic>{
+        'profile': {
+          'sporcu_id': 1169,
+          'selected_branch': 'free_400',
+          'age_exact': 14.92,
+          'cinsiyet': 'M',
+          'athlete_tier': 'tier_2_gelisen_rekabetci',
+          'dominant_branch': 'free_400',
+          'is_history_left_censored': true,
+          'sprinter_endurance_score': -0.053,
+          'days_since_pb': 220,
+          'slope_z_12m': -0.18,
+          'total_races_count': 97,
+        },
+        'current_best_seconds': 296.56,
+        // İstemci sıralamasını test etmek için karışık sırada verildi
+        'goal_ladder': [
+          {
+            'step': 'p01',
+            'target_seconds': 248.02,
+            'gap_seconds': 48.54,
+            'reached': false,
+            'source': 'exact_p01',
+            'is_next_target': false,
+          },
+          {
+            'step': 'p25',
+            'target_seconds': 268.31,
+            'gap_seconds': 28.25,
+            'reached': false,
+            'source': 'reference_table',
+            'is_next_target': false,
+          },
+          {
+            'step': 'milli_takim',
+            'target_seconds': 275.06,
+            'gap_seconds': 21.5,
+            'reached': false,
+            'source': 'official_katilim',
+            'baraj_event': '14-17 Nisan 2027 Seçmesi',
+            'is_next_target': true,
+          },
+          {
+            'step': 'p05',
+            'target_seconds': 255.0,
+            'gap_seconds': 41.56,
+            'reached': false,
+            'source': 'reference_table',
+            'is_next_target': false,
+          },
+          {
+            'step': 'p10',
+            'target_seconds': 259.47,
+            'gap_seconds': 37.09,
+            'reached': false,
+            'source': 'reference_table',
+            'is_next_target': false,
+          },
+        ],
+        'next_race_prediction': {
+          'z_huber': -0.0329,
+          'z_p50': 0.0078,
+          'z_cqr_low': -0.4305,
+          'z_cqr_high': 0.4048,
+          'expected_seconds_p50': 280.19,
+          'cqr_low_seconds_p10': 273.05,
+          'cqr_high_seconds_p90': 292.11,
+          'band_width_seconds': 19.06,
+          'confidence_label': 'yuksek_tutarlilik',
+          'show_wide_uncertainty_badge': false,
+          'ui_explanations_tr': [
+            'Tarihsel en iyi derecesi (PB) tahmini yukarı (hızlı yöne) çekiyor (+0.45 SD).',
+          ],
+        },
+      };
+
+      final card = AthleteProfileCard.fromJson(json1169);
+
+      expect(card.profile.sporcuId, 1169);
+      expect(card.profile.isHistoryLeftCensored, isTrue);
+      expect(card.profile.tierLabelTr, 'Gelişen Rekabetçi');
+      expect(card.profile.genderLabelTr, 'Erkek');
+      expect(card.profile.isSelectedDominant, isTrue);
+      expect(card.profile.enduranceProfileLabel, 'Dengeli Profil');
+      expect(card.profile.daysSincePb, 220);
+      expect(card.profile.daysSincePbLabel, '220 gün önce');
+      expect(card.profile.slopeZ12m, -0.18);
+      expect(card.profile.trendLabelTr, '↓ Toparlanma');
+      expect(card.profile.totalRacesCount, 97);
+      expect(card.nextRacePrediction.showWideUncertaintyBadge, isFalse);
+      expect(
+        card.goalLadder.map((e) => e.targetSeconds).toList(),
+        [275.06, 268.31, 259.47, 255.0, 248.02],
+      );
+      expect(
+        card.goalLadder.first.displayLabel,
+        'Milli Takım Seçme (Katılım Barajı)',
+      );
+      expect(card.goalLadder.first.isNextTarget, isTrue);
+    });
+
+    test('parses tier_3_taban with showWideUncertaintyBadge true', () {
+      final jsonTier3 = <String, dynamic>{
+        'profile': {
+          'sporcu_id': 48,
+          'selected_branch': 'back_50',
+          'age_exact': 8.35,
+          'cinsiyet': 'F',
+          'athlete_tier': 'tier_3_taban',
+          'dominant_branch': 'back_50',
+          'is_history_left_censored': false,
+          'sprinter_endurance_score': null,
+        },
+        'current_best_seconds': 63.55,
+        'goal_ladder': [
+          {
+            'step': 'milli_takim',
+            'target_seconds': 35.77,
+            'gap_seconds': 27.78,
+            'reached': false,
+            'source': 'top3_proxy',
+            'baraj_event': '14-17 Nisan 2027 Seçmesi',
+            'is_next_target': false,
+          },
+        ],
+        'next_race_prediction': {
+          'z_huber': -0.3918,
+          'z_p50': -0.4037,
+          'z_cqr_low': -1.7428,
+          'z_cqr_high': 0.5478,
+          'expected_seconds_p50': 65.89,
+          'cqr_low_seconds_p10': 56.59,
+          'cqr_high_seconds_p90': 83.54,
+          'band_width_seconds': 26.95,
+          'confidence_label': 'genis_belirsizlik',
+          'show_wide_uncertainty_badge': true,
+          'ui_explanations_tr': [
+            'Uzun süreli geçmiş veri derinliği tahmini aşağı (yavaş yöne) çekiyor (-0.11 SD).',
+          ],
+        },
+      };
+
+      final card = AthleteProfileCard.fromJson(jsonTier3);
+      expect(card.profile.athleteTier, 'tier_3_taban');
+      expect(card.nextRacePrediction.showWideUncertaintyBadge, isTrue);
+      expect(card.goalLadder.first.displayLabel, 'Milli Takım Bandı');
+    });
+
+    testWidgets(
+      'renders static profile above branch chips, dynamic analysis below, and hides gender pill',
+      (tester) async {
+        final card = AthleteProfileCard.fromJson(<String, dynamic>{
+          'profile': {
+            'sporcu_id': 1169,
+            'selected_branch': 'free_400',
+            'age_exact': 14.92,
+            'cinsiyet': 'M',
+            'athlete_tier': 'tier_2_gelisen_rekabetci',
+            'dominant_branch': 'free_400',
+            'is_history_left_censored': true,
+            'sprinter_endurance_score': -0.053,
+            'days_since_pb': 220,
+            'slope_z_12m': -1.785,
+            'total_races_count': 97,
+          },
+          'current_best_seconds': 296.56,
+          'goal_ladder': [
+            {
+              'step': 'milli_takim',
+              'target_seconds': 275.06,
+              'gap_seconds': 21.5,
+              'reached': false,
+              'source': 'official_katilim',
+              'baraj_event': '14-17 Nisan 2027 Seçmesi',
+              'is_next_target': true,
+            },
+          ],
+          'next_race_prediction': {
+            'z_huber': -0.0329,
+            'z_p50': 0.0078,
+            'z_cqr_low': -0.4305,
+            'z_cqr_high': 0.4048,
+            'expected_seconds_p50': 280.19,
+            'cqr_low_seconds_p10': 273.05,
+            'cqr_high_seconds_p90': 292.11,
+            'band_width_seconds': 19.06,
+            'confidence_label': 'yuksek_tutarlilik',
+            'show_wide_uncertainty_badge': false,
+            'ui_explanations_tr': [
+              'Tarihsel en iyi derecesi (PB) tahmini yukarı (hızlı yöne) çekiyor (+0.45 SD).',
+            ],
+          },
+        });
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light(),
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: AthletePerfCard(
+                  card: card,
+                  availableBranches: const ['free_400', 'free_50'],
+                  selectedBranch: 'free_400',
+                  onBranchChanged: (_) {},
+                ),
+              ),
+            ),
+          ),
+        );
+
+        // Cinsiyet rozeti kesinlikle gösterilmemeli
+        expect(find.text('Erkek'), findsNothing);
+        expect(find.text('Kız'), findsNothing);
+
+        // Üst (sabit) blok elemanları
+        final ageFinder = find.text('14.9 Yaş');
+        final tierFinder = find.text('Gelişen Rekabetçi');
+        final domFinder = find.text('Baskın: 400m Serbest');
+        final endFinder = find.text('Dengeli Profil');
+        expect(ageFinder, findsOneWidget);
+        expect(tierFinder, findsOneWidget);
+        expect(domFinder, findsOneWidget);
+        expect(endFinder, findsOneWidget);
+
+        // Branş çipi
+        final chipFinder = find.text('50m Serbest');
+        expect(chipFinder, findsOneWidget);
+
+        // Alt (dinamik) blok elemanları
+        final dynHeaderFinder = find.text('400m Serbest • Güncel PB: 4:56.56');
+        final kpiPbFinder = find.text('220 gün önce');
+        final predFinder = find.text('Sıradaki Yarış Tahmini (50m)');
+        expect(dynHeaderFinder, findsOneWidget);
+        expect(kpiPbFinder, findsOneWidget);
+        expect(predFinder, findsOneWidget);
+
+        // Sıra kontrolü: Üst blok < Branş Çipi < Alt blok
+        final topBlockY = tester.getTopLeft(ageFinder).dy;
+        final enduranceY = tester.getTopLeft(endFinder).dy;
+        final chipY = tester.getTopLeft(chipFinder).dy;
+        final dynY = tester.getTopLeft(dynHeaderFinder).dy;
+        final predY = tester.getTopLeft(predFinder).dy;
+
+        expect(topBlockY, lessThan(chipY));
+        expect(enduranceY, lessThan(chipY));
+        expect(chipY, lessThan(dynY));
+        expect(dynY, lessThan(predY));
+      },
+    );
+
+    test('buildGeneralProfileSummaryTr and buildBranchInsightTr differentiate distances and avoid typos', () {
+      Map<String, dynamic> makeJson({
+        required String branch,
+        required double curBest,
+        required double p50,
+        double? slope,
+        int? daysPb,
+        bool wide = false,
+      }) =>
+          <String, dynamic>{
+            'profile': {
+              'sporcu_id': 1169,
+              'selected_branch': branch,
+              'age_exact': 14.92,
+              'cinsiyet': 'M',
+              'athlete_tier': 'tier_2_gelisen_rekabetci',
+              'dominant_branch': 'free_400',
+              'is_history_left_censored': true,
+              'sprinter_endurance_score': -0.053,
+              'days_since_pb': daysPb,
+              'slope_z_12m': slope,
+              'total_races_count': 97,
+            },
+            'current_best_seconds': curBest,
+            'goal_ladder': [
+              {
+                'step': 'milli_takim',
+                'target_seconds': 275.06,
+                'gap_seconds': 21.5,
+                'reached': false,
+                'source': 'official_katilim',
+                'baraj_event': '14-17 Nisan 2027 Seçmesi',
+                'is_next_target': true,
+              },
+            ],
+            'next_race_prediction': {
+              'z_huber': 0.0,
+              'z_p50': 0.0,
+              'z_cqr_low': -0.4,
+              'z_cqr_high': 0.4,
+              'expected_seconds_p50': p50,
+              'cqr_low_seconds_p10': p50 - 3.0,
+              'cqr_high_seconds_p90': p50 + 3.0,
+              'band_width_seconds': 6.0,
+              'confidence_label': wide ? 'genis_belirsizlik' : 'yuksek_tutarlilik',
+              'show_wide_uncertainty_badge': wide,
+              'ui_explanations_tr': [],
+            },
+          };
+
+      final c400 = AthleteProfileCard.fromJson(
+        makeJson(branch: 'free_400', curBest: 296.56, p50: 280.19, slope: 0.42, daysPb: 220),
+      );
+      final gen = c400.buildGeneralProfileSummaryTr();
+      final ins400 = c400.buildBranchInsightTr();
+
+      expect(gen, contains('dengeli bir mesafe profiline sahip'));
+      expect(gen.contains('dengeli profil bir profile'), isFalse);
+      expect(gen.contains('Erkek'), isFalse);
+      expect(ins400, contains('Sporcunun ana branşı olan 400m Serbest'));
+      expect(ins400, contains('Orta mesafede hız–dayanıklılık dengesi'));
+      expect(ins400, contains('en iyi derecesinin 16.37 sn altına (4:40.19)'));
+
+      final c50 = AthleteProfileCard.fromJson(
+        makeJson(branch: 'free_50', curBest: 28.79, p50: 28.70, slope: -0.25, daysPb: 310),
+      );
+      final ins50 = c50.buildBranchInsightTr();
+      expect(ins50, contains('destekleyici bir branş niteliğinde'));
+      expect(ins50, contains('Sürat branşlarında çıkış, dönüş'));
+
+      final c800 = AthleteProfileCard.fromJson(
+        makeJson(branch: 'free_800', curBest: 603.10, p50: 607.34, slope: 0.0, daysPb: 100, wide: true),
+      );
+      final ins800 = c800.buildBranchInsightTr();
+      expect(ins800, contains('Uzun mesafede aerobik kapasite'));
+      expect(ins800, contains('tahmin aralığı geniş tutuluyor'));
+
+      // ignore: avoid_print
+      print('GEN_1169: $gen');
+      // ignore: avoid_print
+      print('INS_400: $ins400');
+      // ignore: avoid_print
+      print('INS_50: $ins50');
+    });
+
+    test('parses development_signals and branch_analysis', () {
+      final json = <String, dynamic>{
+        'profile': {
+          'sporcu_id': 1169,
+          'selected_branch': 'free_50',
+          'age_exact': 14.92,
+          'cinsiyet': 'M',
+          'athlete_tier': 'tier_2_gelisen_rekabetci',
+          'dominant_branch': 'free_400',
+          'is_history_left_censored': true,
+          'sprinter_endurance_score': 0.073,
+          'days_since_pb': 28,
+          'slope_z_12m': -2.634,
+          'total_races_count': 97,
+          'development_signals': {
+            'growth_phase_window': true,
+            'growth_phase_note_tr': 'Hızlı fiziksel değişim penceresindedir.',
+            'endurance_ratio_100_50': 1.05,
+            'endurance_ratio_200_100': 1.151,
+            'club_environment_z': -0.204,
+            'total_50m_races_all_branches': 97,
+          },
+        },
+        'current_best_seconds': 28.79,
+        'branch_analysis': {
+          'days_since_pb': 28,
+          'slope_z_12m': -2.634,
+          'trend_r2': 1.0,
+          'last_3_median_seconds': 29.27,
+          'branch_races_count': 13,
+          'consistency': {
+            'spread_sec_last5': 1.45,
+            'level': 'high',
+            'label_tr': 'Yüksek Tutarlılık',
+            'note_tr': 'Son yarışlarında kendi performans bandına çok yakın.',
+          },
+          'big_meet_response': {
+            'delta_vs_normal_z': 0.292,
+            'label_tr': 'Kritik Yarışlarda Yükselen',
+          },
+          'dq_rate_pct': 0.0,
+          'field_strength_z': null,
+        },
+        'goal_ladder': [],
+        'next_race_prediction': {
+          'z_huber': 0.3732,
+          'z_p50': 0.3195,
+          'z_cqr_low': -0.002,
+          'z_cqr_high': 0.6445,
+          'expected_seconds_p50': 28.58,
+          'cqr_low_seconds_p10': 27.74,
+          'cqr_high_seconds_p90': 29.44,
+          'band_width_seconds': 1.7,
+          'confidence_label': 'yuksek_tutarlilik',
+          'show_wide_uncertainty_badge': false,
+          'ui_explanations_tr': [],
+        },
+      };
+
+      final card = AthleteProfileCard.fromJson(json);
+      expect(card.profile.developmentSignals, isNotNull);
+      expect(card.profile.developmentSignals!.growthPhaseWindow, isTrue);
+      expect(card.profile.developmentSignals!.enduranceRatio10050, 1.05);
+      expect(card.profile.developmentSignals!.clubEnvironmentZ, -0.204);
+      expect(card.branchAnalysis, isNotNull);
+      expect(card.branchAnalysis!.trendR2, 1.0);
+      expect(card.branchAnalysis!.last3MedianSeconds, 29.27);
+      expect(card.branchAnalysis!.consistency?.labelTr, 'Yüksek Tutarlılık');
+      expect(card.branchAnalysis!.bigMeetResponse?.deltaVsNormalZ, 0.292);
+      expect(card.branchAnalysis!.dqRatePct, 0.0);
+      expect(card.branchAnalysis!.fieldStrengthZ, isNull);
+    });
+
+    test('parses base_reference_seconds and factor_breakdown_seconds', () {
+      final json = <String, dynamic>{
+        'profile': {
+          'sporcu_id': 1169,
+          'selected_branch': 'free_50',
+          'age_exact': 14.92,
+          'cinsiyet': 'M',
+          'athlete_tier': 'tier_2_gelisen_rekabetci',
+          'dominant_branch': 'free_400',
+          'is_history_left_censored': true,
+        },
+        'current_best_seconds': 28.79,
+        'goal_ladder': [],
+        'next_race_prediction': {
+          'z_huber': 0.3732,
+          'z_p50': 0.3195,
+          'z_cqr_low': -0.002,
+          'z_cqr_high': 0.6445,
+          'base_reference_seconds': 29.43,
+          'expected_seconds_p50': 28.58,
+          'cqr_low_seconds_p10': 27.74,
+          'cqr_high_seconds_p90': 29.44,
+          'band_width_seconds': 1.7,
+          'confidence_label': 'yuksek_tutarlilik',
+          'show_wide_uncertainty_badge': false,
+          'ui_explanations_tr': [],
+          'factor_breakdown_seconds': [
+            {
+              'label': 'Kişisel En İyi Derece (PB)',
+              'delta_seconds': -0.95,
+              'direction': 'faster',
+              'detail_tr': 'Tarihsel en iyi derecesi (PB)',
+            },
+            {
+              'label': 'Yaş Gelişimi',
+              'delta_seconds': 0.16,
+              'direction': 'slower',
+              'detail_tr': 'Yaş ve biyolojik gelişim eğrisi',
+            },
+          ],
+        },
+      };
+
+      final card = AthleteProfileCard.fromJson(json);
+      expect(card.nextRacePrediction.baseReferenceSeconds, 29.43);
+      expect(card.nextRacePrediction.factorBreakdownSeconds, hasLength(2));
+      expect(card.nextRacePrediction.factorBreakdownSeconds.first.direction, 'faster');
+      expect(card.nextRacePrediction.factorBreakdownSeconds.first.deltaSeconds, -0.95);
+      expect(card.nextRacePrediction.factorBreakdownSeconds.last.direction, 'slower');
+      expect(card.nextRacePrediction.factorBreakdownSeconds.last.deltaSeconds, 0.16);
+    });
+  });
+}
