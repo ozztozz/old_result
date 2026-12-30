@@ -833,22 +833,33 @@ def get_athlete_baraj_targets(request, athlete_id: int):
 @cache_api_response(300, http_max_age=30)
 def get_athlete_profile_card(request, athlete_id: int):
     """
-    TyfPredictService üzerinden sporcunun Hedef Basamakları (goal_ladder)
+    İzole yuzme-ml servisi (127.0.0.1:8002) üzerinden sporcunun Hedef Basamakları (goal_ladder)
     ve bir sonraki yarış tahmini + CQR bandı + Türkçe SHAP açıklamalarını döner.
     """
-    import sys
-    from pathlib import Path
-    repo_root = str(Path(__file__).resolve().parent.parent.parent)
-    if repo_root not in sys.path:
-        sys.path.insert(0, repo_root)
-    from tyf_perf_engine.services.predict_service import TyfPredictService
+    import json
+    import urllib.error
+    import urllib.parse
+    import urllib.request
 
+    params = {}
     branch = request.GET.get('branch') or None
-    include_shap = str(request.GET.get('shap', '1')).strip().lower() not in ('0', 'false', 'no')
-    svc = TyfPredictService.get_instance()
-    card = svc.get_athlete_profile_card(int(athlete_id), branch=branch, include_shap=include_shap)
-    if card is None:
-        return api_error('not_found', 'Sporcu için 50m (7-20 yaş) performans kaydı bulunamadı', status=404)
-    return api_response(card, request=request, cache_seconds=30)
+    if branch:
+        params['branch'] = branch
+    shap_param = request.GET.get('shap')
+    if shap_param is not None:
+        params['shap'] = shap_param
+
+    qs = f"?{urllib.parse.urlencode(params)}" if params else ""
+    url = f"http://127.0.0.1:8002/profile-card/{int(athlete_id)}{qs}"
+    try:
+        with urllib.request.urlopen(url, timeout=10.0) as resp:
+            card = json.loads(resp.read().decode('utf-8'))
+        return api_response(card, request=request, cache_seconds=30)
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            return api_error('not_found', 'Sporcu için 50m (7-20 yaş) performans kaydı bulunamadı', status=404)
+        return api_error('ml_service_error', f'Tahmin servisi hatası ({exc.code})', status=502)
+    except (urllib.error.URLError, TimeoutError, OSError):
+        return api_error('ml_service_unavailable', 'Tahmin servisi şu anda yanıt vermiyor', status=503)
 
 

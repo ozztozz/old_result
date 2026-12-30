@@ -15,6 +15,7 @@ Kurallar:
 from __future__ import annotations
 
 import json
+import math
 import sqlite3
 import threading
 from pathlib import Path
@@ -27,14 +28,26 @@ import shap
 
 from ..features.base_loader import map_stroke, normalize_gender
 from ..features.config import DB_PATH, OLYMPIC_EVENTS, REF_DIR, ROOT_DIR
+from .tier_classifier import classify_tier_from_z, get_next_tier_goal
 
 FEAT_DIR = ROOT_DIR / "output" / "features"
 FINAL_DIR = ROOT_DIR / "output" / "models" / "final"
 V3_DIR = ROOT_DIR / "tyf_perf_engine" / "artifacts" / "v3"
+V4_DIR = ROOT_DIR / "tyf_perf_engine" / "artifacts" / "v4"
 V3_EXTRA_COLS: List[str] = [
     "peer_first_time_delta_z",
     "is_first_attempt_in_branch",
     "is_major_meet",
+]
+SAME_BRANCH_Z_COLS: List[str] = [
+    "son_3_medyan",
+    "pb_z_12m",
+    "pb_z_24m",
+    "pb_z_observed_history",
+    "top3_mean_z_prev",
+    "club_median_z_12m_prev",
+    "province_median_z_12m_prev",
+    "field_strength_median_z_prev",
 ]
 IM_RATIO_400_BY_AGE: Dict[str, float] = {
     "<12": 1.0877,
@@ -300,13 +313,13 @@ class TyfPredictService:
         meta = json.loads((FINAL_DIR / "best_model_metadata.json").read_text(encoding="utf-8"))
 
         self.feature_cols: List[str] = list(meta["selected_features"]) + V3_EXTRA_COLS
-        self.val_cqr_delta: float = 0.04436
+        self.val_cqr_delta: float = 0.05404
 
-        # 66 öznitelikli v3 üretim modelleri (v2 dosyaları rollback için korunur)
-        self.huber_model = lgb.Booster(model_file=str(V3_DIR / "lgbm_huber_v3.txt"))
-        self.q10_model = lgb.Booster(model_file=str(V3_DIR / "lgbm_q10_v3.txt"))
-        self.q50_model = lgb.Booster(model_file=str(V3_DIR / "lgbm_q50_v3.txt"))
-        self.q90_model = lgb.Booster(model_file=str(V3_DIR / "lgbm_q90_v3.txt"))
+        # 66 öznitelikli v4 (z_adj) üretim modelleri (v3 dosyaları rollback için korunur)
+        self.huber_model = lgb.Booster(model_file=str(V4_DIR / "lgbm_huber_v4.txt"))
+        self.q10_model = lgb.Booster(model_file=str(V4_DIR / "lgbm_q10_v4.txt"))
+        self.q50_model = lgb.Booster(model_file=str(V4_DIR / "lgbm_q50_v4.txt"))
+        self.q90_model = lgb.Booster(model_file=str(V4_DIR / "lgbm_q90_v4.txt"))
         self.explainer = shap.TreeExplainer(self.huber_model)
 
         lut_path = V3_DIR / "peer_first_time_delta_z_lut.json"
@@ -316,13 +329,44 @@ class TyfPredictService:
             else {}
         )
 
-        # Referans dağılımı (CSV veya Parquet)
-        ref_pq = REF_DIR / "reference_distribution_50m_7_20.parquet"
-        ref_csv = REF_DIR / "reference_distribution_50m_7_20.csv"
-        ref_df = pd.read_parquet(ref_pq) if ref_pq.is_file() else pd.read_csv(ref_csv)
+        # Yaş bandı bazlı seçilim ofsetleri (z_adj_age) ve genel (11-18) ofsetler
+        ab_pq = V4_DIR / "selection_bias_offset_ageband.parquet"
+        self.ageband_offset_map: Dict[Tuple[str, str, int], float] = {}
+        if ab_pq.is_file():
+            for r in pd.read_parquet(ab_pq).itertuples(index=False):
+                self.ageband_offset_map[(str(r.age_band), str(r.stil), int(r.mesafe))] = float(r.shrunk_offset)
+
+        gl_pq = V4_DIR / "selection_bias_offset_table.parquet"
+        self.global_offset_map: Dict[Tuple[str, int], float] = {}
+        if gl_pq.is_file():
+            for r in pd.read_parquet(gl_pq).itertuples(index=False):
+                self.global_offset_map[(str(r.stil), int(r.mesafe))] = float(r.median_paired_diff)
+
+        # v3_adj Referans dağılımı (+ fallback milli_takim_sec için eski referans)
+        ref_v1_pq = REF_DIR / "reference_distribution_50m_7_20.parquet"
+        ref_v1_csv = REF_DIR / "reference_distribution_50m_7_20.csv"
+        ref_v1_df = pd.read_parquet(ref_v1_pq) if ref_v1_pq.is_file() else pd.read_csv(ref_v1_csv)
+        v1_milli_map: Dict[Tuple[str, int, str, int], Tuple[Any, Any]] = {}
+        for r in ref_v1_df.to_dict("records"):
+            k1 = (str(r["cinsiyet"]), int(r["age_int"]), str(r["stil"]), int(r["mesafe"]))
+            v1_milli_map[k1] = (r.get("milli_takim_sec"), r.get("milli_source", "top3_proxy"))
+
+        ref_adj_pq = V4_DIR / "reference_distribution_50m_7_20_v3_adj.parquet"
+        ref_df = pd.read_parquet(ref_adj_pq) if ref_adj_pq.is_file() else ref_v1_df
         self.ref_lookup: Dict[Tuple[str, int, str, int], Dict[str, Any]] = {}
         for r in ref_df.to_dict("records"):
             key = (str(r["cinsiyet"]), int(r["age_int"]), str(r["stil"]), int(r["mesafe"]))
+            if "median_log_perf" not in r and "mu_log_perf" in r:
+                r["median_log_perf"] = r["mu_log_perf"]
+            for base_k, sec_k in (("p25", "p25_sec"), ("p10", "p10_sec"), ("p05", "p05_sec"), ("p01", "p01_sec")):
+                if base_k not in r and sec_k in r:
+                    r[base_k] = r[sec_k]
+            if "milli_takim_sec" not in r:
+                m_sec_fb, m_src_fb = v1_milli_map.get(key, (None, "top3_proxy"))
+                if m_sec_fb is None and "top3_mean_log_perf" in r and pd.notna(r["top3_mean_log_perf"]):
+                    m_sec_fb = round(float(np.exp(-float(r["top3_mean_log_perf"]))), 2)
+                r["milli_takim_sec"] = m_sec_fb
+                r["milli_source"] = m_src_fb
             self.ref_lookup[key] = r
 
         # Aktif 14-17 Nisan 2027 Milli Takım Seçmesi baraj haritası & sporcu doğum yılları
@@ -550,14 +594,17 @@ class TyfPredictService:
         age_c = int(np.clip(int(age_int), 7, 20))
         return self.ref_lookup.get((c_norm, age_c, stil, mesafe))
 
-    def z_to_seconds(self, z: float, cinsiyet: str, age_int: int, branch: str) -> Optional[float]:
+    def z_to_seconds(self, z: float, cinsiyet: str, age_int: int, branch: str, is_adjusted_z: bool = True) -> Optional[float]:
         """Asimetrik ölçek kullanarak (z >= 0 -> scale_fast, z < 0 -> scale_slow) saniye dönüşümü yapar."""
         cell = self.get_ref_cell(cinsiyet, age_int, branch)
         if cell is None or not np.isfinite(z):
             return None
+        z_raw = float(z)
+        if is_adjusted_z:
+            z_raw += float(cell.get("selection_bias_offset", 0.0) or 0.0)
         mu = float(cell["median_log_perf"])
-        sc = float(cell["scale_fast"]) if z >= 0.0 else float(cell["scale_slow"])
-        lp = mu + float(z) * sc
+        sc = float(cell["scale_fast"]) if z_raw >= 0.0 else float(cell["scale_slow"])
+        lp = mu + z_raw * sc
         return round(float(np.exp(-lp)), 2)
 
     @staticmethod
@@ -612,15 +659,26 @@ class TyfPredictService:
         else:
             conf_label = "normal_bant"
 
-        base_ref_sec = self.z_to_seconds(0.0, cinsiyet, age_int, branch)
+        base_ref_sec = self.z_to_seconds(0.0, cinsiyet, age_int, branch, is_adjusted_z=False)
         cell = self.get_ref_cell(cinsiyet, age_int, branch)
 
         ui_explanations_tr: List[str] = []
+        top_shap_factors: List[Dict[str, Any]] = []
         factor_breakdown_seconds: List[Dict[str, Any]] = []
         if include_shap:
             sv = self.explainer.shap_values(X_row)[0]
             top3 = np.argsort(np.abs(sv))[::-1][:3]
             ui_explanations_tr = [self._format_shap_tr(self.feature_cols[j], float(sv[j])) for j in top3]
+            for j in top3:
+                fname = self.feature_cols[j]
+                sval = float(sv[j])
+                short_lbl = FEATURE_TR_LABELS.get(fname, "Performans geçmişi")
+                top_shap_factors.append({
+                    "feature": fname,
+                    "label": short_lbl,
+                    "shap_z": round(sval, 2),
+                    "direction": "faster" if sval >= 0.0 else "slower",
+                })
 
             if cell is not None and sec_p50 is not None and np.isfinite(sec_p50):
                 sc = float(cell["scale_fast"]) if z_p50 >= 0.0 else float(cell["scale_slow"])
@@ -678,6 +736,7 @@ class TyfPredictService:
             "confidence_label": conf_label,
             "show_wide_uncertainty_badge": show_wide_badge,
             "ui_explanations_tr": ui_explanations_tr,
+            "top_shap_factors": top_shap_factors,
             "factor_breakdown_seconds": factor_breakdown_seconds,
         }
 
@@ -827,54 +886,99 @@ class TyfPredictService:
         age_exact = round(float(overall_latest["age_exact"]), 2)
 
         # Resmi 50m yarışlarını son_yaris_tarihi - 365 gün ile recent_rows / career_rows olarak ayır
-        career_rows = ath_df
-        event_dates = pd.to_datetime(ath_df["event_date"], errors="coerce")
+        # ve dominant_branch + _compute_endurance_window öncesi z_adj_age uygula
+        ath_adj = ath_df.copy()
+        if self.ageband_offset_map or self.global_offset_map:
+            age_ints = pd.to_numeric(ath_adj["age_int"], errors="coerce").fillna(age_int).astype(int)
+            offs_age = []
+            for ai, st_r, d_r in zip(age_ints, ath_adj["stil"], ath_adj["mesafe"]):
+                ab = "11-12" if ai <= 12 else ("13-14" if ai <= 14 else ("15-16" if ai <= 16 else "17+"))
+                st_s, d_i = str(st_r), int(d_r)
+                off_v = self.ageband_offset_map.get((ab, st_s, d_i), self.global_offset_map.get((st_s, d_i), 0.0))
+                offs_age.append(off_v)
+            ath_adj["z_perf_target"] = pd.to_numeric(ath_adj["z_perf_target"], errors="coerce") - np.array(offs_age, dtype=float)
+
+        career_rows = ath_adj
+        event_dates = pd.to_datetime(ath_adj["event_date"], errors="coerce")
         max_dt = event_dates.max()
         if pd.notna(max_dt):
-            recent_rows = ath_df[event_dates >= (max_dt - pd.Timedelta(days=365))]
+            recent_rows_3m = ath_adj[event_dates >= (max_dt - pd.Timedelta(days=90))]
+            recent_rows_6m = ath_adj[event_dates >= (max_dt - pd.Timedelta(days=180))]
+            recent_rows = ath_adj[event_dates >= (max_dt - pd.Timedelta(days=365))]
         else:
-            recent_rows = ath_df.iloc[0:0]
+            recent_rows_3m = ath_adj.iloc[0:0]
+            recent_rows_6m = ath_adj.iloc[0:0]
+            recent_rows = ath_adj.iloc[0:0]
 
-        # A. Baskın Branş Tarihsel Ayrımı
-        br_stats_career = (
-            career_rows.groupby(["stil", "mesafe"], as_index=False)
-            .agg(n=("result_id", "count"), best_z=("z_perf_target", "max"))
-            .sort_values(["n", "best_z"], ascending=[False, False])
-        )
-        dom_c = br_stats_career.iloc[0]
-        dominant_branch_career_code = f"{dom_c['stil']}_{int(dom_c['mesafe'])}"
-        dominant_branch_career_tr = self._format_branch_tr(str(dom_c["stil"]), int(dom_c["mesafe"]))
+        # 01 & 02 Kartları: 6 ay (180 gün) öncelikli, n < 3 ise 12 ay (365 gün) fallback
+        if len(recent_rows_6m) >= 3:
+            profile_recent_rows = recent_rows_6m
+            profile_window_months = 6
+        else:
+            profile_recent_rows = recent_rows
+            profile_window_months = 12
 
-        dominant_branch_recent_code: Optional[str] = None
-        dominant_branch_recent_tr: Optional[str] = None
-        if not recent_rows.empty:
-            br_stats_recent = (
-                recent_rows.groupby(["stil", "mesafe"], as_index=False)
-                .agg(n=("result_id", "count"), pb_z=("z_perf_target", "max"))
+        # A. Baskın Branş Tarihsel Ayrımı (median_z_adj öncelikli: n>=3 -> n>=2 -> max_z_adj)
+        def _select_dom(rows_df: pd.DataFrame) -> Tuple[Optional[str], Optional[str], Optional[float]]:
+            if rows_df.empty:
+                return None, None, None
+            st_df = rows_df.groupby(["stil", "mesafe"], as_index=False).agg(
+                n=("result_id", "count"),
+                median_z_adj=("z_perf_target", "median"),
+                max_z_adj=("z_perf_target", "max"),
             )
-            br_stats_recent = br_stats_recent[br_stats_recent["n"] >= 2]
-            if not br_stats_recent.empty:
-                br_stats_recent = br_stats_recent.sort_values(["pb_z", "n"], ascending=[False, False])
-                dom_r = br_stats_recent.iloc[0]
-                dominant_branch_recent_code = f"{dom_r['stil']}_{int(dom_r['mesafe'])}"
-                dominant_branch_recent_tr = self._format_branch_tr(str(dom_r["stil"]), int(dom_r["mesafe"]))
+            elig = st_df[st_df["n"] >= 3]
+            if not elig.empty:
+                elig_sorted = elig.sort_values(["median_z_adj", "n"], ascending=[False, False])
+                best = elig_sorted.iloc[0]
+                ref_z = float(best["median_z_adj"])
+                code = f"{best['stil']}_{int(best['mesafe'])}"
+                tr_lbl = self._format_branch_tr(str(best["stil"]), int(best["mesafe"]))
+                if len(elig_sorted) >= 2:
+                    second = elig_sorted.iloc[1]
+                    if float(second["median_z_adj"]) >= ref_z - 0.05:
+                        st1, d1 = str(best["stil"]), int(best["mesafe"])
+                        st2, d2 = str(second["stil"]), int(second["mesafe"])
+                        if st1 == st2:
+                            stroke_only = self._format_branch_tr(st1, d1).split(" ", 1)[1]
+                            tr_lbl = f"{d1}m / {d2}m {stroke_only}"
+                        else:
+                            tr_lbl = f"{tr_lbl} & {self._format_branch_tr(st2, d2)}"
+                return code, tr_lbl, ref_z
+            elig2 = st_df[st_df["n"] >= 2]
+            if not elig2.empty:
+                best = elig2.sort_values(["median_z_adj", "n"], ascending=[False, False]).iloc[0]
+                ref_z = float(best["median_z_adj"])
+            else:
+                best = st_df.sort_values(["max_z_adj", "n"], ascending=[False, False]).iloc[0]
+                ref_z = float(best["max_z_adj"])
+            code = f"{best['stil']}_{int(best['mesafe'])}"
+            tr_lbl = self._format_branch_tr(str(best["stil"]), int(best["mesafe"]))
+            return code, tr_lbl, ref_z
+
+        dominant_branch_career_code, dominant_branch_career_tr, dom_career_z = _select_dom(career_rows)
+        dominant_branch_recent_code, dominant_branch_recent_tr, dom_recent_z = _select_dom(profile_recent_rows)
 
         dominant_branch = dominant_branch_recent_code or dominant_branch_career_code
         dominant_branch_tr = dominant_branch_recent_tr or dominant_branch_career_tr
         branch_shift_note_tr = (
-            f"Tarihsel olarak {dominant_branch_career_tr} öne çıkarken, son 12 ayda {dominant_branch_recent_tr} daha güçlü."
+            f"Tarihsel olarak {dominant_branch_career_tr} öne çıkarken, son {profile_window_months} ayda {dominant_branch_recent_tr} daha güçlü."
             if (dominant_branch_recent_tr and dominant_branch_recent_tr != dominant_branch_career_tr)
             else None
         )
 
-        # B. Dayanıklılık Eğilimi Tarihsel Ayrımı
-        endurance_profile_recent = self._compute_endurance_window(recent_rows, age_exact, min_per_side=2)
+        # B. Dayanıklılık Eğilimi Tarihsel Ayrımı (02 kartı: 6 ay öncelikli, gerekirse 12 ay fallback)
+        endurance_profile_recent = self._compute_endurance_window(profile_recent_rows, age_exact, min_per_side=2)
+        if endurance_profile_recent is None and profile_window_months == 6 and len(recent_rows) >= 4:
+            endurance_profile_recent = self._compute_endurance_window(recent_rows, age_exact, min_per_side=2)
+            if endurance_profile_recent is not None:
+                profile_window_months = 12
         if endurance_profile_recent is not None:
-            endurance_profile_recent["window_days"] = 365
+            endurance_profile_recent["window_days"] = 180 if profile_window_months == 6 else 365
         endurance_profile_career = self._compute_endurance_window(career_rows, age_exact, min_per_side=2)
         endurance_shift_note_tr = (
             f"Tarihsel profil {endurance_profile_career['label_tr'].lower()} görünürken, "
-            f"son 12 ayda {endurance_profile_recent['label_tr'].lower()} öne çıkıyor."
+            f"son {profile_window_months} ayda {endurance_profile_recent['label_tr'].lower()} öne çıkıyor."
             if (
                 endurance_profile_recent is not None
                 and endurance_profile_career is not None
@@ -891,7 +995,7 @@ class TyfPredictService:
             selected_branch = f"{latest_row['stil']}_{int(latest_row['mesafe'])}"
             stil_sel, mesafe_sel = str(latest_row["stil"]), int(latest_row["mesafe"])
 
-        tier_val = latest_row.get("athlete_tier_prev")
+        tier_val = self._latest_non_null(ath_df, "athlete_tier_prev")
         if pd.isna(tier_val):
             athlete_tier = "tier_3_taban"
         elif float(tier_val) >= 9.0:
@@ -926,6 +1030,167 @@ class TyfPredictService:
             days_since_pb_val = int(round(float(days_pb))) if pd.notna(days_pb) else None
 
         slope_12m = latest_row.get("slope_z_12m")
+        br_adj = ath_adj[(ath_adj["stil"] == stil_sel) & (ath_adj["mesafe"] == mesafe_sel)]
+        if (slope_12m is None or pd.isna(slope_12m)) and not br_adj.empty and pd.notna(max_dt):
+            br_12m = br_adj[pd.to_datetime(br_adj["event_date"], errors="coerce") >= (max_dt - pd.Timedelta(days=365))]
+            if len(br_12m) >= 2:
+                b_dt = pd.to_datetime(br_12m["event_date"], errors="coerce")
+                b_z = pd.to_numeric(br_12m["z_perf_target"], errors="coerce")
+                m_b = b_dt.notna() & b_z.notna() & np.isfinite(b_z)
+                if int(m_b.sum()) >= 2 and int(b_dt[m_b].dt.normalize().nunique()) >= 2:
+                    t_d = (b_dt[m_b] - b_dt[m_b].min()).dt.total_seconds() / 86400.0
+                    if float(t_d.max()) >= 14.0:
+                        t_y = t_d.to_numpy(dtype=float) / 365.25
+                        if np.std(t_y) > 1e-6:
+                            slope_12m = float(np.polyfit(t_y, b_z[m_b].to_numpy(dtype=float), 1)[0])
+        trend_r2_val = latest_row.get("trend_r2")
+
+        # Kart 03: Son 12 aydaki yarış sayısı, yeni PB sayısı ve sade istikrar etiketi
+        recent_race_count = int(len(recent_rows))
+        recent_pb_count = 0
+        if pd.notna(max_dt):
+            cutoff_365 = max_dt - pd.Timedelta(days=365)
+            best_by_br: Dict[Tuple[str, int], float] = {}
+            for r_row in ath_df.itertuples(index=False):
+                sec_v = getattr(r_row, "derece_saniye", None)
+                if sec_v is None or not np.isfinite(float(sec_v)) or float(sec_v) <= 0:
+                    continue
+                sec_f = float(sec_v)
+                b_key = (str(getattr(r_row, "stil")), int(getattr(r_row, "mesafe")))
+                prev_b = best_by_br.get(b_key)
+                ev_d = pd.to_datetime(getattr(r_row, "event_date"), errors="coerce")
+                if prev_b is None:
+                    best_by_br[b_key] = sec_f
+                elif sec_f < prev_b - 1e-9:
+                    best_by_br[b_key] = sec_f
+                    if pd.notna(ev_d) and ev_d >= cutoff_365:
+                        recent_pb_count += 1
+
+        # Kart 03: Kısa dönem eğilimi 3 ay (90 gün) -> 6 ay -> 12 ay fallback; branş kariyer medyanından arındırılmış z_rel
+        branch_median_map: Dict[Tuple[str, int], float] = {
+            (str(st_k), int(d_k)): float(med_v)
+            for (st_k, d_k), med_v in career_rows.groupby(["stil", "mesafe"])["z_perf_target"].median().items()
+            if pd.notna(med_v) and np.isfinite(float(med_v))
+        }
+
+        def _compute_slope_r2(sub_df: pd.DataFrame, min_rows: int, min_span_days: float) -> Tuple[Optional[float], Optional[float]]:
+            if sub_df.empty or len(sub_df) < min_rows:
+                return None, None
+            s_dt = pd.to_datetime(sub_df["event_date"], errors="coerce")
+            s_z = pd.to_numeric(sub_df["z_perf_target"], errors="coerce")
+            m_s = s_dt.notna() & s_z.notna() & np.isfinite(s_z)
+            if int(m_s.sum()) < min_rows:
+                return None, None
+            if int(s_dt[m_s].dt.normalize().nunique()) < 2:
+                return None, None
+            t_d = (s_dt[m_s] - s_dt[m_s].min()).dt.total_seconds() / 86400.0
+            if float(t_d.max()) < min_span_days:
+                return None, None
+            t_y = t_d.to_numpy(dtype=float) / 365.25
+            b_meds = np.array(
+                [branch_median_map.get((str(st_r), int(d_r)), 0.0)
+                 for st_r, d_r in zip(sub_df.loc[m_s, "stil"], sub_df.loc[m_s, "mesafe"])],
+                dtype=float,
+            )
+            z_a = s_z[m_s].to_numpy(dtype=float) - b_meds
+            if np.std(t_y) <= 1e-6:
+                return None, None
+            cf = np.polyfit(t_y, z_a, 1)
+            sl = float(cf[0])
+            zh = cf[0] * t_y + cf[1]
+            ss_t = float(np.sum((z_a - np.mean(z_a)) ** 2))
+            r2_v = max(0.0, 1.0 - float(np.sum((z_a - zh) ** 2)) / ss_t) if ss_t > 1e-9 else None
+            return sl, r2_v
+
+        form_slope_z, form_r2 = _compute_slope_r2(recent_rows_3m, min_rows=3, min_span_days=14.0)
+        form_window_months = 3
+        if form_slope_z is None:
+            form_slope_z, form_r2 = _compute_slope_r2(recent_rows_6m, min_rows=3, min_span_days=21.0)
+            form_window_months = 6
+        if form_slope_z is None:
+            form_slope_z, form_r2 = _compute_slope_r2(recent_rows, min_rows=2, min_span_days=30.0)
+            form_window_months = 12
+
+        overall_slope_z_12m, overall_r2 = _compute_slope_r2(recent_rows, min_rows=2, min_span_days=30.0)
+
+        if overall_slope_z_12m is not None and overall_slope_z_12m >= 0.25 and (overall_r2 is None or overall_r2 >= 0.35):
+            consistency_label = "Hızlı Yükseliş"
+        elif (overall_slope_z_12m is not None and overall_slope_z_12m > 0.05 and (overall_r2 is None or overall_r2 >= 0.25)) or recent_pb_count >= 2:
+            consistency_label = "İstikrarlı Gelişim"
+        elif (overall_r2 is not None and overall_r2 < 0.15) or (overall_slope_z_12m is not None and overall_slope_z_12m < -0.10):
+            consistency_label = "Dönemsel Dalgalanma"
+        else:
+            consistency_label = "Teknik İstikrar"
+
+        if form_slope_z is not None:
+            if form_slope_z >= 0.15:
+                recent_form_status = "up"
+                recent_form_label = "Yükselişte"
+            elif form_slope_z >= -0.10:
+                recent_form_status = "flat"
+                recent_form_label = "Dengeli"
+            else:
+                recent_form_status = "down"
+                recent_form_label = "Gerileme"
+        elif recent_race_count >= 2 and recent_pb_count >= 1:
+            if recent_pb_count >= 2 or (recent_pb_count / max(1, recent_race_count)) >= 0.30:
+                recent_form_status = "up"
+                recent_form_label = "Yükselişte"
+            else:
+                recent_form_status = "flat"
+                recent_form_label = "Dengeli"
+        else:
+            recent_form_status = "unknown"
+            recent_form_label = "Veri Yetersiz"
+
+        # Kart 05: Son 12 aydaki tarih bazlı z_rel ortalamaları (form_timeline)
+        form_timeline: List[Dict[str, Any]] = []
+        if not recent_rows.empty and pd.notna(max_dt):
+            form_win_days = 90 if form_window_months == 3 else (180 if form_window_months == 6 else 365)
+            form_cutoff = max_dt - pd.Timedelta(days=form_win_days)
+            tl_df = recent_rows[["event_date", "stil", "mesafe", "z_perf_target"]].copy()
+            tl_df["dt"] = pd.to_datetime(tl_df["event_date"], errors="coerce")
+            tl_df["z_v"] = pd.to_numeric(tl_df["z_perf_target"], errors="coerce")
+            tl_df = tl_df[tl_df["dt"].notna() & tl_df["z_v"].notna() & np.isfinite(tl_df["z_v"])].copy()
+            if not tl_df.empty:
+                tl_df["date_str"] = tl_df["dt"].dt.strftime("%Y-%m-%d")
+                tl_df["z_rel"] = tl_df["z_v"].to_numpy(dtype=float) - np.array(
+                    [branch_median_map.get((str(st_r), int(d_r)), 0.0)
+                     for st_r, d_r in zip(tl_df["stil"], tl_df["mesafe"])],
+                    dtype=float,
+                )
+                for d_str, grp_d in tl_df.groupby("date_str", sort=True):
+                    d_ts = pd.Timestamp(d_str)
+                    form_timeline.append({
+                        "date": str(d_str),
+                        "z_rel_mean": round(float(grp_d["z_rel"].mean()), 3),
+                        "race_count": int(len(grp_d)),
+                        "in_form_window": bool(d_ts >= form_cutoff.normalize()),
+                    })
+
+        # Kart 04: 3 ay (90 gün) -> 6 ay -> 12 ay fallback ile seviye & z_adj_age dilimi
+        if not recent_rows_3m.empty:
+            tier_rows = recent_rows_3m
+            tier_window_months = 3
+        elif not recent_rows_6m.empty:
+            tier_rows = recent_rows_6m
+            tier_window_months = 6
+        else:
+            tier_rows = recent_rows if not recent_rows.empty else ath_adj
+            tier_window_months = 12
+
+        _, _, tier_dom_z = _select_dom(tier_rows)
+        peer_z_ref = tier_dom_z if tier_dom_z is not None else (dom_recent_z if dom_recent_z is not None else dom_career_z)
+        tier_info = classify_tier_from_z(peer_z_ref)
+        athlete_tier = str(tier_info["athlete_tier"])
+        tier_label_tr = str(tier_info["tier_label_tr"])
+        tier_desc_tr = str(tier_info["tier_desc_tr"])
+        tier_index = int(tier_info["tier_index"])
+        tier_bar_level = int(tier_info["tier_bar_level"])
+        tier_total = int(tier_info["tier_total"])
+        tier_percentile = int(tier_info["percentile"])
+        peer_percentile_label = tier_info["peer_percentile_label"]
+
         dev_signals = self._build_development_signals(
             ath_df=ath_df,
             latest_row=latest_row,
@@ -934,6 +1199,19 @@ class TyfPredictService:
             slope_12m=slope_12m,
             days_since_pb_val=days_since_pb_val,
         )
+        br_adj = ath_adj[(ath_adj["stil"] == stil_sel) & (ath_adj["mesafe"] == mesafe_sel)]
+        branch_pb_z_adj = (
+            float(pd.to_numeric(br_adj["z_perf_target"], errors="coerce").max())
+            if not br_adj.empty
+            else None
+        )
+        next_tier_goal_tr = get_next_tier_goal(branch_pb_z_adj)
+        branch_percentile: Optional[int] = (
+            int(classify_tier_from_z(branch_pb_z_adj)["percentile"])
+            if branch_pb_z_adj is not None and np.isfinite(branch_pb_z_adj)
+            else None
+        )
+
         branch_analysis = self._build_branch_analysis(
             br_df=br_df,
             latest_row=latest_row,
@@ -944,12 +1222,73 @@ class TyfPredictService:
             days_since_pb_val=days_since_pb_val,
             slope_12m=slope_12m,
         )
+        branch_analysis["next_tier_goal_tr"] = next_tier_goal_tr
+        branch_analysis["branch_percentile"] = branch_percentile
+        if not br_df.empty:
+            last_br_row = br_df.iloc[-1]
+            branch_analysis["last_race_sec"] = round(float(last_br_row["derece_saniye"]), 2)
+            branch_analysis["last_race_date"] = str(last_br_row["event_date"])[:10]
+        else:
+            branch_analysis["last_race_sec"] = None
+            branch_analysis["last_race_date"] = None
+
+        # Kademeli branş eğimi: 3 ay -> 6 ay -> 12 ay -> son 3 yarış (dönem içi SD değişimi)
+        def _branch_window_sd_delta(sub_df: pd.DataFrame, require_two_dates: bool = True) -> Optional[float]:
+            if sub_df.empty or len(sub_df) < 2:
+                return None
+            b_dt = pd.to_datetime(sub_df["event_date"], errors="coerce")
+            b_z = pd.to_numeric(sub_df["z_perf_target"], errors="coerce")
+            m_b = b_dt.notna() & b_z.notna() & np.isfinite(b_z)
+            if int(m_b.sum()) < 2:
+                return None
+            n_dates = int(b_dt[m_b].dt.normalize().nunique())
+            if require_two_dates and n_dates < 2:
+                return None
+            z_arr = b_z[m_b].to_numpy(dtype=float)
+            if n_dates < 2:
+                return float(z_arr[-1] - z_arr[0])
+            t_d = (b_dt[m_b] - b_dt[m_b].min()).dt.total_seconds() / 86400.0
+            t_np = t_d.to_numpy(dtype=float)
+            span_d = float(t_np.max())
+            if span_d <= 1e-6 or np.std(t_np) <= 1e-6:
+                return float(z_arr[-1] - z_arr[0])
+            sl_per_day = float(np.polyfit(t_np, z_arr, 1)[0])
+            return sl_per_day * span_d
+
+        slope_val: Optional[float] = None
+        slope_window: Optional[str] = None
+        if not br_adj.empty and len(br_adj) >= 2:
+            br_adj_dt = pd.to_datetime(br_adj["event_date"], errors="coerce")
+            if pd.notna(max_dt):
+                for w_days, w_lbl in ((90, "3 ay"), (180, "6 ay"), (365, "12 ay")):
+                    sub_w = br_adj[br_adj_dt >= (max_dt - pd.Timedelta(days=w_days))]
+                    d_sd = _branch_window_sd_delta(sub_w, require_two_dates=True)
+                    if d_sd is not None:
+                        slope_val = round(d_sd, 2)
+                        slope_window = w_lbl
+                        break
+            if slope_val is None:
+                sub_last3 = br_adj.tail(3)
+                d_sd = _branch_window_sd_delta(sub_last3, require_two_dates=False)
+                if d_sd is not None:
+                    slope_val = round(d_sd, 2)
+                    slope_window = "son 3 yarış"
+
+        branch_analysis["slope_val"] = slope_val
+        branch_analysis["slope_window"] = slope_window
         profile_block = {
             "sporcu_id": int(sporcu_id),
             "selected_branch": selected_branch,
             "age_exact": age_exact,
             "cinsiyet": cinsiyet,
             "athlete_tier": athlete_tier,
+            "tier_label_tr": tier_label_tr,
+            "tier_desc_tr": tier_desc_tr,
+            "tier_index": tier_index,
+            "tier_bar_level": tier_bar_level,
+            "tier_total": tier_total,
+            "percentile": tier_percentile,
+            "peer_percentile_label": peer_percentile_label,
             "dominant_branch": dominant_branch,
             "dominant_branch_tr": dominant_branch_tr,
             "dominant_branch_recent_tr": dominant_branch_recent_tr,
@@ -964,6 +1303,16 @@ class TyfPredictService:
             "days_since_pb": days_since_pb_val,
             "slope_z_12m": round(float(slope_12m), 3) if pd.notna(slope_12m) else None,
             "total_races_count": int(len(ath_df)),
+            "recent_race_count": recent_race_count,
+            "recent_pb_count": recent_pb_count,
+            "consistency_label": consistency_label,
+            "recent_form_status": recent_form_status,
+            "recent_form_label": recent_form_label,
+            "form_slope_z": round(float(form_slope_z), 3) if form_slope_z is not None else None,
+            "profile_window_months": profile_window_months,
+            "form_window_months": form_window_months,
+            "tier_window_months": tier_window_months,
+            "form_timeline": form_timeline,
             "development_signals": dev_signals,
         }
 
@@ -1028,13 +1377,18 @@ class TyfPredictService:
                 else:
                     step_item["is_next_target"] = False
 
-        # Bir sonraki yarış tahmini (son yarış özellikleriyle pre-race inference)
+        # Bir sonraki yarış tahmini (son yarış özellikleriyle pre-race inference, v4 z_adj uzayı)
         feat_dict = {col: latest_row.get(col, np.nan) for col in self.feature_cols}
+        sel_off = self.global_offset_map.get((stil_sel, int(mesafe_sel)), 0.0)
+        for zcol in SAME_BRANCH_Z_COLS:
+            val_z = feat_dict.get(zcol)
+            if val_z is not None and pd.notna(val_z) and np.isfinite(float(val_z)):
+                feat_dict[zcol] = float(val_z) - sel_off
         is_first_flag = 1.0 if br_df.empty else 0.0
         feat_dict["is_first_attempt_in_branch"] = is_first_flag
         feat_dict["is_major_meet"] = float(int(is_major_meet))
         feat_dict["peer_first_time_delta_z"] = (
-            self._lookup_peer_first_time_delta_z(ath_df, stil_sel, mesafe_sel, age_exact)
+            self._lookup_peer_first_time_delta_z(ath_adj, stil_sel, mesafe_sel, age_exact)
             if is_first_flag == 1.0
             else np.nan
         )

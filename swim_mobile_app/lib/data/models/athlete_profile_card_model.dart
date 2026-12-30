@@ -90,8 +90,11 @@ class AthleteProfileCard {
         p.dominantBranchRecentTr ??
         p.dominantBranchCareerTr ??
         p.dominantBranchTr;
+    final tierPhrase = p.tierLabelTr.toLowerCase().contains('seviye')
+        ? '${p.tierLabelTr} kategorisinde'
+        : '${p.tierLabelTr} seviyesinde';
     final s1 =
-        '${p.ageExact.toStringAsFixed(1)} yaşında, ${p.tierLabelTr} seviyesinde'
+        '${p.ageExact.toStringAsFixed(1)} yaşında, $tierPhrase'
         '$endurancePhrase olan sporcunun baskın branşı $domTr.';
 
     final parts = <String>[s1];
@@ -213,6 +216,22 @@ class AthleteProfileInfo {
   final int? daysSincePb;
   final double? slopeZ12m;
   final int? totalRacesCount;
+  final int? recentRaceCount;
+  final int? recentPbCount;
+  final String? consistencyLabel;
+  final String? recentFormStatus;
+  final String? recentFormLabel;
+  final int? profileWindowMonths;
+  final int? formWindowMonths;
+  final int? tierWindowMonths;
+  final String? tierLabelTrApi;
+  final String? tierDescTr;
+  final int? tierIndex;
+  final int? tierBarLevel;
+  final int? tierTotal;
+  final int? percentile;
+  final String? peerPercentileLabel;
+  final List<FormTimelinePoint> formTimeline;
   final DevelopmentSignals? developmentSignals;
 
   const AthleteProfileInfo({
@@ -234,17 +253,57 @@ class AthleteProfileInfo {
     this.daysSincePb,
     this.slopeZ12m,
     this.totalRacesCount,
+    this.recentRaceCount,
+    this.recentPbCount,
+    this.consistencyLabel,
+    this.recentFormStatus,
+    this.recentFormLabel,
+    this.profileWindowMonths,
+    this.formWindowMonths,
+    this.tierWindowMonths,
+    this.tierLabelTrApi,
+    this.tierDescTr,
+    this.tierIndex,
+    this.tierBarLevel,
+    this.tierTotal,
+    this.percentile,
+    this.peerPercentileLabel,
+    this.formTimeline = const [],
     this.developmentSignals,
   });
 
   String get tierLabelTr {
+    if (tierLabelTrApi != null && tierLabelTrApi!.isNotEmpty) {
+      return tierLabelTrApi!;
+    }
     switch (athleteTier) {
+      case 'tier_elit':
       case 'tier_1_elit':
         return 'Elit Seviye';
+      case 'tier_ust_duzey':
+        return 'Üst Düzey';
+      case 'tier_yuksek_rekabetci':
+        return 'Yüksek Rekabetçi';
+      case 'tier_ileri_rekabetci':
+        return 'İleri Rekabetçi';
+      case 'tier_gelisen_rekabetci':
       case 'tier_2_gelisen_rekabetci':
         return 'Gelişen Rekabetçi';
+      case 'tier_guclu_gelisim':
+        return 'Güçlü Gelişim';
+      case 'tier_dengeli':
+        return 'Dengeli Gelişim';
+      case 'tier_yukselen_potansiyel':
+        return 'Yükselen Potansiyel';
+      case 'tier_aktif_gelisim':
+        return 'Aktif Gelişim';
+      case 'tier_teknik_guclenme':
+        return 'Teknik Güçlenme';
+      case 'tier_saglam_baslangic':
+        return 'Sağlam Başlangıç';
+      case 'tier_gelisim_yolculugu':
       case 'tier_3_taban':
-        return 'Taban / Gelişim Aşaması';
+        return 'Gelişim Yolculuğu';
       default:
         return athleteTier;
     }
@@ -320,11 +379,53 @@ class AthleteProfileInfo {
       daysSincePb: (json['days_since_pb'] as num?)?.toInt(),
       slopeZ12m: (json['slope_z_12m'] as num?)?.toDouble(),
       totalRacesCount: (json['total_races_count'] as num?)?.toInt(),
+      recentRaceCount: (json['recent_race_count'] as num?)?.toInt(),
+      recentPbCount: (json['recent_pb_count'] as num?)?.toInt(),
+      consistencyLabel: json['consistency_label']?.toString(),
+      recentFormStatus: json['recent_form_status']?.toString(),
+      recentFormLabel: json['recent_form_label']?.toString(),
+      profileWindowMonths: (json['profile_window_months'] as num?)?.toInt(),
+      formWindowMonths: (json['form_window_months'] as num?)?.toInt(),
+      tierWindowMonths: (json['tier_window_months'] as num?)?.toInt(),
+      tierLabelTrApi: json['tier_label_tr']?.toString(),
+      tierDescTr: json['tier_desc_tr']?.toString(),
+      tierIndex: (json['tier_index'] as num?)?.toInt(),
+      tierBarLevel: (json['tier_bar_level'] as num?)?.toInt(),
+      tierTotal: (json['tier_total'] as num?)?.toInt(),
+      percentile: (json['percentile'] as num?)?.toInt(),
+      peerPercentileLabel: json['peer_percentile_label']?.toString(),
+      formTimeline: (json['form_timeline'] as List<dynamic>? ?? const [])
+          .whereType<Map>()
+          .map((e) => FormTimelinePoint.fromJson(Map<String, dynamic>.from(e)))
+          .toList(),
       developmentSignals: json['development_signals'] is Map
           ? DevelopmentSignals.fromJson(
               Map<String, dynamic>.from(json['development_signals'] as Map),
             )
           : null,
+    );
+  }
+}
+
+class FormTimelinePoint {
+  final String date;
+  final double zRelMean;
+  final int raceCount;
+  final bool inFormWindow;
+
+  const FormTimelinePoint({
+    required this.date,
+    required this.zRelMean,
+    required this.raceCount,
+    required this.inFormWindow,
+  });
+
+  factory FormTimelinePoint.fromJson(Map<String, dynamic> json) {
+    return FormTimelinePoint(
+      date: (json['date'] ?? '').toString(),
+      zRelMean: (json['z_rel_mean'] as num?)?.toDouble() ?? 0.0,
+      raceCount: (json['race_count'] as num?)?.toInt() ?? 0,
+      inFormWindow: json['in_form_window'] == true,
     );
   }
 }
@@ -442,6 +543,29 @@ class FactorBreakdownItem {
   }
 }
 
+class TopShapFactor {
+  final String feature;
+  final String label;
+  final double shapZ;
+  final String direction;
+
+  const TopShapFactor({
+    required this.feature,
+    required this.label,
+    required this.shapZ,
+    required this.direction,
+  });
+
+  factory TopShapFactor.fromJson(Map<String, dynamic> json) {
+    return TopShapFactor(
+      feature: (json['feature'] ?? '').toString(),
+      label: (json['label'] ?? '').toString(),
+      shapZ: (json['shap_z'] as num?)?.toDouble() ?? 0.0,
+      direction: (json['direction'] ?? 'faster').toString(),
+    );
+  }
+}
+
 class RacePrediction {
   final double zHuber;
   final double zP50;
@@ -455,7 +579,12 @@ class RacePrediction {
   final String confidenceLabel;
   final bool showWideUncertaintyBadge;
   final List<String> uiExplanationsTr;
+  final List<TopShapFactor> topShapFactors;
   final List<FactorBreakdownItem> factorBreakdownSeconds;
+  final bool imHybridApplied;
+  final double? imCompositeRefSeconds;
+  final double? imV3RawP50;
+  final String? imHybridNoteTr;
 
   const RacePrediction({
     required this.zHuber,
@@ -470,10 +599,25 @@ class RacePrediction {
     required this.confidenceLabel,
     required this.showWideUncertaintyBadge,
     required this.uiExplanationsTr,
+    this.topShapFactors = const [],
     this.factorBreakdownSeconds = const [],
+    this.imHybridApplied = false,
+    this.imCompositeRefSeconds,
+    this.imV3RawP50,
+    this.imHybridNoteTr,
   });
 
   factory RacePrediction.fromJson(Map<String, dynamic> json) {
+    final method = (json['prediction_method'] ?? '').toString();
+    final hybridApplied =
+        json['im_hybrid_applied'] == true || method == 'hybrid_50_50_im400';
+    final compRef =
+        (json['im_composite_ref_seconds'] as num?)?.toDouble() ??
+        (json['composite_im_seconds'] as num?)?.toDouble();
+    final v3Raw =
+        (json['im_v3_raw_p50'] as num?)?.toDouble() ??
+        (json['v3_p50_seconds'] as num?)?.toDouble();
+
     return RacePrediction(
       zHuber: (json['z_huber'] as num?)?.toDouble() ?? 0.0,
       zP50: (json['z_p50'] as num?)?.toDouble() ?? 0.0,
@@ -490,6 +634,10 @@ class RacePrediction {
       uiExplanationsTr: (json['ui_explanations_tr'] as List<dynamic>? ?? const [])
           .map((e) => e.toString())
           .toList(),
+      topShapFactors: (json['top_shap_factors'] as List<dynamic>? ?? const [])
+          .whereType<Map>()
+          .map((e) => TopShapFactor.fromJson(Map<String, dynamic>.from(e)))
+          .toList(),
       factorBreakdownSeconds:
           (json['factor_breakdown_seconds'] as List<dynamic>? ?? const [])
               .map(
@@ -498,6 +646,10 @@ class RacePrediction {
                 ),
               )
               .toList(),
+      imHybridApplied: hybridApplied,
+      imCompositeRefSeconds: compRef,
+      imV3RawP50: v3Raw,
+      imHybridNoteTr: json['im_hybrid_note_tr']?.toString(),
     );
   }
 }
@@ -583,6 +735,12 @@ class BranchAnalysis {
   final BigMeetResponseInfo? bigMeetResponse;
   final double? dqRatePct;
   final double? fieldStrengthZ;
+  final String? nextTierGoalTr;
+  final double? lastRaceSec;
+  final String? lastRaceDate;
+  final double? slopeVal;
+  final String? slopeWindow;
+  final int? branchPercentile;
 
   const BranchAnalysis({
     this.daysSincePb,
@@ -594,6 +752,12 @@ class BranchAnalysis {
     this.bigMeetResponse,
     this.dqRatePct,
     this.fieldStrengthZ,
+    this.nextTierGoalTr,
+    this.lastRaceSec,
+    this.lastRaceDate,
+    this.slopeVal,
+    this.slopeWindow,
+    this.branchPercentile,
   });
 
   factory BranchAnalysis.fromJson(Map<String, dynamic> json) {
@@ -616,6 +780,12 @@ class BranchAnalysis {
           : null,
       dqRatePct: (json['dq_rate_pct'] as num?)?.toDouble(),
       fieldStrengthZ: (json['field_strength_z'] as num?)?.toDouble(),
+      nextTierGoalTr: json['next_tier_goal_tr']?.toString(),
+      lastRaceSec: (json['last_race_sec'] as num?)?.toDouble(),
+      lastRaceDate: json['last_race_date']?.toString(),
+      slopeVal: (json['slope_val'] as num?)?.toDouble(),
+      slopeWindow: json['slope_window']?.toString(),
+      branchPercentile: (json['branch_percentile'] as num?)?.toInt(),
     );
   }
 }

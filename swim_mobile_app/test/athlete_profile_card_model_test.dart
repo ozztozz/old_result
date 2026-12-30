@@ -222,14 +222,19 @@ void main() {
         expect(find.text('Kız'), findsNothing);
 
         // Üst (sabit) blok elemanları
-        final ageFinder = find.text('14.9 Yaş');
+        expect(find.text('14.9 Yaş'), findsNothing);
+        expect(find.text('Kısıtlı Eski Geçmiş'), findsNothing);
+        final card01Finder = find.text('01');
         final tierFinder = find.text('Gelişen Rekabetçi');
-        final domFinder = find.text('Baskın: 400m Serbest');
+        final domFinder = find.text('400m Serbest');
         final endFinder = find.text('Dengeli Profil');
-        expect(ageFinder, findsOneWidget);
+        expect(card01Finder, findsOneWidget);
         expect(tierFinder, findsOneWidget);
-        expect(domFinder, findsOneWidget);
+        expect(domFinder, findsWidgets);
         expect(endFinder, findsOneWidget);
+        expect(find.text('02'), findsOneWidget);
+        expect(find.text('03'), findsOneWidget);
+        expect(find.text('04'), findsOneWidget);
 
         // Branş çipi
         final chipFinder = find.text('50m Serbest');
@@ -244,8 +249,8 @@ void main() {
         expect(predFinder, findsOneWidget);
 
         // Sıra kontrolü: Üst blok < Branş Çipi < Alt blok
-        final topBlockY = tester.getTopLeft(ageFinder).dy;
-        final enduranceY = tester.getTopLeft(endFinder).dy;
+        final topBlockY = tester.getTopLeft(card01Finder).dy;
+        final enduranceY = tester.getTopLeft(endFinder.first).dy;
         final chipY = tester.getTopLeft(chipFinder).dy;
         final dynY = tester.getTopLeft(dynHeaderFinder).dy;
         final predY = tester.getTopLeft(predFinder).dy;
@@ -612,6 +617,108 @@ void main() {
       expect(cFb.profile.enduranceProfileRecent, isNull);
       expect(cFb.profile.enduranceProfileLabel, 'Dayanıklılık Eğilimli');
       expect(cFb.buildGeneralProfileSummaryTr(), contains('dayanıklılık eğilimli'));
+    });
+
+    testWidgets('renders im_400 hybrid note when applied and hides when false; handles legacy null payload', (tester) async {
+      final hybridCard = AthleteProfileCard.fromJson({
+        'profile': {
+          'sporcu_id': 431,
+          'selected_branch': 'medley_400',
+          'age_exact': 15.2,
+          'cinsiyet': 'M',
+          'athlete_tier': 'tier_1_elit',
+          'dominant_branch': 'free_50',
+          'dominant_branch_recent_tr': '50m Serbest',
+          'dominant_branch_career_tr': '400m Serbest',
+          'is_history_left_censored': false,
+          'endurance_profile_recent': {
+            'score': 0.38,
+            'label_tr': 'Sprinter Eğilimli',
+            'sprint_n': 10,
+            'endurance_n': 5,
+            'sprint_median_z': 0.0,
+            'endurance_median_z': -0.38,
+            'window_days': 365,
+          },
+          'endurance_profile_career': {
+            'score': 0.07,
+            'label_tr': 'Dengeli Profil',
+            'sprint_n': 51,
+            'endurance_n': 46,
+            'sprint_median_z': -0.21,
+            'endurance_median_z': -0.28,
+          },
+        },
+        'current_best_seconds': 305.0,
+        'goal_ladder': [],
+        'next_race_prediction': {
+          'z_huber': 2.7,
+          'z_p50': 2.75,
+          'z_cqr_low': 1.9,
+          'z_cqr_high': 3.07,
+          'expected_seconds_p50': 303.58,
+          'cqr_low_seconds_p10': 297.73,
+          'cqr_high_seconds_p90': 319.85,
+          'band_width_seconds': 22.12,
+          'confidence_label': 'yuksek_tutarlilik',
+          'show_wide_uncertainty_badge': false,
+          'ui_explanations_tr': [],
+          'prediction_method': 'hybrid_50_50_im400',
+          'v3_p50_seconds': 282.11,
+          'composite_im_seconds': 325.04,
+        },
+      });
+
+      expect(hybridCard.nextRacePrediction.imHybridApplied, isTrue);
+      expect(hybridCard.nextRacePrediction.imV3RawP50, 282.11);
+      expect(hybridCard.nextRacePrediction.imCompositeRefSeconds, 325.04);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: AthletePerfCard(
+                card: hybridCard,
+                availableBranches: const ['medley_400'],
+                selectedBranch: 'medley_400',
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.textContaining('50/50 hibrit birleştirildi'), findsOneWidget);
+      expect(find.textContaining('4×100m Ref:'), findsOneWidget);
+
+      // Legacy null payload (no new fields at all)
+      final legacyCard = AthleteProfileCard.fromJson({
+        'profile': {
+          'sporcu_id': 100,
+          'selected_branch': 'free_50',
+          'age_exact': 13.0,
+          'cinsiyet': 'F',
+          'athlete_tier': 'tier_3_taban',
+          'dominant_branch': 'free_50',
+          'is_history_left_censored': false,
+        },
+        'current_best_seconds': 31.0,
+        'goal_ladder': [],
+        'next_race_prediction': {
+          'z_huber': 0.0,
+          'z_p50': 0.0,
+          'z_cqr_low': -0.5,
+          'z_cqr_high': 0.5,
+          'expected_seconds_p50': 31.0,
+          'cqr_low_seconds_p10': 29.5,
+          'cqr_high_seconds_p90': 32.5,
+          'band_width_seconds': 3.0,
+          'confidence_label': 'genis_belirsizlik',
+          'show_wide_uncertainty_badge': true,
+          'ui_explanations_tr': [],
+        },
+      });
+      expect(legacyCard.nextRacePrediction.imHybridApplied, isFalse);
+      expect(legacyCard.profile.dominantBranchRecentTr, isNull);
     });
   });
 }
