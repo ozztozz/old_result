@@ -63,7 +63,10 @@ class AthleteProfileCard {
   /// Üst Blok (Sabit): Branş seçimine göre değişmeyen genel sporcu profili özeti.
   String buildGeneralProfileSummaryTr() {
     final p = profile;
-    final score = p.sprinterEnduranceScore;
+    final score =
+        p.enduranceProfileRecent?.score ??
+        p.enduranceProfileCareer?.score ??
+        p.sprinterEnduranceScore;
     final String endurancePhrase;
     String? tendencySentence;
 
@@ -83,7 +86,10 @@ class AthleteProfileCard {
           'Hem sürat hem dayanıklılık branşlarına uyum sağlayabilen çok yönlü bir gelişim çizgisi gösteriyor.';
     }
 
-    final domTr = formatSwimBranchTr(p.dominantBranch);
+    final domTr =
+        p.dominantBranchRecentTr ??
+        p.dominantBranchCareerTr ??
+        p.dominantBranchTr;
     final s1 =
         '${p.ageExact.toStringAsFixed(1)} yaşında, ${p.tierLabelTr} seviyesinde'
         '$endurancePhrase olan sporcunun baskın branşı $domTr.';
@@ -195,8 +201,15 @@ class AthleteProfileInfo {
   final String cinsiyet;
   final String athleteTier;
   final String dominantBranch;
+  final String dominantBranchTr;
+  final String? dominantBranchRecentTr;
+  final String? dominantBranchCareerTr;
+  final String? branchShiftNoteTr;
   final bool isHistoryLeftCensored;
   final double? sprinterEnduranceScore;
+  final EnduranceWindowProfile? enduranceProfileRecent;
+  final EnduranceWindowProfile? enduranceProfileCareer;
+  final String? enduranceShiftNoteTr;
   final int? daysSincePb;
   final double? slopeZ12m;
   final int? totalRacesCount;
@@ -209,8 +222,15 @@ class AthleteProfileInfo {
     required this.cinsiyet,
     required this.athleteTier,
     required this.dominantBranch,
+    this.dominantBranchTr = '',
+    this.dominantBranchRecentTr,
+    this.dominantBranchCareerTr,
+    this.branchShiftNoteTr,
     required this.isHistoryLeftCensored,
     this.sprinterEnduranceScore,
+    this.enduranceProfileRecent,
+    this.enduranceProfileCareer,
+    this.enduranceShiftNoteTr,
     this.daysSincePb,
     this.slopeZ12m,
     this.totalRacesCount,
@@ -241,7 +261,10 @@ class AthleteProfileInfo {
       selectedBranch.isNotEmpty && selectedBranch == dominantBranch;
 
   String? get enduranceProfileLabel {
-    final score = sprinterEnduranceScore;
+    final score =
+        enduranceProfileRecent?.score ??
+        enduranceProfileCareer?.score ??
+        sprinterEnduranceScore;
     if (score == null) return null;
     if (score > 0.15) return 'Sprinter Eğilimli';
     if (score < -0.15) return 'Dayanıklılık Eğilimli';
@@ -270,9 +293,30 @@ class AthleteProfileInfo {
       cinsiyet: (json['cinsiyet'] ?? '').toString(),
       athleteTier: (json['athlete_tier'] ?? 'tier_3_taban').toString(),
       dominantBranch: (json['dominant_branch'] ?? '').toString(),
+      dominantBranchTr: (json['dominant_branch_tr'] ?? '').toString().isNotEmpty
+          ? json['dominant_branch_tr'].toString()
+          : formatSwimBranchTr((json['dominant_branch'] ?? '').toString()),
+      dominantBranchRecentTr: json['dominant_branch_recent_tr']?.toString(),
+      dominantBranchCareerTr: json['dominant_branch_career_tr']?.toString(),
+      branchShiftNoteTr: json['branch_shift_note_tr']?.toString(),
       isHistoryLeftCensored: json['is_history_left_censored'] == true,
       sprinterEnduranceScore:
           (json['sprinter_endurance_score'] as num?)?.toDouble(),
+      enduranceProfileRecent: json['endurance_profile_recent'] is Map
+          ? EnduranceWindowProfile.fromJson(
+              Map<String, dynamic>.from(
+                json['endurance_profile_recent'] as Map,
+              ),
+            )
+          : null,
+      enduranceProfileCareer: json['endurance_profile_career'] is Map
+          ? EnduranceWindowProfile.fromJson(
+              Map<String, dynamic>.from(
+                json['endurance_profile_career'] as Map,
+              ),
+            )
+          : null,
+      enduranceShiftNoteTr: json['endurance_shift_note_tr']?.toString(),
       daysSincePb: (json['days_since_pb'] as num?)?.toInt(),
       slopeZ12m: (json['slope_z_12m'] as num?)?.toDouble(),
       totalRacesCount: (json['total_races_count'] as num?)?.toInt(),
@@ -281,6 +325,45 @@ class AthleteProfileInfo {
               Map<String, dynamic>.from(json['development_signals'] as Map),
             )
           : null,
+    );
+  }
+}
+
+class EnduranceWindowProfile {
+  final double score;
+  final String labelTr;
+  final int sprintN;
+  final int enduranceN;
+  final double sprintMedianZ;
+  final double enduranceMedianZ;
+  final int? windowDays;
+
+  const EnduranceWindowProfile({
+    required this.score,
+    required this.labelTr,
+    required this.sprintN,
+    required this.enduranceN,
+    required this.sprintMedianZ,
+    required this.enduranceMedianZ,
+    this.windowDays,
+  });
+
+  factory EnduranceWindowProfile.fromJson(Map<String, dynamic> json) {
+    final s = (json['score'] as num?)?.toDouble() ?? 0.0;
+    final rawLabel = json['label_tr']?.toString();
+    final derivedLabel = (rawLabel != null && rawLabel.isNotEmpty)
+        ? rawLabel
+        : (s > 0.15
+            ? 'Sprinter Eğilimli'
+            : (s < -0.15 ? 'Dayanıklılık Eğilimli' : 'Dengeli Profil'));
+    return EnduranceWindowProfile(
+      score: s,
+      labelTr: derivedLabel,
+      sprintN: (json['sprint_n'] as num?)?.toInt() ?? 0,
+      enduranceN: (json['endurance_n'] as num?)?.toInt() ?? 0,
+      sprintMedianZ: (json['sprint_median_z'] as num?)?.toDouble() ?? 0.0,
+      enduranceMedianZ: (json['endurance_median_z'] as num?)?.toDouble() ?? 0.0,
+      windowDays: (json['window_days'] as num?)?.toInt(),
     );
   }
 }

@@ -515,5 +515,103 @@ void main() {
         contains('dengeli bir mesafe profiline sahip'),
       );
     });
+
+    test('parses recent vs career dominant branch, endurance windows, and null fallback', () {
+      final jsonShift = <String, dynamic>{
+        'profile': {
+          'sporcu_id': 1152,
+          'selected_branch': 'free_400',
+          'age_exact': 14.92,
+          'cinsiyet': 'M',
+          'athlete_tier': 'tier_1_elit',
+          'dominant_branch': 'free_50',
+          'dominant_branch_tr': '50m Serbest',
+          'dominant_branch_recent_tr': '50m Serbest',
+          'dominant_branch_career_tr': '400m Serbest',
+          'branch_shift_note_tr':
+              'Tarihsel olarak 400m Serbest öne çıkarken, son 12 ayda 50m Serbest daha güçlü.',
+          'is_history_left_censored': true,
+          'sprinter_endurance_score': 0.271,
+          'endurance_profile_recent': {
+            'score': 0.271,
+            'label_tr': 'Sprinter Eğilimli',
+            'sprint_n': 18,
+            'endurance_n': 16,
+            'sprint_median_z': 0.603,
+            'endurance_median_z': 0.332,
+            'window_days': 365,
+          },
+          'endurance_profile_career': {
+            'score': 0.05,
+            'label_tr': 'Dengeli Profil',
+            'sprint_n': 54,
+            'endurance_n': 49,
+            'sprint_median_z': 0.84,
+            'endurance_median_z': 0.79,
+          },
+          'endurance_shift_note_tr':
+              'Tarihsel profil dengeli profil görünürken, son 12 ayda sprinter eğilimli öne çıkıyor.',
+        },
+        'current_best_seconds': 268.89,
+        'goal_ladder': [],
+        'next_race_prediction': {
+          'z_huber': 0.5,
+          'z_p50': 0.5,
+          'z_cqr_low': 0.1,
+          'z_cqr_high': 0.9,
+          'confidence_label': 'yuksek_tutarlilik',
+          'show_wide_uncertainty_badge': false,
+          'ui_explanations_tr': [],
+        },
+      };
+
+      final cShift = AthleteProfileCard.fromJson(jsonShift);
+      expect(cShift.profile.dominantBranchRecentTr, '50m Serbest');
+      expect(cShift.profile.dominantBranchCareerTr, '400m Serbest');
+      expect(cShift.profile.branchShiftNoteTr, contains('son 12 ayda 50m Serbest'));
+      expect(cShift.profile.enduranceProfileRecent?.labelTr, 'Sprinter Eğilimli');
+      expect(cShift.profile.enduranceProfileRecent?.windowDays, 365);
+      expect(cShift.profile.enduranceProfileCareer?.labelTr, 'Dengeli Profil');
+      expect(cShift.profile.enduranceShiftNoteTr, contains('sprinter eğilimli öne çıkıyor'));
+      expect(cShift.buildGeneralProfileSummaryTr(), contains('sprinter eğilimli'));
+
+      // enduranceProfileRecent == null -> career fallback (-0.35 -> Dayanıklılık Eğilimli)
+      final jsonFallback = <String, dynamic>{
+        'profile': {
+          'sporcu_id': 7777,
+          'selected_branch': 'free_400',
+          'age_exact': 14.0,
+          'cinsiyet': 'F',
+          'athlete_tier': 'tier_2_gelisen_rekabetci',
+          'dominant_branch': 'free_400',
+          'is_history_left_censored': false,
+          'endurance_profile_recent': null,
+          'endurance_profile_career': {
+            'score': -0.35,
+            'label_tr': 'Dayanıklılık Eğilimli',
+            'sprint_n': 4,
+            'endurance_n': 6,
+            'sprint_median_z': 0.1,
+            'endurance_median_z': 0.45,
+          },
+        },
+        'current_best_seconds': 280.0,
+        'goal_ladder': [],
+        'next_race_prediction': {
+          'z_huber': 0.0,
+          'z_p50': 0.0,
+          'z_cqr_low': -0.3,
+          'z_cqr_high': 0.3,
+          'confidence_label': 'yuksek_tutarlilik',
+          'show_wide_uncertainty_badge': false,
+          'ui_explanations_tr': [],
+        },
+      };
+
+      final cFb = AthleteProfileCard.fromJson(jsonFallback);
+      expect(cFb.profile.enduranceProfileRecent, isNull);
+      expect(cFb.profile.enduranceProfileLabel, 'Dayanıklılık Eğilimli');
+      expect(cFb.buildGeneralProfileSummaryTr(), contains('dayanıklılık eğilimli'));
+    });
   });
 }

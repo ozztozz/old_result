@@ -656,19 +656,133 @@ class TyfPredictService:
             "factor_breakdown_seconds": factor_breakdown_seconds,
         }
 
+    @staticmethod
+    def _format_branch_tr(stil: str, mesafe: int) -> str:
+        stroke_tr = {
+            "free": "Serbest",
+            "back": "Sırtüstü",
+            "breast": "Kurbağalama",
+            "fly": "Kelebek",
+            "medley": "Karışık",
+        }
+        return f"{int(mesafe)}m {stroke_tr.get(str(stil).lower(), str(stil))}"
+
+    @staticmethod
+    def _compute_endurance_window(
+        rows: pd.DataFrame,
+        age_exact: float,
+        min_per_side: int = 2,
+    ) -> Optional[Dict[str, Any]]:
+        if rows is None or rows.empty:
+            return None
+        dists = pd.to_numeric(rows["mesafe"], errors="coerce")
+        z_vals = pd.to_numeric(rows["z_perf_target"], errors="coerce")
+        valid = dists.notna() & z_vals.notna() & np.isfinite(z_vals)
+        if not valid.any():
+            return None
+        d_sub = dists[valid]
+        z_sub = z_vals[valid]
+
+        if age_exact < 12.0:
+            spr_mask = d_sub == 50
+            end_mask = d_sub >= 100
+        elif age_exact < 13.5:
+            spr_mask = d_sub == 50
+            end_mask = d_sub >= 200
+        else:
+            spr_mask = d_sub <= 100
+            end_mask = d_sub >= 200
+
+        spr_z = z_sub[spr_mask]
+        end_z = z_sub[end_mask]
+        if len(spr_z) < min_per_side or len(end_z) < min_per_side:
+            return None
+
+        spr_med = float(spr_z.median())
+        end_med = float(end_z.median())
+        score = round(spr_med - end_med, 3)
+        if score > 0.15:
+            label_tr = "Sprinter Eğilimli"
+        elif score < -0.15:
+            label_tr = "Dayanıklılık Eğilimli"
+        else:
+            label_tr = "Dengeli Profil"
+
+        return {
+            "score": score,
+            "label_tr": label_tr,
+            "sprint_n": int(len(spr_z)),
+            "endurance_n": int(len(end_z)),
+            "sprint_median_z": round(spr_med, 3),
+            "endurance_median_z": round(end_med, 3),
+        }
+
     def get_athlete_profile_card(self, sporcu_id: int, branch: Optional[str] = None, include_shap: bool = True) -> Optional[Dict[str, Any]]:
         ath_df = self._athlete_index.get(int(sporcu_id))
         if ath_df is None or ath_df.empty:
             return None
 
-        # Baskın branşı bul (en çok yüzülen veya en yüksek z_perf olan branş)
-        br_stats = (
-            ath_df.groupby(["stil", "mesafe"], as_index=False)
+        overall_latest = ath_df.iloc[-1]
+        cinsiyet = str(overall_latest["cinsiyet"])
+        age_int = int(overall_latest["age_int"])
+        age_exact = round(float(overall_latest["age_exact"]), 2)
+
+        # Resmi 50m yarışlarını son_yaris_tarihi - 365 gün ile recent_rows / career_rows olarak ayır
+        career_rows = ath_df
+        event_dates = pd.to_datetime(ath_df["event_date"], errors="coerce")
+        max_dt = event_dates.max()
+        if pd.notna(max_dt):
+            recent_rows = ath_df[event_dates >= (max_dt - pd.Timedelta(days=365))]
+        else:
+            recent_rows = ath_df.iloc[0:0]
+
+        # A. Baskın Branş Tarihsel Ayrımı
+        br_stats_career = (
+            career_rows.groupby(["stil", "mesafe"], as_index=False)
             .agg(n=("result_id", "count"), best_z=("z_perf_target", "max"))
             .sort_values(["n", "best_z"], ascending=[False, False])
         )
-        dom_row = br_stats.iloc[0]
-        dominant_branch = f"{dom_row['stil']}_{int(dom_row['mesafe'])}"
+        dom_c = br_stats_career.iloc[0]
+        dominant_branch_career_code = f"{dom_c['stil']}_{int(dom_c['mesafe'])}"
+        dominant_branch_career_tr = self._format_branch_tr(str(dom_c["stil"]), int(dom_c["mesafe"]))
+
+        dominant_branch_recent_code: Optional[str] = None
+        dominant_branch_recent_tr: Optional[str] = None
+        if not recent_rows.empty:
+            br_stats_recent = (
+                recent_rows.groupby(["stil", "mesafe"], as_index=False)
+                .agg(n=("result_id", "count"), pb_z=("z_perf_target", "max"))
+            )
+            br_stats_recent = br_stats_recent[br_stats_recent["n"] >= 2]
+            if not br_stats_recent.empty:
+                br_stats_recent = br_stats_recent.sort_values(["pb_z", "n"], ascending=[False, False])
+                dom_r = br_stats_recent.iloc[0]
+                dominant_branch_recent_code = f"{dom_r['stil']}_{int(dom_r['mesafe'])}"
+                dominant_branch_recent_tr = self._format_branch_tr(str(dom_r["stil"]), int(dom_r["mesafe"]))
+
+        dominant_branch = dominant_branch_recent_code or dominant_branch_career_code
+        dominant_branch_tr = dominant_branch_recent_tr or dominant_branch_career_tr
+        branch_shift_note_tr = (
+            f"Tarihsel olarak {dominant_branch_career_tr} öne çıkarken, son 12 ayda {dominant_branch_recent_tr} daha güçlü."
+            if (dominant_branch_recent_tr and dominant_branch_recent_tr != dominant_branch_career_tr)
+            else None
+        )
+
+        # B. Dayanıklılık Eğilimi Tarihsel Ayrımı
+        endurance_profile_recent = self._compute_endurance_window(recent_rows, age_exact, min_per_side=2)
+        if endurance_profile_recent is not None:
+            endurance_profile_recent["window_days"] = 365
+        endurance_profile_career = self._compute_endurance_window(career_rows, age_exact, min_per_side=2)
+        endurance_shift_note_tr = (
+            f"Tarihsel profil {endurance_profile_career['label_tr'].lower()} görünürken, "
+            f"son 12 ayda {endurance_profile_recent['label_tr'].lower()} öne çıkıyor."
+            if (
+                endurance_profile_recent is not None
+                and endurance_profile_career is not None
+                and endurance_profile_recent["label_tr"] != endurance_profile_career["label_tr"]
+            )
+            else None
+        )
 
         selected_branch = str(branch).strip().lower() if branch else dominant_branch
         stil_sel, mesafe_sel = self._parse_branch(selected_branch)
@@ -677,11 +791,6 @@ class TyfPredictService:
         if br_df.empty:
             selected_branch = f"{latest_row['stil']}_{int(latest_row['mesafe'])}"
             stil_sel, mesafe_sel = str(latest_row["stil"]), int(latest_row["mesafe"])
-
-        overall_latest = ath_df.iloc[-1]
-        cinsiyet = str(overall_latest["cinsiyet"])
-        age_int = int(overall_latest["age_int"])
-        age_exact = round(float(overall_latest["age_exact"]), 2)
 
         tier_val = latest_row.get("athlete_tier_prev")
         if pd.isna(tier_val):
@@ -694,6 +803,16 @@ class TyfPredictService:
             athlete_tier = "tier_3_taban"
 
         sp_end = latest_row.get("z_sprint_minus_endurance")
+        sp_end_val = round(float(sp_end), 3) if pd.notna(sp_end) else None
+        if sp_end_val is None:
+            end_label_legacy = None
+        elif sp_end_val > 0.15:
+            end_label_legacy = "Sprinter Eğilimli"
+        elif sp_end_val < -0.15:
+            end_label_legacy = "Dayanıklılık Eğilimli"
+        else:
+            end_label_legacy = "Dengeli Profil"
+
         cur_best_sec = float(br_df["derece_saniye"].min()) if not br_df.empty else float(latest_row["derece_saniye"])
 
         # Profil kartı KPI'ı için: seçili branştaki gerçek en hızlı saniye (cur_best_sec) tarihinden bugüne geçen gün
@@ -733,8 +852,16 @@ class TyfPredictService:
             "cinsiyet": cinsiyet,
             "athlete_tier": athlete_tier,
             "dominant_branch": dominant_branch,
+            "dominant_branch_tr": dominant_branch_tr,
+            "dominant_branch_recent_tr": dominant_branch_recent_tr,
+            "dominant_branch_career_tr": dominant_branch_career_tr,
+            "branch_shift_note_tr": branch_shift_note_tr,
             "is_history_left_censored": bool(float(latest_row.get("is_history_left_censored") or 0.0) == 1.0),
-            "sprinter_endurance_score": round(float(sp_end), 3) if pd.notna(sp_end) else None,
+            "sprinter_endurance_score": sp_end_val,
+            "endurance_profile_label": end_label_legacy,
+            "endurance_profile_recent": endurance_profile_recent,
+            "endurance_profile_career": endurance_profile_career,
+            "endurance_shift_note_tr": endurance_shift_note_tr,
             "days_since_pb": days_since_pb_val,
             "slope_z_12m": round(float(slope_12m), 3) if pd.notna(slope_12m) else None,
             "total_races_count": int(len(ath_df)),

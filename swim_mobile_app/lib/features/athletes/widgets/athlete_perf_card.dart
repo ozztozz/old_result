@@ -157,10 +157,21 @@ class AthletePerfCard extends StatelessWidget {
               fg: palette.textPrimary,
               border: palette.border,
             ),
-            if (profile.dominantBranch.isNotEmpty)
+            if (profile.dominantBranchRecentTr != null &&
+                profile.dominantBranchCareerTr != null &&
+                profile.dominantBranchRecentTr != profile.dominantBranchCareerTr)
               _buildProfilePill(
                 palette,
-                'Baskın: ${formatBranchLabel(profile.dominantBranch)}',
+                'Güncel (Son 12 Ay): ${profile.dominantBranchRecentTr}  ·  Tarihsel: ${profile.dominantBranchCareerTr}',
+                bg: palette.surfaceSecondary,
+                fg: palette.textSecondary,
+                border: palette.border,
+              )
+            else if (profile.dominantBranchTr.isNotEmpty ||
+                profile.dominantBranch.isNotEmpty)
+              _buildProfilePill(
+                palette,
+                'Baskın: ${profile.dominantBranchTr.isNotEmpty ? profile.dominantBranchTr : formatBranchLabel(profile.dominantBranch)}',
                 bg: palette.surfaceSecondary,
                 fg: palette.textSecondary,
                 border: palette.border,
@@ -176,7 +187,23 @@ class AthletePerfCard extends StatelessWidget {
           ],
         ),
 
-        if (profile.sprinterEnduranceScore != null &&
+        if (profile.branchShiftNoteTr != null) ...[
+          const SizedBox(height: 6),
+          Text(
+            profile.branchShiftNoteTr!,
+            style: TextStyle(
+              fontFamily: AppTextStyles.fontFamily,
+              fontSize: 11,
+              color: palette.textMuted,
+            ),
+          ),
+        ],
+
+        if (profile.enduranceProfileRecent != null ||
+            profile.enduranceProfileCareer != null) ...[
+          const SizedBox(height: 10),
+          _buildEnduranceComparisonSection(palette, profile),
+        ] else if (profile.sprinterEnduranceScore != null &&
             profile.enduranceProfileLabel != null) ...[
           const SizedBox(height: 10),
           _buildEnduranceGauge(
@@ -228,8 +255,18 @@ class AthletePerfCard extends StatelessWidget {
         const SizedBox(height: 12),
 
         // =====================================================================
-        // B. ALT BLOK — Dinamik Branş Analizi
+        // B. ALT BLOK — Seçili Branş Analizi
         // =====================================================================
+        Text(
+          'Seçili Branş Analizi',
+          style: TextStyle(
+            fontFamily: AppTextStyles.fontFamily,
+            fontSize: 10.5,
+            fontWeight: FontWeight.w600,
+            color: palette.textMuted,
+          ),
+        ),
+        const SizedBox(height: 2),
         Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
@@ -972,6 +1009,138 @@ class AthletePerfCard extends StatelessWidget {
               color: valueColor,
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEnduranceComparisonSection(
+    AppColorPalette palette,
+    AthleteProfileInfo profile,
+  ) {
+    final recent = profile.enduranceProfileRecent;
+    final career = profile.enduranceProfileCareer;
+
+    Widget buildBarRow(String prefix, EnduranceWindowProfile w) {
+      final clamped = w.score.clamp(-1.0, 1.0);
+      final signStr = w.score > 0 ? '+' : '';
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '$prefix: ${w.labelTr} ($signStr${w.score.toStringAsFixed(2)}) · ${w.sprintN}s/${w.enduranceN}d',
+                  style: TextStyle(
+                    fontFamily: AppTextStyles.fontFamily,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: palette.textPrimary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          SizedBox(
+            height: 10,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Container(
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: palette.border,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                Align(
+                  alignment: Alignment.center,
+                  child: Container(
+                    width: 1,
+                    height: 8,
+                    color: palette.textMuted.withAlpha(120),
+                  ),
+                ),
+                Align(
+                  alignment: Alignment(-clamped, 0),
+                  child: Container(
+                    width: 9,
+                    height: 9,
+                    decoration: BoxDecoration(
+                      color: palette.primary,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: palette.surface, width: 1.5),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: palette.surfaceSecondary,
+        borderRadius: AppRadius.small,
+        border: Border.all(color: palette.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Sprinter',
+                style: TextStyle(
+                  fontFamily: AppTextStyles.fontFamily,
+                  fontSize: 10,
+                  color: palette.textMuted,
+                ),
+              ),
+              Text(
+                'Dayanıklılık',
+                style: TextStyle(
+                  fontFamily: AppTextStyles.fontFamily,
+                  fontSize: 10,
+                  color: palette.textMuted,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          if (recent != null)
+            buildBarRow('Son 12 Ay', recent)
+          else
+            Text(
+              'Son 12 ayda yeterli yarış verisi yok',
+              style: TextStyle(
+                fontFamily: AppTextStyles.fontFamily,
+                fontSize: 11,
+                color: palette.textMuted,
+              ),
+            ),
+          if (career != null) ...[
+            const SizedBox(height: 6),
+            buildBarRow('Tüm Kariyer', career),
+          ],
+          if (profile.enduranceShiftNoteTr != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              profile.enduranceShiftNoteTr!,
+              style: TextStyle(
+                fontFamily: AppTextStyles.fontFamily,
+                fontSize: 10.5,
+                color: palette.textSecondary,
+              ),
+            ),
+          ],
         ],
       ),
     );
