@@ -219,6 +219,58 @@ def load_active_milli_baraj_map(db_path: Path = DB_PATH) -> Dict[Tuple[str, str,
     return out
 
 
+def load_active_milli_target_year(db_path: Path = DB_PATH) -> int:
+    """Aktif seçme belgesinin (belge_id=6 / event_id=827) hedef yılını okur; yoksa 2027 döner."""
+    if not db_path.is_file():
+        return 2027
+    db_uri = f"file:{db_path.resolve()}?mode=ro"
+    conn = sqlite3.connect(db_uri, uri=True)
+    try:
+        cur = conn.execute(
+            """
+            SELECT COALESCE(t.baslangic_tarihi, e.yaris_tarihi_baslangic)
+            FROM baraj_kurallari b
+            LEFT JOIN tyf_belgeler t ON t.id = b.belge_id
+            LEFT JOIN events e ON e.id = b.event_id
+            WHERE b.havuz = '50m' AND b.sure_saniye > 0
+              AND (b.belge_id = 6 OR b.event_id = 827)
+            LIMIT 1
+            """
+        )
+        row = cur.fetchone()
+        if row and row[0]:
+            ts = pd.to_datetime(row[0], errors="coerce")
+            if pd.notna(ts):
+                return int(ts.year)
+    finally:
+        conn.close()
+    return 2027
+
+
+def load_athlete_birth_years(db_path: Path = DB_PATH) -> Dict[int, int]:
+    """sporcular tablosundan sporcu_id -> dogum_yili haritasını salt-okunur yükler."""
+    if not db_path.is_file():
+        return {}
+    db_uri = f"file:{db_path.resolve()}?mode=ro"
+    conn = sqlite3.connect(db_uri, uri=True)
+    try:
+        df = pd.read_sql_query(
+            "SELECT id, dogum_yili FROM sporcular WHERE dogum_yili IS NOT NULL",
+            conn,
+        )
+    finally:
+        conn.close()
+    out: Dict[int, int] = {}
+    for r in df.itertuples(index=False):
+        try:
+            by = int(r.dogum_yili)
+            if 1970 <= by <= 2025:
+                out[int(r.id)] = by
+        except (TypeError, ValueError):
+            continue
+    return out
+
+
 class TyfPredictService:
     """Thread-safe Singleton tahmin ve sporcu profil servisi."""
 
@@ -248,8 +300,10 @@ class TyfPredictService:
             key = (str(r["cinsiyet"]), int(r["age_int"]), str(r["stil"]), int(r["mesafe"]))
             self.ref_lookup[key] = r
 
-        # Aktif 14-17 Nisan 2027 Milli Takım Seçmesi baraj haritası
+        # Aktif 14-17 Nisan 2027 Milli Takım Seçmesi baraj haritası & sporcu doğum yılları
         self.active_milli_map = load_active_milli_baraj_map(DB_PATH)
+        self.milli_target_year: int = load_active_milli_target_year(DB_PATH)
+        self.athlete_birth_years: Dict[int, int] = load_athlete_birth_years(DB_PATH)
 
         # Sporcu profil & son yarış özellik indeksi (lazy-loaded veya warm-up ile RAM'de)
         self._athlete_latest_df: Optional[pd.DataFrame] = None
@@ -707,8 +761,14 @@ class TyfPredictService:
                     "source": src_str,
                 })
 
-            # Milli Takım basamağı: 14-17 Nisan 2027 Seçmesi öncelikli -> yoksa reference fallback
-            m_entry = self.active_milli_map.get((cinsiyet, stil_sel, mesafe_sel, age_int))
+            # Milli Takım basamağı: 14-17 Nisan 2027 Seçmesi (hedef yıl takvim yaşı) öncelikli -> yoksa reference fallback
+            birth_year = self.athlete_birth_years.get(int(sporcu_id))
+            milli_age = (self.milli_target_year - int(birth_year)) if birth_year is not None else age_int
+            m_entry = (
+                self.active_milli_map.get((cinsiyet, stil_sel, mesafe_sel, milli_age))
+                if milli_age >= 13
+                else None
+            )
             if m_entry is not None:
                 m_sec, _m_lp, m_src = m_entry
                 m_sec = round(float(m_sec), 2)
@@ -723,7 +783,13 @@ class TyfPredictService:
                 "gap_seconds": round(cur_best_sec - m_sec, 2),
                 "reached": bool(cur_best_sec <= m_sec),
                 "source": m_src,
-                "baraj_event": "14-17 Nisan 2027 Seçmesi",
+                "target_age": int(milli_age),
+                "target_year": int(self.milli_target_year),
+                "baraj_event": (
+                    f"14-17 Nisan {self.milli_target_year} Seçmesi ({milli_age} Yaş)"
+                    if m_entry is not None
+                    else f"14-17 Nisan {self.milli_target_year} Seçmesi"
+                ),
             })
 
             # Yavaştan hızlıya (target_seconds azalan) sırala ve ilk ulaşılmamış hedefi işaretle

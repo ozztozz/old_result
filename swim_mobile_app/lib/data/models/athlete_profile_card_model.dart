@@ -69,11 +69,11 @@ class AthleteProfileCard {
 
     if (score == null) {
       endurancePhrase = '';
-    } else if (score < -0.15) {
+    } else if (score > 0.15) {
       endurancePhrase = ' ve sprinter eğilimli bir mesafe profiline sahip';
       tendencySentence =
           'Genel yapısında patlayıcı güç ve kısa mesafe hızlanma avantajı öne çıkıyor.';
-    } else if (score > 0.15) {
+    } else if (score < -0.15) {
       endurancePhrase = ' ve dayanıklılık eğilimli bir mesafe profiline sahip';
       tendencySentence =
           'Genel yapısında tempo koruma ve aerobik dayanıklılık avantajı öne çıkıyor.';
@@ -243,8 +243,8 @@ class AthleteProfileInfo {
   String? get enduranceProfileLabel {
     final score = sprinterEnduranceScore;
     if (score == null) return null;
-    if (score < -0.15) return 'Sprinter Eğilimli';
-    if (score > 0.15) return 'Dayanıklılık Eğilimli';
+    if (score > 0.15) return 'Sprinter Eğilimli';
+    if (score < -0.15) return 'Dayanıklılık Eğilimli';
     return 'Dengeli Profil';
   }
 

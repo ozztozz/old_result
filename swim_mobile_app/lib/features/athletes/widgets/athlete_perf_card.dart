@@ -1045,7 +1045,7 @@ class AthletePerfCard extends StatelessWidget {
                   ),
                 ),
                 Align(
-                  alignment: Alignment(clamped, 0),
+                  alignment: Alignment(-clamped, 0),
                   child: Container(
                     width: 10,
                     height: 10,

@@ -466,5 +466,54 @@ void main() {
       expect(card.nextRacePrediction.factorBreakdownSeconds.last.direction, 'slower');
       expect(card.nextRacePrediction.factorBreakdownSeconds.last.deltaSeconds, 0.16);
     });
+
+    test('enduranceProfileLabel and buildGeneralProfileSummaryTr follow positive=Sprinter, negative=Endurance', () {
+      AthleteProfileCard makeCard(int sid, double score) {
+        return AthleteProfileCard.fromJson({
+          'profile': {
+            'sporcu_id': sid,
+            'selected_branch': 'free_100',
+            'age_exact': 14.92,
+            'cinsiyet': 'M',
+            'athlete_tier': 'tier_2_gelisen_rekabetci',
+            'dominant_branch': 'free_100',
+            'is_history_left_censored': true,
+            'sprinter_endurance_score': score,
+          },
+          'current_best_seconds': 59.56,
+          'goal_ladder': [],
+          'next_race_prediction': {
+            'z_huber': 0.0,
+            'z_p50': 0.0,
+            'z_cqr_low': -0.3,
+            'z_cqr_high': 0.3,
+            'confidence_label': 'yuksek_tutarlilik',
+            'show_wide_uncertainty_badge': false,
+            'ui_explanations_tr': [],
+          },
+        });
+      }
+
+      final mustafa = makeCard(1197, 0.745);
+      expect(mustafa.profile.enduranceProfileLabel, 'Sprinter Eğilimli');
+      expect(
+        mustafa.buildGeneralProfileSummaryTr(),
+        contains('sprinter eğilimli bir mesafe profiline sahip'),
+      );
+
+      final endurance = makeCard(9999, -0.42);
+      expect(endurance.profile.enduranceProfileLabel, 'Dayanıklılık Eğilimli');
+      expect(
+        endurance.buildGeneralProfileSummaryTr(),
+        contains('dayanıklılık eğilimli bir mesafe profiline sahip'),
+      );
+
+      final balanced = makeCard(8888, 0.0);
+      expect(balanced.profile.enduranceProfileLabel, 'Dengeli Profil');
+      expect(
+        balanced.buildGeneralProfileSummaryTr(),
+        contains('dengeli bir mesafe profiline sahip'),
+      );
+    });
   });
 }
