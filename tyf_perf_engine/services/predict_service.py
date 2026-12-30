@@ -30,6 +30,19 @@ from ..features.config import DB_PATH, OLYMPIC_EVENTS, REF_DIR, ROOT_DIR
 
 FEAT_DIR = ROOT_DIR / "output" / "features"
 FINAL_DIR = ROOT_DIR / "output" / "models" / "final"
+V3_DIR = ROOT_DIR / "tyf_perf_engine" / "artifacts" / "v3"
+V3_EXTRA_COLS: List[str] = [
+    "peer_first_time_delta_z",
+    "is_first_attempt_in_branch",
+    "is_major_meet",
+]
+IM_RATIO_400_BY_AGE: Dict[str, float] = {
+    "<12": 1.0877,
+    "12-13": 1.1060,
+    "14-15": 1.1188,
+    "16+": 1.1261,
+    "default": 1.1106,
+}
 
 FEATURE_TR_LABELS: Dict[str, str] = {
     "pb_z_observed_history": "Tarihsel en iyi derecesi (PB)",
@@ -93,6 +106,9 @@ FEATURE_TR_LABELS: Dict[str, str] = {
     "months_since_growth": "Son PB gelişiminden bu yana geçen süre",
     "athlete_tier_prev": "Sporcunun mevcut seviye dilimi",
     "club_n_athletes_12m": "Kulüpteki aktif sporcu yoğunluğu",
+    "peer_first_time_delta_z": "Benzer sporcu ilk deneme referansı",
+    "is_first_attempt_in_branch": "Bu branşta ilk resmi deneme",
+    "is_major_meet": "Büyük seçme / final yarışı etkisi",
 }
 
 FEATURE_GROUP_MAP: Dict[str, str] = {
@@ -157,6 +173,9 @@ FEATURE_GROUP_MAP: Dict[str, str] = {
     "okul_mu": "Kulüp & Müsabaka Ortamı",
     "national_race_share_12m": "Kulüp & Müsabaka Ortamı",
     "club_n_athletes_12m": "Kulüp & Müsabaka Ortamı",
+    "peer_first_time_delta_z": "Güncel Form (Son Yarışlar)",
+    "is_first_attempt_in_branch": "Yarış Sıklığı & Dinlenme",
+    "is_major_meet": "Kulüp & Müsabaka Ortamı",
 }
 
 
@@ -279,17 +298,23 @@ class TyfPredictService:
 
     def __init__(self) -> None:
         meta = json.loads((FINAL_DIR / "best_model_metadata.json").read_text(encoding="utf-8"))
-        qrep = json.loads((FINAL_DIR / "quantile_coverage_report.json").read_text(encoding="utf-8"))
 
-        self.feature_cols: List[str] = list(meta["selected_features"])
-        self.val_cqr_delta: float = float(qrep["conformalized_cqr"]["val_cqr_delta"])
+        self.feature_cols: List[str] = list(meta["selected_features"]) + V3_EXTRA_COLS
+        self.val_cqr_delta: float = 0.04436
 
-        # 63 öznitelikli final üretim modelleri
-        self.huber_model = lgb.Booster(model_file=str(FINAL_DIR / "lgbm_huber_final.txt"))
-        self.q10_model = lgb.Booster(model_file=str(FINAL_DIR / "lgbm_q10.txt"))
-        self.q50_model = lgb.Booster(model_file=str(FINAL_DIR / "lgbm_q50.txt"))
-        self.q90_model = lgb.Booster(model_file=str(FINAL_DIR / "lgbm_q90.txt"))
+        # 66 öznitelikli v3 üretim modelleri (v2 dosyaları rollback için korunur)
+        self.huber_model = lgb.Booster(model_file=str(V3_DIR / "lgbm_huber_v3.txt"))
+        self.q10_model = lgb.Booster(model_file=str(V3_DIR / "lgbm_q10_v3.txt"))
+        self.q50_model = lgb.Booster(model_file=str(V3_DIR / "lgbm_q50_v3.txt"))
+        self.q90_model = lgb.Booster(model_file=str(V3_DIR / "lgbm_q90_v3.txt"))
         self.explainer = shap.TreeExplainer(self.huber_model)
+
+        lut_path = V3_DIR / "peer_first_time_delta_z_lut.json"
+        self.peer_lut: Dict[str, Dict[str, float]] = (
+            json.loads(lut_path.read_text(encoding="utf-8"))
+            if lut_path.is_file()
+            else {}
+        )
 
         # Referans dağılımı (CSV veya Parquet)
         ref_pq = REF_DIR / "reference_distribution_50m_7_20.parquet"
@@ -717,7 +742,81 @@ class TyfPredictService:
             "endurance_median_z": round(end_med, 3),
         }
 
-    def get_athlete_profile_card(self, sporcu_id: int, branch: Optional[str] = None, include_shap: bool = True) -> Optional[Dict[str, Any]]:
+    def _lookup_peer_first_time_delta_z(
+        self,
+        ath_df: pd.DataFrame,
+        stil_sel: str,
+        mesafe_sel: int,
+        age_exact: float,
+    ) -> float:
+        if not self.peer_lut or ath_df.empty:
+            return float("nan")
+        dists = pd.to_numeric(ath_df["mesafe"], errors="coerce")
+        z_vals = pd.to_numeric(ath_df["z_perf_target"], errors="coerce")
+        ev_dt = pd.to_datetime(ath_df["event_date"], errors="coerce")
+        max_dt = ev_dt.max()
+        if stil_sel == "medley":
+            base_m = (dists <= 100) & z_vals.notna() & np.isfinite(z_vals)
+        else:
+            base_m = (ath_df["stil"] == stil_sel) & (dists <= 200) & z_vals.notna() & np.isfinite(z_vals)
+        if not base_m.any():
+            return float("nan")
+        if pd.notna(max_dt):
+            m365 = base_m & (ev_dt >= (max_dt - pd.Timedelta(days=365)))
+            cands = z_vals[m365] if m365.any() else z_vals[base_m]
+        else:
+            cands = z_vals[base_m]
+        z_short = float(cands.median())
+        if not np.isfinite(z_short):
+            return float("nan")
+
+        age_band = "<12" if age_exact < 12.0 else ("12-13" if age_exact < 14.0 else ("14-15" if age_exact < 16.0 else "16+"))
+        z_band = "lt_-0.5" if z_short < -0.5 else ("-0.5_0.5" if z_short < 0.5 else ("0.5_1.0" if z_short < 1.0 else "ge_1.0"))
+        d_int = int(mesafe_sel)
+
+        v = self.peer_lut.get("by_age_z_dist", {}).get(f"{age_band}|{z_band}|{d_int}")
+        if v is None:
+            v = self.peer_lut.get("by_dist_z", {}).get(f"{d_int}|{z_band}")
+        if v is None:
+            v = self.peer_lut.get("by_dist", {}).get(str(d_int))
+        return float(v) if v is not None else float("nan")
+
+    @staticmethod
+    def _compute_composite_im_400(ath_df: pd.DataFrame, age_exact: float) -> Optional[Dict[str, Any]]:
+        if ath_df is None or ath_df.empty:
+            return None
+        ev_dt = pd.to_datetime(ath_df["event_date"], errors="coerce")
+        max_dt = ev_dt.max()
+        best_secs: Dict[str, float] = {}
+        for sk in ("fly", "back", "breast", "free"):
+            m = (ath_df["stil"] == sk) & (pd.to_numeric(ath_df["mesafe"], errors="coerce") == 100)
+            m = m & (pd.to_numeric(ath_df["derece_saniye"], errors="coerce") > 0)
+            if not m.any():
+                return None
+            if pd.notna(max_dt):
+                m365 = m & (ev_dt >= (max_dt - pd.Timedelta(days=365)))
+                pool = ath_df.loc[m365, "derece_saniye"] if m365.any() else ath_df.loc[m, "derece_saniye"]
+            else:
+                pool = ath_df.loc[m, "derece_saniye"]
+            best_secs[sk] = float(pool.min())
+
+        sum_4_100 = float(sum(best_secs.values()))
+        age_band = "<12" if age_exact < 12.0 else ("12-13" if age_exact < 14.0 else ("14-15" if age_exact < 16.0 else "16+"))
+        ratio = IM_RATIO_400_BY_AGE.get(age_band, IM_RATIO_400_BY_AGE["default"])
+        return {
+            "pred_comp_seconds": round(sum_4_100 * ratio, 2),
+            "sum_4_100_seconds": round(sum_4_100, 2),
+            "im_ratio": ratio,
+            "age_band": age_band,
+        }
+
+    def get_athlete_profile_card(
+        self,
+        sporcu_id: int,
+        branch: Optional[str] = None,
+        include_shap: bool = True,
+        is_major_meet: int = 0,
+    ) -> Optional[Dict[str, Any]]:
         ath_df = self._athlete_index.get(int(sporcu_id))
         if ath_df is None or ath_df.empty:
             return None
@@ -931,11 +1030,36 @@ class TyfPredictService:
 
         # Bir sonraki yarış tahmini (son yarış özellikleriyle pre-race inference)
         feat_dict = {col: latest_row.get(col, np.nan) for col in self.feature_cols}
+        is_first_flag = 1.0 if br_df.empty else 0.0
+        feat_dict["is_first_attempt_in_branch"] = is_first_flag
+        feat_dict["is_major_meet"] = float(int(is_major_meet))
+        feat_dict["peer_first_time_delta_z"] = (
+            self._lookup_peer_first_time_delta_z(ath_df, stil_sel, mesafe_sel, age_exact)
+            if is_first_flag == 1.0
+            else np.nan
+        )
         # Raporlama / badge kontrolü için ek bağlam sütunları
         feat_dict["province_coverage_tier"] = latest_row.get("province_coverage_tier", np.nan)
         next_pred = self.predict_pre_race(
             feat_dict, cinsiyet=cinsiyet, age_int=age_int, branch=selected_branch, include_shap=include_shap
         )
+
+        # Yalnızca 400m Karışık (medley_400 / im_400) ve 4x100m stilinin tamamı mevcutsa 50/50 hibrit uygula
+        if selected_branch in ("medley_400", "im_400") and next_pred.get("expected_seconds_p50") is not None:
+            comp_info = self._compute_composite_im_400(ath_df, age_exact)
+            if comp_info is not None:
+                v3_p50 = float(next_pred["expected_seconds_p50"])
+                comp_sec = float(comp_info["pred_comp_seconds"])
+                hybrid_p50 = round(0.5 * v3_p50 + 0.5 * comp_sec, 2)
+                shift = hybrid_p50 - v3_p50
+                next_pred["expected_seconds_p50"] = hybrid_p50
+                if next_pred.get("cqr_low_seconds_p10") is not None:
+                    next_pred["cqr_low_seconds_p10"] = round(float(next_pred["cqr_low_seconds_p10"]) + shift, 2)
+                if next_pred.get("cqr_high_seconds_p90") is not None:
+                    next_pred["cqr_high_seconds_p90"] = round(float(next_pred["cqr_high_seconds_p90"]) + shift, 2)
+                next_pred["prediction_method"] = "hybrid_50_50_im400"
+                next_pred["v3_p50_seconds"] = v3_p50
+                next_pred["composite_im_seconds"] = comp_sec
 
         return {
             "profile": profile_block,
