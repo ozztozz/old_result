@@ -15,6 +15,8 @@ String formatSwimSeconds(double? seconds) {
 
 String formatBranchLabel(String branch) => formatSwimBranchTr(branch);
 
+enum AthletePerfCardMode { all, general, branch }
+
 /// Sporcu Profili: Performans Tahmini (CQR + SHAP) ve Hedef Merdiveni Kartı.
 /// Kaydırma performansı için BackdropFilter/ağır gölge içermez (elevation: 0).
 class AthletePerfCard extends StatelessWidget {
@@ -25,6 +27,7 @@ class AthletePerfCard extends StatelessWidget {
   final List<String> availableBranches;
   final String? selectedBranch;
   final ValueChanged<String>? onBranchChanged;
+  final AthletePerfCardMode mode;
 
   const AthletePerfCard({
     super.key,
@@ -35,6 +38,7 @@ class AthletePerfCard extends StatelessWidget {
     this.availableBranches = const [],
     this.selectedBranch,
     this.onBranchChanged,
+    this.mode = AthletePerfCardMode.all,
   });
 
   @override
@@ -126,7 +130,6 @@ class AthletePerfCard extends StatelessWidget {
     }
 
     final profile = data.profile;
-    final pred = data.nextRacePrediction;
     final activeBranch = selectedBranch ?? profile.selectedBranch;
     final effectiveBranches = <String>[
       if (activeBranch.isNotEmpty && !availableBranches.contains(activeBranch))
@@ -134,94 +137,90 @@ class AthletePerfCard extends StatelessWidget {
       ...availableBranches,
     ];
 
+    final showGeneral =
+        mode == AthletePerfCardMode.all || mode == AthletePerfCardMode.general;
+    final showBranch =
+        mode == AthletePerfCardMode.all || mode == AthletePerfCardMode.branch;
+    final hasPowerProfile = data.branchPowerProfile != null &&
+        data.branchPowerProfile!.strokes.isNotEmpty;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // =====================================================================
-        // A. ÜST BLOK — Sabit Sporcu Profili (01-05 Koyu Kart Gridi)
+        // A. ÜST BLOK — Genel Değerlendirme (Branş Güç Profili + 01-05 Kartları)
         // =====================================================================
-        _buildGeneralInsightGrid(palette, profile),
-
-        // =====================================================================
-        // Branş Seçici (2 Kademeli Koyu Kart: 1. Stil Sekmeleri, 2. Mesafe)
-        // =====================================================================
-        if (effectiveBranches.isNotEmpty) ...[
-          const SizedBox(height: 14),
-          _buildDarkBranchSelector(
-            palette,
-            effectiveBranches: effectiveBranches,
-            activeBranch: activeBranch,
-            dominantBranch: profile.dominantBranch,
-          ),
+        if (showGeneral) ...[
+          if (mode == AthletePerfCardMode.general) ...[
+            if (hasPowerProfile) ...[
+              _buildDarkBranchPowerCard(
+                palette,
+                power: data.branchPowerProfile!,
+              ),
+              const SizedBox(height: 10),
+            ],
+            _buildGeneralInsightGrid(palette, profile),
+          ] else ...[
+            _buildGeneralInsightGrid(palette, profile),
+            if (hasPowerProfile) ...[
+              const SizedBox(height: 10),
+              _buildDarkBranchPowerCard(
+                palette,
+                power: data.branchPowerProfile!,
+              ),
+            ],
+          ],
         ],
-
-        const SizedBox(height: 12),
 
         // =====================================================================
         // B. ALT BLOK — Seçili Branş Analizi & Tahmin (Koyu Kart Teması)
         // =====================================================================
-        _buildDarkPredictionBandCard(
-          palette,
-          data: data,
-          activeBranch: activeBranch,
-        ),
+        if (showBranch) ...[
+          if (effectiveBranches.isNotEmpty) ...[
+            if (showGeneral) const SizedBox(height: 14),
+            _buildDarkBranchSelector(
+              palette,
+              effectiveBranches: effectiveBranches,
+              activeBranch: activeBranch,
+              dominantBranch: profile.dominantBranch,
+            ),
+            const SizedBox(height: 12),
+          ],
 
-        const SizedBox(height: 10),
-        _buildDarkBranchKpiStrip(
-          palette,
-          profile: profile,
-          branchAnalysis: data.branchAnalysis,
-          pbSec: data.currentBestSeconds > 0 ? data.currentBestSeconds : null,
-        ),
+          _buildDarkPredictionBandCard(
+            palette,
+            data: data,
+            activeBranch: activeBranch,
+          ),
 
-        if (data.peerComparisonChart != null &&
-            data.peerComparisonChart!.athleteSeries.isNotEmpty) ...[
           const SizedBox(height: 10),
-          _buildDarkPeerComparisonCard(
+          _buildDarkBranchKpiStrip(
             palette,
-            chart: data.peerComparisonChart!,
+            profile: profile,
+            branchAnalysis: data.branchAnalysis,
+            pbSec: data.currentBestSeconds > 0 ? data.currentBestSeconds : null,
           ),
-        ],
 
-        const SizedBox(height: 10),
-        _buildDarkShapAndGoalCard(
-          palette,
-          data: data,
-        ),
+          if (data.peerComparisonChart != null &&
+              data.peerComparisonChart!.athleteSeries.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            _buildDarkPeerComparisonCard(
+              palette,
+              chart: data.peerComparisonChart!,
+            ),
+          ],
 
-        if (pred.factorBreakdownSeconds.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          _buildFactorBreakdownTable(palette, pred),
-        ],
-
-        const SizedBox(height: 10),
-        _buildHowCalculatedInfoBox(context, palette),
-
-        if (data.branchAnalysis != null) ...[
-          const SizedBox(height: 12),
-          _buildDetailedAnalysisExpansion(
-            context,
+          const SizedBox(height: 10),
+          _buildDarkShapAndGoalCard(
             palette,
-            data.branchAnalysis!,
-            data.currentBestSeconds,
-            profile.developmentSignals,
+            data: data,
           ),
+
+          if (data.goalLadder.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            _buildDarkGoalLadderCard(palette, data.goalLadder),
+          ],
         ],
-
-        const SizedBox(height: 12),
-
-        // 3. Hedef Basamakları (yavaştan -> hızlıya)
-        Text(
-          'Hedef Basamakları',
-          style: TextStyle(
-            fontFamily: AppTextStyles.fontFamily,
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
-            color: palette.textPrimary,
-          ),
-        ),
-        const SizedBox(height: 6),
-        for (final step in data.goalLadder) _buildGoalRow(palette, step),
       ],
     );
   }
@@ -1847,11 +1846,12 @@ class AthletePerfCard extends StatelessWidget {
     final navy = palette.surfaceContrast;
     final secondaryStop = Color.lerp(navy, const Color(0xFF1A3E5C), 0.6)!;
 
-    final factors = pred.topShapFactors;
-    double maxAbs = 0.25;
-    for (final f in factors) {
-      if (f.shapZ.abs() > maxAbs) maxAbs = f.shapZ.abs();
-    }
+    final breakdown = List<FactorBreakdownItem>.from(pred.factorBreakdownSeconds)
+      ..sort((a, b) => b.deltaSeconds.abs().compareTo(a.deltaSeconds.abs()));
+    final baseSec = pred.baseReferenceSeconds;
+    final p50Sec = pred.expectedSecondsP50;
+    final canShowWaterfall =
+        breakdown.isNotEmpty && baseSec != null && p50Sec != null;
 
     String? nextGoal = data.branchAnalysis?.nextTierGoalTr;
     if (nextGoal == null || nextGoal.isEmpty) {
@@ -1862,6 +1862,101 @@ class AthletePerfCard extends StatelessWidget {
       } else if (data.goalLadder.isNotEmpty) {
         nextGoal = 'Zirve bandını koruma / yeni PB';
       }
+    }
+
+    Widget waterfallRow({
+      required String title,
+      String? subtitle,
+      required String deltaText,
+      required Color deltaColor,
+      required String runningText,
+      Color runningColor = Colors.white70,
+      bool isMuted = false,
+      bool isTotal = false,
+    }) {
+      return Container(
+        padding: EdgeInsets.symmetric(
+          horizontal: isTotal ? 8 : 0,
+          vertical: isTotal ? 8 : 6,
+        ),
+        decoration: isTotal
+            ? BoxDecoration(
+                color: Colors.white.withAlpha(18),
+                borderRadius: BorderRadius.circular(10),
+                border: Border(
+                  top: BorderSide(color: Colors.white.withAlpha(35)),
+                ),
+              )
+            : null,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: AppTextStyles.fontFamily,
+                      fontSize: isTotal ? 12 : (isMuted ? 11 : 11.5),
+                      fontWeight: isTotal
+                          ? FontWeight.w700
+                          : (isMuted ? FontWeight.w500 : FontWeight.w600),
+                      color: isMuted ? Colors.white60 : Colors.white,
+                    ),
+                  ),
+                  if (subtitle != null && subtitle.isNotEmpty) ...[
+                    const SizedBox(height: 1.5),
+                    Text(
+                      subtitle,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontFamily: AppTextStyles.fontFamily,
+                        fontSize: 10,
+                        color: Colors.white54,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            SizedBox(
+              width: 72,
+              child: Text(
+                deltaText,
+                textAlign: TextAlign.right,
+                style: TextStyle(
+                  fontFamily: AppTextStyles.monoFontFamily,
+                  fontSize: isTotal ? 11.5 : 11,
+                  fontWeight: isTotal ? FontWeight.w700 : FontWeight.w600,
+                  color: deltaColor,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            SizedBox(
+              width: 58,
+              child: Text(
+                runningText,
+                textAlign: TextAlign.right,
+                style: TextStyle(
+                  fontFamily: AppTextStyles.monoFontFamily,
+                  fontSize: isTotal ? 12 : 11,
+                  fontWeight: isTotal ? FontWeight.w700 : FontWeight.w600,
+                  color: runningColor,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
     }
 
     return Container(
@@ -1891,7 +1986,7 @@ class AthletePerfCard extends StatelessWidget {
                 ),
               ),
               Text(
-                'Yeşil = Hızlı · Turuncu = Yavaş',
+                '– hızlandırır · + yavaşlatır',
                 style: TextStyle(
                   fontFamily: AppTextStyles.fontFamily,
                   fontSize: 10,
@@ -1901,74 +1996,133 @@ class AthletePerfCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 10),
-          if (factors.isNotEmpty)
-            for (final f in factors) ...[
-              Builder(
-                builder: (context) {
-                  final isFast = f.direction == 'faster' || f.shapZ >= 0;
-                  final barColor = isFast
-                      ? const Color(0xFF10B981)
-                      : const Color(0xFFFB923C);
-                  final ratio = (f.shapZ.abs() / maxAbs).clamp(0.08, 1.0);
-                  final sign = f.shapZ >= 0 ? '+' : '';
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Expanded(
-                              child: Text(
-                                f.label,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontFamily: AppTextStyles.fontFamily,
-                                  fontSize: 11.5,
-                                  color: Colors.white70,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              '$sign${f.shapZ.toStringAsFixed(2)} SD',
-                              style: TextStyle(
-                                fontFamily: AppTextStyles.monoFontFamily,
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w700,
-                                color: barColor,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Container(
-                          height: 5,
-                          width: double.infinity,
-                          decoration: BoxDecoration(
-                            color: Colors.white.withAlpha(35),
-                            borderRadius: BorderRadius.circular(3),
-                          ),
-                          child: FractionallySizedBox(
-                            alignment: Alignment.centerLeft,
-                            widthFactor: ratio,
-                            child: Container(
-                              decoration: BoxDecoration(
-                                color: barColor,
-                                borderRadius: BorderRadius.circular(3),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
+          if (canShowWaterfall) ...[
+            const Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Faktör',
+                    style: TextStyle(
+                      fontFamily: AppTextStyles.fontFamily,
+                      fontSize: 10,
+                      color: Colors.white54,
                     ),
-                  );
-                },
-              ),
-            ]
-          else if (pred.uiExplanationsTr.isNotEmpty)
+                  ),
+                ),
+                SizedBox(width: 8),
+                SizedBox(
+                  width: 72,
+                  child: Text(
+                    'Etki',
+                    textAlign: TextAlign.right,
+                    style: TextStyle(
+                      fontFamily: AppTextStyles.fontFamily,
+                      fontSize: 10,
+                      color: Colors.white54,
+                    ),
+                  ),
+                ),
+                SizedBox(width: 8),
+                SizedBox(
+                  width: 58,
+                  child: Text(
+                    'Kalan Süre',
+                    textAlign: TextAlign.right,
+                    style: TextStyle(
+                      fontFamily: AppTextStyles.fontFamily,
+                      fontSize: 10,
+                      color: Colors.white54,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            Divider(height: 10, thickness: 1, color: Colors.white.withAlpha(25)),
+            waterfallRow(
+              title: 'Taban Süre',
+              subtitle: 'Yaş × branş referansı',
+              deltaText: '—',
+              deltaColor: Colors.white54,
+              runningText: formatSwimSeconds(baseSec),
+              runningColor: Colors.white,
+            ),
+            ...() {
+              var runningSec = baseSec;
+              final rows = <Widget>[];
+              for (final item in breakdown) {
+                final dSec = item.deltaSeconds;
+                runningSec += dSec;
+                final isFast = dSec < 0 || item.direction == 'faster';
+                final isSlow = dSec > 0 || item.direction == 'slower';
+                final dColor = isFast
+                    ? const Color(0xFF10B981)
+                    : (isSlow ? const Color(0xFFFB923C) : Colors.white54);
+                final sign = dSec > 0 ? '+' : '';
+                rows.add(
+                  Divider(
+                    height: 2,
+                    thickness: 0.6,
+                    color: Colors.white.withAlpha(14),
+                  ),
+                );
+                rows.add(
+                  waterfallRow(
+                    title: item.label,
+                    subtitle: item.detailTr,
+                    deltaText: '$sign${dSec.toStringAsFixed(2)} sn',
+                    deltaColor: dColor,
+                    runningText: formatSwimSeconds(runningSec),
+                  ),
+                );
+              }
+              final rem = p50Sec - runningSec;
+              if (rem.abs() >= 0.05) {
+                final remSign = rem > 0 ? '+' : '';
+                final remColor = rem < 0
+                    ? const Color(0xFF10B981).withAlpha(210)
+                    : const Color(0xFFFB923C).withAlpha(210);
+                rows.add(
+                  Divider(
+                    height: 2,
+                    thickness: 0.6,
+                    color: Colors.white.withAlpha(14),
+                  ),
+                );
+                rows.add(
+                  waterfallRow(
+                    title: 'Diğer küçük etkiler',
+                    deltaText: '$remSign${rem.toStringAsFixed(2)} sn',
+                    deltaColor: remColor,
+                    runningText: formatSwimSeconds(p50Sec),
+                    runningColor: Colors.white60,
+                    isMuted: true,
+                  ),
+                );
+              }
+              return rows;
+            }(),
+            const SizedBox(height: 6),
+            Builder(
+              builder: (context) {
+                final totalDelta = p50Sec - baseSec;
+                final tSign = totalDelta > 0 ? '+' : '';
+                final tColor = totalDelta < 0
+                    ? const Color(0xFF10B981)
+                    : (totalDelta > 0
+                        ? const Color(0xFFFB923C)
+                        : Colors.white70);
+                return waterfallRow(
+                  title: 'Tahmin (P50)',
+                  deltaText: '$tSign${totalDelta.toStringAsFixed(2)} sn',
+                  deltaColor: tColor,
+                  runningText: formatSwimSeconds(p50Sec),
+                  runningColor: Colors.white,
+                  isTotal: true,
+                );
+              },
+            ),
+            const SizedBox(height: 8),
+          ] else if (pred.uiExplanationsTr.isNotEmpty)
             for (final exp in pred.uiExplanationsTr.take(3))
               Padding(
                 padding: const EdgeInsets.only(bottom: 4),
@@ -2025,454 +2179,233 @@ class AthletePerfCard extends StatelessWidget {
     );
   }
 
-  Widget _buildMiniMetricTag(AppColorPalette palette, String text) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-      decoration: BoxDecoration(
-        color: palette.surface,
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: palette.border),
-      ),
-      child: Text(
-        text,
-        style: TextStyle(
-          fontFamily: AppTextStyles.monoFontFamily,
-          fontSize: 10.5,
-          fontWeight: FontWeight.w600,
-          color: palette.textSecondary,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildFactorBreakdownTable(
+  Widget _buildDarkGoalLadderCard(
     AppColorPalette palette,
-    RacePrediction pred,
+    List<GoalStep> ladder,
   ) {
+    final navy = palette.surfaceContrast;
+    final secondaryStop = Color.lerp(navy, const Color(0xFF1A3E5C), 0.6)!;
+
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: palette.surfaceSecondary,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: palette.border),
+        borderRadius: BorderRadius.circular(18),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [navy, secondaryStop],
+        ),
+        border: Border.all(color: Colors.white.withAlpha(25)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          const Row(
             children: [
-              Expanded(
-                child: Text(
-                  'Tahmine Etki Eden Kriterler',
-                  style: TextStyle(
-                    fontFamily: AppTextStyles.fontFamily,
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: palette.textPrimary,
-                  ),
-                ),
+              Icon(
+                Icons.flag_rounded,
+                size: 18,
+                color: Color(0xFF38BDF8),
               ),
+              SizedBox(width: 8),
               Text(
-                '− hızlandırır | + yavaşlatır',
+                'Hedef Basamakları',
                 style: TextStyle(
-                  fontFamily: AppTextStyles.fontFamily,
-                  fontSize: 10.5,
-                  color: palette.textMuted,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          for (final item in pred.factorBreakdownSeconds) ...[
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          item.label,
-                          style: TextStyle(
-                            fontFamily: AppTextStyles.fontFamily,
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                            color: palette.textPrimary,
-                          ),
-                        ),
-                        if (item.detailTr.isNotEmpty)
-                          Text(
-                            item.detailTr,
-                            style: TextStyle(
-                              fontFamily: AppTextStyles.fontFamily,
-                              fontSize: 10.5,
-                              color: palette.textMuted,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    '${item.deltaSeconds > 0 ? '+' : ''}${item.deltaSeconds.toStringAsFixed(2)} sn',
-                    style: TextStyle(
-                      fontFamily: AppTextStyles.monoFontFamily,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                      color: item.direction == 'faster'
-                          ? palette.statusSuccess
-                          : (item.direction == 'slower'
-                              ? palette.statusWarning
-                              : palette.textSecondary),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-          Divider(height: 14, thickness: 1, color: palette.border),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  pred.baseReferenceSeconds != null
-                      ? 'Tahmin (P50) • Taban: ${formatSwimSeconds(pred.baseReferenceSeconds)}'
-                      : 'Tahmin (P50)',
-                  style: TextStyle(
-                    fontFamily: AppTextStyles.fontFamily,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: palette.textPrimary,
-                  ),
-                ),
-              ),
-              Text(
-                formatSwimSeconds(pred.expectedSecondsP50),
-                style: TextStyle(
-                  fontFamily: AppTextStyles.monoFontFamily,
-                  fontSize: 13,
+                  fontFamily: AppTextStyles.displayFontFamily,
+                  fontSize: 13.5,
                   fontWeight: FontWeight.w700,
-                  color: palette.primary,
+                  color: Colors.white,
                 ),
               ),
             ],
           ),
+          const SizedBox(height: 12),
+          for (var i = 0; i < ladder.length; i++)
+            _buildGoalStepRow(
+              ladder[i],
+              isFirst: i == 0,
+              isLast: i == ladder.length - 1,
+            ),
         ],
       ),
     );
   }
 
-  Widget _buildHowCalculatedInfoBox(
-    BuildContext context,
-    AppColorPalette palette,
-  ) {
-    return Container(
-      width: double.infinity,
-      decoration: BoxDecoration(
-        color: palette.surfaceSecondary,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: palette.border),
-      ),
-      child: Theme(
-        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-        child: ExpansionTile(
-          tilePadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 0),
-          childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-          initiallyExpanded: false,
-          leading: Icon(
-            Icons.help_outline_rounded,
-            size: 16,
-            color: palette.textSecondary,
-          ),
-          title: Text(
-            'Tahmin ve Aralık Nasıl Hesaplanır?',
-            style: TextStyle(
-              fontFamily: AppTextStyles.fontFamily,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: palette.textPrimary,
-            ),
-          ),
-          children: [
-            _buildHowBullet(
-              palette,
-              'Model; yaş gelişimi, kişisel en iyi derece (PB), son yarış formu ve yarış sıklığı verilerini birleştirerek yaş grubu referansına göre saniye tahmini üretir.',
-            ),
-            const SizedBox(height: 6),
-            _buildHowBullet(
-              palette,
-              'Tahmin aralığı (P10 – P90), benzer yarış geçmişine sahip sporcuların yaklaşık %80 oranında içinde kaldığı gerçekçi performans bandını gösterir; yarış verisi arttıkça bu bant daralır.',
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildHowBullet(AppColorPalette palette, String text) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          '• ',
-          style: TextStyle(
-            fontFamily: AppTextStyles.fontFamily,
-            fontSize: 11.5,
-            fontWeight: FontWeight.w700,
-            color: palette.primary,
-          ),
-        ),
-        Expanded(
-          child: Text(
-            text,
-            style: TextStyle(
-              fontFamily: AppTextStyles.fontFamily,
-              fontSize: 11.5,
-              height: 1.4,
-              color: palette.textSecondary,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildDetailedAnalysisExpansion(
-    BuildContext context,
-    AppColorPalette palette,
-    BranchAnalysis analysis,
-    double currentBestSeconds,
-    DevelopmentSignals? devSignals,
-  ) {
-    final cons = analysis.consistency;
-    final bigMeet = analysis.bigMeetResponse;
-
-    return Container(
-      width: double.infinity,
-      decoration: BoxDecoration(
-        color: palette.surfaceSecondary,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: palette.border),
-      ),
-      child: Theme(
-        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-        child: ExpansionTile(
-          tilePadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-          childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-          initiallyExpanded: false,
-          title: Text(
-            'Detaylı Gelişim & Müsabaka Analizi',
-            style: TextStyle(
-              fontFamily: AppTextStyles.fontFamily,
-              fontSize: 12.5,
-              fontWeight: FontWeight.w700,
-              color: palette.textPrimary,
-            ),
-          ),
-          children: [
-            if (cons != null && cons.labelTr != null) ...[
-              Row(
-                children: [
-                  Text(
-                    'Yarış Tutarlılığı',
-                    style: TextStyle(
-                      fontFamily: AppTextStyles.fontFamily,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: palette.textSecondary,
-                    ),
-                  ),
-                  const Spacer(),
-                  _buildMiniMetricTag(
-                    palette,
-                    cons.spreadSecLast5 != null
-                        ? '${cons.labelTr!} (±${cons.spreadSecLast5!.toStringAsFixed(2)} sn)'
-                        : cons.labelTr!,
-                  ),
-                ],
-              ),
-              if (cons.noteTr != null) ...[
-                const SizedBox(height: 4),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    cons.noteTr!,
-                    style: TextStyle(
-                      fontFamily: AppTextStyles.fontFamily,
-                      fontSize: 11.5,
-                      height: 1.4,
-                      color: palette.textMuted,
-                    ),
-                  ),
-                ),
-              ],
-              const SizedBox(height: 8),
-            ],
-            if (analysis.last3MedianSeconds != null)
-              _buildDetailMetricRow(
-                palette,
-                'Son 3 Yarış Ortancası / Güncel PB',
-                '${formatSwimSeconds(analysis.last3MedianSeconds)} / ${formatSwimSeconds(currentBestSeconds)}',
-              ),
-            if (bigMeet != null && bigMeet.labelTr != null)
-              _buildDetailMetricRow(
-                palette,
-                'Kritik Yarış Tepkisi',
-                bigMeet.deltaVsNormalZ != null
-                    ? '${bigMeet.labelTr!} (${bigMeet.deltaVsNormalZ! >= 0 ? '+' : ''}${bigMeet.deltaVsNormalZ!.toStringAsFixed(2)} SD)'
-                    : bigMeet.labelTr!,
-              ),
-            if (analysis.trendR2 != null || analysis.fieldStrengthZ != null)
-              _buildDetailMetricRow(
-                palette,
-                'Trend İstikrarı (R²) / Rakip Havuzu',
-                '${analysis.trendR2 != null ? analysis.trendR2!.toStringAsFixed(2) : '-'} / ${analysis.fieldStrengthZ != null ? '${analysis.fieldStrengthZ! >= 0 ? '+' : ''}${analysis.fieldStrengthZ!.toStringAsFixed(2)} SD' : '-'}',
-              ),
-            if (analysis.dqRatePct != null && analysis.dqRatePct! > 0)
-              _buildDetailMetricRow(
-                palette,
-                'Diskalifiye Oranı',
-                '%${analysis.dqRatePct!.toStringAsFixed(1)}',
-              ),
-            if (devSignals != null &&
-                (devSignals.enduranceRatio10050 != null ||
-                    devSignals.enduranceRatio200100 != null))
-              _buildDetailMetricRow(
-                palette,
-                'Dayanıklılık Katsayıları (100/50 • 200/100)',
-                '${devSignals.enduranceRatio10050?.toStringAsFixed(2) ?? '-'} • ${devSignals.enduranceRatio200100?.toStringAsFixed(2) ?? '-'}',
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildDetailMetricRow(
-    AppColorPalette palette,
-    String label,
-    String value,
-  ) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              style: TextStyle(
-                fontFamily: AppTextStyles.fontFamily,
-                fontSize: 11.5,
-                color: palette.textSecondary,
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Text(
-            value,
-            style: TextStyle(
-              fontFamily: AppTextStyles.monoFontFamily,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
-              color: palette.textPrimary,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildGoalRow(AppColorPalette palette, GoalStep step) {
+  Widget _buildGoalStepRow(
+    GoalStep step, {
+    required bool isFirst,
+    required bool isLast,
+  }) {
     final isReached = step.reached;
     final isNext = step.isNextTarget;
+    final isMilli = step.step == 'milli_takim';
 
     String? subLabel;
-    if (step.step == 'milli_takim' && step.source == 'official_katilim') {
+    if (isMilli && step.source == 'official_katilim') {
       subLabel = step.barajEvent ?? '14-17 Nisan 2027 Seçmesi';
     } else if (step.source == 'top3_proxy') {
       subLabel = 'İlk 3 Sporcu Ort.';
     }
 
-    final rowBg = isNext
-        ? palette.primary.withAlpha(16)
-        : (isReached ? palette.statusSuccessBg.withAlpha(90) : Colors.transparent);
-    final rowBorder = isNext ? palette.primary.withAlpha(90) : palette.border;
-
     final gapText = isReached
         ? 'Geçildi'
         : '-${step.gapSeconds.abs().toStringAsFixed(2)} sn';
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 6),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: rowBg,
-        borderRadius: AppRadius.small,
-        border: Border.all(color: rowBorder),
-      ),
+    final rowBg = isNext
+        ? const Color(0xFF38BDF8).withAlpha(26)
+        : (isMilli ? const Color(0xFF38BDF8).withAlpha(12) : Colors.transparent);
+    final rowBorder = isNext
+        ? Border.all(color: const Color(0xFF38BDF8).withAlpha(95))
+        : (isMilli
+            ? Border.all(color: const Color(0xFF38BDF8).withAlpha(45))
+            : null);
+
+    return IntrinsicHeight(
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Icon(
-            isReached
-                ? Icons.check_circle_rounded
-                : (isNext ? Icons.flag_rounded : Icons.radio_button_unchecked),
-            size: 16,
-            color: isReached
-                ? palette.statusSuccess
-                : (isNext ? palette.primary : palette.textMuted),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
+          SizedBox(
+            width: 24,
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  step.displayLabel,
-                  style: TextStyle(
-                    fontFamily: AppTextStyles.fontFamily,
-                    fontSize: 12.5,
-                    fontWeight: isNext ? FontWeight.w700 : FontWeight.w600,
-                    color: palette.textPrimary,
-                  ),
+                Expanded(
+                  child: isFirst
+                      ? const SizedBox.shrink()
+                      : Container(
+                          width: 1.5,
+                          color: Colors.white.withAlpha(35),
+                        ),
                 ),
-                if (subLabel != null)
-                  Text(
-                    subLabel,
-                    style: TextStyle(
-                      fontFamily: AppTextStyles.fontFamily,
-                      fontSize: 10.5,
-                      color: palette.textSecondary,
-                    ),
-                  ),
+                Icon(
+                  isReached
+                      ? Icons.check_circle_rounded
+                      : (isNext
+                          ? Icons.flag_rounded
+                          : Icons.radio_button_unchecked),
+                  size: isNext ? 16 : 14,
+                  color: isReached
+                      ? const Color(0xFF10B981)
+                      : (isNext ? const Color(0xFF38BDF8) : Colors.white38),
+                ),
+                Expanded(
+                  child: isLast
+                      ? const SizedBox.shrink()
+                      : Container(
+                          width: 1.5,
+                          color: Colors.white.withAlpha(35),
+                        ),
+                ),
               ],
             ),
           ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                formatSwimSeconds(step.targetSeconds),
-                style: TextStyle(
-                  fontFamily: AppTextStyles.monoFontFamily,
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                  color: palette.textPrimary,
-                ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Container(
+              margin: EdgeInsets.only(bottom: isLast ? 0 : 6),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: rowBg,
+                borderRadius: BorderRadius.circular(10),
+                border: rowBorder,
               ),
-              Text(
-                gapText,
-                style: TextStyle(
-                  fontFamily: AppTextStyles.monoFontFamily,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: isReached ? palette.statusSuccess : palette.textSecondary,
-                ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                step.displayLabel,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontFamily: AppTextStyles.fontFamily,
+                                  fontSize: 12,
+                                  fontWeight:
+                                      isNext ? FontWeight.w700 : FontWeight.w600,
+                                  color: isMilli
+                                      ? const Color(0xFF7DD3FC)
+                                      : Colors.white,
+                                ),
+                              ),
+                            ),
+                            if (isMilli) ...[
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 1.5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF38BDF8).withAlpha(30),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: const Text(
+                                  'Seçme',
+                                  style: TextStyle(
+                                    fontFamily: AppTextStyles.fontFamily,
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: Color(0xFF7DD3FC),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        if (subLabel != null) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            subLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontFamily: AppTextStyles.fontFamily,
+                              fontSize: 10,
+                              color: Colors.white60,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        formatSwimSeconds(step.targetSeconds),
+                        style: TextStyle(
+                          fontFamily: AppTextStyles.monoFontFamily,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: isNext ? Colors.white : Colors.white.withAlpha(220),
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      Text(
+                        gapText,
+                        style: TextStyle(
+                          fontFamily: AppTextStyles.monoFontFamily,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
+                          color: isReached
+                              ? const Color(0xFF10B981)
+                              : (isNext
+                                  ? const Color(0xFF38BDF8)
+                                  : Colors.white54),
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ],
       ),
@@ -3052,4 +2985,204 @@ class _PeerComparisonPainter extends CustomPainter {
         oldDelegate.peerBandSeries != peerBandSeries ||
         oldDelegate.forecastPoint != forecastPoint;
   }
+}
+
+Widget _buildDarkBranchPowerCard(
+  AppColorPalette palette, {
+  required BranchPowerProfile power,
+}) {
+  final navy = palette.surfaceContrast;
+  final secondaryStop = Color.lerp(navy, const Color(0xFF1A3E5C), 0.6)!;
+
+  return Container(
+    width: double.infinity,
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(18),
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [navy, secondaryStop],
+      ),
+      border: Border.all(color: Colors.white.withAlpha(25)),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text(
+              'Branş Güç Profili',
+              style: TextStyle(
+                fontFamily: AppTextStyles.displayFontFamily,
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: Colors.white,
+              ),
+            ),
+            if (power.bestStroke != null && power.bestStroke!.isNotEmpty)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF10B981).withAlpha(24),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: const Color(0xFF10B981).withAlpha(110),
+                  ),
+                ),
+                child: Text(
+                  'Ana Stil: ${power.bestStroke}',
+                  style: const TextStyle(
+                    fontFamily: AppTextStyles.fontFamily,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF10B981),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        for (final st in power.strokes) ...[
+          Builder(
+            builder: (context) {
+              final pct = st.percentile;
+              final hasData = pct != null;
+              final fillRatio =
+                  hasData ? ((100 - pct) / 100.0).clamp(0.05, 1.0) : 0.0;
+              final barColor = st.isBest
+                  ? const Color(0xFF10B981)
+                  : const Color(0xFF22A6B3);
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 9),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Text(
+                          st.label,
+                          style: TextStyle(
+                            fontFamily: AppTextStyles.fontFamily,
+                            fontSize: 12,
+                            fontWeight:
+                                st.isBest ? FontWeight.w700 : FontWeight.w500,
+                            color: hasData ? Colors.white : Colors.white54,
+                          ),
+                        ),
+                        if (st.isBest) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 1.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF10B981).withAlpha(32),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: const Text(
+                              'En Güçlü',
+                              style: TextStyle(
+                                fontFamily: AppTextStyles.fontFamily,
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF10B981),
+                              ),
+                            ),
+                          ),
+                        ],
+                        const Spacer(),
+                        Text(
+                          hasData ? 'İlk %$pct' : 'Veri yok',
+                          style: TextStyle(
+                            fontFamily: AppTextStyles.monoFontFamily,
+                            fontSize: 11.5,
+                            fontWeight:
+                                st.isBest ? FontWeight.w700 : FontWeight.w600,
+                            color: hasData
+                                ? (st.isBest
+                                    ? const Color(0xFF10B981)
+                                    : Colors.white)
+                                : Colors.white38,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Container(
+                      height: 5,
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withAlpha(28),
+                        borderRadius: BorderRadius.circular(3),
+                      ),
+                      child: hasData
+                          ? FractionallySizedBox(
+                              alignment: Alignment.centerLeft,
+                              widthFactor: fillRatio,
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  color: barColor,
+                                  borderRadius: BorderRadius.circular(3),
+                                ),
+                              ),
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ],
+        if (power.distanceGroups.isNotEmpty) ...[
+          Divider(height: 14, thickness: 1, color: Colors.white.withAlpha(28)),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              for (final dg in power.distanceGroups)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: dg.isBest
+                        ? const Color(0xFF38BDF8).withAlpha(28)
+                        : Colors.white.withAlpha(14),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: dg.isBest
+                          ? const Color(0xFF38BDF8).withAlpha(140)
+                          : Colors.white.withAlpha(35),
+                    ),
+                  ),
+                  child: Text(
+                    dg.percentile != null
+                        ? '${dg.label} · İlk %${dg.percentile}'
+                        : '${dg.label} · Veri yok',
+                    style: TextStyle(
+                      fontFamily: AppTextStyles.fontFamily,
+                      fontSize: 10.5,
+                      fontWeight:
+                          dg.isBest ? FontWeight.w700 : FontWeight.w500,
+                      color: dg.isBest
+                          ? Colors.white
+                          : (dg.percentile != null
+                              ? Colors.white70
+                              : Colors.white38),
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ],
+    ),
+  );
 }

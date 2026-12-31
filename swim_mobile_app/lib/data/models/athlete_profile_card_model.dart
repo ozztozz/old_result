@@ -22,6 +22,7 @@ class AthleteProfileCard {
   final BranchAnalysis? branchAnalysis;
   final List<GoalStep> goalLadder;
   final RacePrediction nextRacePrediction;
+  final BranchPowerProfile? branchPowerProfile;
   final PeerComparisonChart? peerComparisonChart;
 
   const AthleteProfileCard({
@@ -30,6 +31,7 @@ class AthleteProfileCard {
     this.branchAnalysis,
     required this.goalLadder,
     required this.nextRacePrediction,
+    this.branchPowerProfile,
     this.peerComparisonChart,
   });
 
@@ -42,6 +44,7 @@ class AthleteProfileCard {
     rawLadder.sort((a, b) => b.targetSeconds.compareTo(a.targetSeconds));
 
     final rawBranchAnalysis = json['branch_analysis'];
+    final rawPowerProfile = json['branch_power_profile'];
     final rawPeerChart = json['peer_comparison_chart'];
     return AthleteProfileCard(
       profile: AthleteProfileInfo.fromJson(
@@ -60,6 +63,11 @@ class AthleteProfileCard {
           json['next_race_prediction'] as Map? ?? const {},
         ),
       ),
+      branchPowerProfile: rawPowerProfile is Map
+          ? BranchPowerProfile.fromJson(
+              Map<String, dynamic>.from(rawPowerProfile),
+            )
+          : null,
       peerComparisonChart: rawPeerChart is Map
           ? PeerComparisonChart.fromJson(
               Map<String, dynamic>.from(rawPeerChart),
@@ -909,6 +917,82 @@ class PeerComparisonChart {
       forecastPoint: rawForecast is Map
           ? PeerForecastPoint.fromJson(Map<String, dynamic>.from(rawForecast))
           : null,
+    );
+  }
+}
+
+class StrokePowerItem {
+  final String stroke;
+  final String label;
+  final int? percentile;
+  final bool isBest;
+
+  const StrokePowerItem({
+    required this.stroke,
+    required this.label,
+    this.percentile,
+    required this.isBest,
+  });
+
+  factory StrokePowerItem.fromJson(Map<String, dynamic> json) {
+    return StrokePowerItem(
+      stroke: json['stroke']?.toString() ?? '',
+      label: json['label']?.toString() ?? '',
+      percentile: (json['percentile'] as num?)?.toInt(),
+      isBest: json['is_best'] == true,
+    );
+  }
+}
+
+class DistanceGroupPowerItem {
+  final String key;
+  final String label;
+  final int? percentile;
+  final bool isBest;
+
+  const DistanceGroupPowerItem({
+    required this.key,
+    required this.label,
+    this.percentile,
+    required this.isBest,
+  });
+
+  factory DistanceGroupPowerItem.fromJson(Map<String, dynamic> json) {
+    return DistanceGroupPowerItem(
+      key: json['key']?.toString() ?? '',
+      label: json['label']?.toString() ?? '',
+      percentile: (json['percentile'] as num?)?.toInt(),
+      isBest: json['is_best'] == true,
+    );
+  }
+}
+
+class BranchPowerProfile {
+  final String? bestStroke;
+  final List<StrokePowerItem> strokes;
+  final List<DistanceGroupPowerItem> distanceGroups;
+
+  const BranchPowerProfile({
+    this.bestStroke,
+    required this.strokes,
+    required this.distanceGroups,
+  });
+
+  factory BranchPowerProfile.fromJson(Map<String, dynamic> json) {
+    final rawStrokes = (json['strokes'] as List<dynamic>? ?? const [])
+        .whereType<Map>()
+        .map((e) => StrokePowerItem.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
+    final rawDgs = (json['distance_groups'] as List<dynamic>? ?? const [])
+        .whereType<Map>()
+        .map(
+          (e) => DistanceGroupPowerItem.fromJson(Map<String, dynamic>.from(e)),
+        )
+        .toList();
+    return BranchPowerProfile(
+      bestStroke: json['best_stroke']?.toString(),
+      strokes: rawStrokes,
+      distanceGroups: rawDgs,
     );
   }
 }

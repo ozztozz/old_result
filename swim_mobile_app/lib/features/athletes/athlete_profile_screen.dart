@@ -18,7 +18,6 @@ import '../../data/models/athlete.dart';
 import '../../data/models/athlete_profile_card_model.dart';
 import '../../data/models/baraj_rule.dart';
 import '../../data/repositories/swim_repository.dart';
-import '../../shared/widgets/athlete_development_sheet.dart';
 import '../../shared/widgets/athlete_info_card.dart';
 import '../../shared/widgets/baraj_event_selector.dart';
 import '../../shared/widgets/baraj_status_table.dart';
@@ -34,7 +33,7 @@ import 'widgets/pb_history_sheet.dart';
 
 const double _profileTabBarHeight = 46;
 
-/// Sporcu Profili, Kişisel En İyi Dereceler (PB) ve Scout Analizi Ekranı
+/// Sporcu Profili, Kişisel En İyi Dereceler (PB), Gelişim ve Tahmin Ekranı
 class AthleteProfileScreen extends StatefulWidget {
   final int athleteId;
   final String athleteName;
@@ -106,9 +105,9 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
   void initState() {
     super.initState();
     _tabController = TabController(
-      length: 4,
+      length: 5,
       vsync: this,
-      initialIndex: widget.initialTabIndex.clamp(0, 3),
+      initialIndex: widget.initialTabIndex.clamp(0, 4),
     );
     _isFavorite = FavoriteAthletesService.instance.isFavorite(widget.athleteId);
     FavoriteAthletesService.instance.addListener(_onFavoritesChanged);
@@ -244,8 +243,10 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
         );
       case 2:
         return _buildBarajlarTab(context, palette);
+      case 3:
+        return _buildGelisimTab(context, palette, athlete);
       default:
-        return _buildScoutAnalysisTab(context, palette, athlete);
+        return _buildTahminTab(context, palette, athlete);
     }
   }
 
@@ -254,8 +255,14 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
     final palette = context.palette;
 
     if (widget.singleTabSheet) {
-      final tabIndex = widget.initialTabIndex.clamp(0, 3);
-      const titles = ['Best Time (PB)', 'Yarış Takvimi', 'Barajlar', 'Scout Analizi'];
+      final tabIndex = widget.initialTabIndex.clamp(0, 4);
+      const titles = [
+        'Best Time (PB)',
+        'Yarış Takvimi',
+        'Barajlar',
+        'Gelişim',
+        'Tahmin',
+      ];
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -345,7 +352,7 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
                           ),
                           Padding(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.s20,
+                              horizontal: AppSpacing.s12,
                               vertical: AppSpacing.xs,
                             ),
                             child: ModernSegmentedTabBar(
@@ -365,8 +372,12 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
                                   icon: Icons.flag_outlined,
                                 ),
                                 TabItemData(
-                                  title: 'Scout Analizi',
-                                  icon: Icons.insights_outlined,
+                                  title: 'Gelişim',
+                                  icon: Icons.insights_rounded,
+                                ),
+                                TabItemData(
+                                  title: 'Tahmin',
+                                  icon: Icons.auto_graph_rounded,
                                 ),
                               ],
                             ),
@@ -385,7 +396,8 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
                                   embedded: true,
                                 ),
                                 _buildBarajlarTab(context, palette),
-                                _buildScoutAnalysisTab(context, palette, _athlete!),
+                                _buildGelisimTab(context, palette, _athlete!),
+                                _buildTahminTab(context, palette, _athlete!),
                               ],
                             ),
                           ),
@@ -1428,27 +1440,22 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
     );
   }
 
-  /// 2. SEKME: Scout Analizi (Teknik Gözlem, Podyum Dönüşümü, Zirve Performans)
-  Widget _buildScoutAnalysisTab(
+  List<String> _availablePerfBranches(AthleteDetail a) {
+    return a.pbs50m
+        .where((pb) =>
+            pb.distance >= 50 &&
+            !(pb.stroke.toLowerCase() == 'medley' && pb.distance == 100))
+        .map((pb) => '${pb.stroke.toLowerCase()}_${pb.distance}')
+        .toSet()
+        .toList();
+  }
+
+  /// 4. SEKME: Gelişim (Genel Değerlendirme: Branş Güç Profili + 01-05 Özet)
+  Widget _buildGelisimTab(
     BuildContext context,
     AppColorPalette palette,
     AthleteDetail a,
   ) {
-    final allPbs = [...a.pbs50m, ...a.pbs25m];
-    allPbs.sort((x, y) => (y.points ?? 0).compareTo(x.points ?? 0));
-    final peakPb = allPbs.isNotEmpty && (allPbs.first.points ?? 0) > 0
-        ? allPbs.first
-        : null;
-    final rudolphPbs = allPbs
-        .where((e) => e.rudolphPoints != null)
-        .toList()
-      ..sort(
-        (x, y) => (y.rudolphPoints ?? 0).compareTo(x.rudolphPoints ?? 0),
-      );
-    final peakRudolphPb = rudolphPbs.isNotEmpty ? rudolphPbs.first : null;
-
-    final podiumRatio = (a.stats.podiumRate / 100.0).clamp(0.0, 1.0);
-
     return ListView(
       padding: EdgeInsets.fromLTRB(
         AppSpacing.s20,
@@ -1457,9 +1464,8 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
         _bottomListPadding(context),
       ),
       children: [
-        // 00. Yarış Tahmini (CQR + SHAP) & Hedef Merdiveni
         const SectionHeader(
-          title: 'Performans Tahmini & Hedefler',
+          title: 'Genel Gelişim Profili',
           trailingText: '50m Model',
         ),
         AppSpacing.v12,
@@ -1468,564 +1474,50 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
           isLoading: _isPerfCardLoading,
           errorMessage: _perfCardError,
           onRetry: () => _loadProfileCard(branch: _selectedPerfBranch),
-          availableBranches: a.pbs50m
-              .where((pb) => pb.distance >= 50 && !(pb.stroke.toLowerCase() == 'medley' && pb.distance == 100))
-              .map((pb) => '${pb.stroke.toLowerCase()}_${pb.distance}')
-              .toSet()
-              .toList(),
+          availableBranches: _availablePerfBranches(a),
           selectedBranch: _selectedPerfBranch,
           onBranchChanged: (br) => _loadProfileCard(branch: br),
+          mode: AthletePerfCardMode.general,
         ),
         AppSpacing.vLg,
 
-        // 0. Seviye Dilimi, İlerleme & 3 Aylık Dönem Grafiği
-        if (a.coachSummary != null &&
-            (a.coachSummary!.levelTier?.isNotEmpty ?? false)) ...[
-          const SectionHeader(
-            title: 'Gelişim ve Seviye Analizi',
-            trailingText: '3 Aylık Dönem',
-          ),
-          AppSpacing.v12,
-          CoachTierSummaryPanel(
-            levelTier: a.coachSummary!.levelTier,
-            levelPercentile: a.coachSummary!.levelPercentile,
-            peerDevPercentile: a.coachSummary!.peerDevPercentile,
-            tierJumped: a.coachSummary!.tierJumped,
-            tierChangeLabel: a.coachSummary!.tierChangeLabel,
-            palette: palette,
-          ),
-          if (a.quarterlyTrend.isNotEmpty) ...[
-            AppSpacing.v12,
-            QuarterlyTrendPanel(points: a.quarterlyTrend, palette: palette),
-          ],
-          AppSpacing.vLg,
-        ] else if (a.quarterlyTrend.isNotEmpty) ...[
-          const SectionHeader(
-            title: '3 Aylık Seviye ve İlerleme',
-          ),
-          AppSpacing.v12,
-          QuarterlyTrendPanel(points: a.quarterlyTrend, palette: palette),
-          AppSpacing.vLg,
-        ],
-
-        // 1. Scout Teknik Değerlendirme Raporu
-        const SectionHeader(
-          title: 'Scout Analiz Raporu',
-          trailingText: 'Teknik Rapor',
-        ),
-        AppSpacing.v12,
-        SoftGlassPanel(
-          level: 2,
-          borderRadius: AppRadius.cardRadius,
-          padding: AppSpacing.cardPadding,
-          child: a.scoutNote.isNotEmpty
-              ? Container(
-                  width: double.infinity,
-                  padding: AppSpacing.cardPadding,
-                  decoration: BoxDecoration(
-                    color: palette.primaryContainer.withValues(alpha: 0.45),
-                    borderRadius: AppRadius.medium,
-                    border: Border(
-                      left: BorderSide(
-                        color: palette.primary,
-                        width: 3,
-                      ),
-                    ),
-                  ),
-                  child: Text(
-                    StringUtils.cleanMaskedText(a.scoutNote),
-                    style: TextStyle(
-                      fontFamily: AppTextStyles.fontFamily,
-                      fontSize: 13.5,
-                      height: 1.5,
-                      color: palette.textPrimary,
-                      fontWeight: FontWeight.w400,
-                    ),
-                  ),
-                )
-              : Text(
-                  'Bu sporcu için henüz kayıtlı bir scout analiz veya teknik gözlem raporu bulunmuyor.',
-                  style: TextStyle(
-                    fontFamily: AppTextStyles.fontFamily,
-                    color: palette.textSecondary,
-                    fontSize: 13,
-                  ),
-                ),
-        ),
-        AppSpacing.vLg,
-
-        // 2. Kariyer Verimliliği & Pozitif Metrikler
-        if (a.stats.totalRaces > 0 ||
-            a.stats.podiumCount > 0 ||
-            a.stats.standardsPassed > 0 ||
-            allPbs.isNotEmpty) ...[
-          const SectionHeader(title: 'Kariyer Verimliliği'),
-          AppSpacing.v12,
-          SoftGlassPanel(
-            level: 2,
-            borderRadius: AppRadius.cardRadius,
-            padding: AppSpacing.cardPadding,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (a.stats.podiumCount > 0) ...[
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Kürsüye Çıkma Oranı',
-                          style: TextStyle(
-                            fontFamily: AppTextStyles.fontFamily,
-                            fontSize: 13.5,
-                            color: palette.textSecondary,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      AppSpacing.hSm,
-                      Text(
-                        '%${a.stats.podiumRate.toStringAsFixed(1)}',
-                        maxLines: 1,
-                        softWrap: false,
-                        style: TextStyle(
-                          fontFamily: AppTextStyles.fontFamily,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 16,
-                          color: palette.textPrimary,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ],
-                  ),
-                  AppSpacing.vSm,
-                  ClipRRect(
-                    borderRadius: AppRadius.full,
-                    child: LinearProgressIndicator(
-                      value: podiumRatio,
-                      minHeight: 8,
-                      backgroundColor: palette.progressTrack,
-                      valueColor: AlwaysStoppedAnimation<Color>(palette.primary),
-                    ),
-                  ),
-                  AppSpacing.vMd,
-                  Divider(color: palette.divider, height: 1),
-                  AppSpacing.v12,
-                ],
-                Row(
-                  children: [
-                    if (a.stats.totalRaces > 0)
-                      _buildMetricDetail(
-                        palette: palette,
-                        label: 'Yarış',
-                        value: '${a.stats.totalRaces}',
-                      ),
-                    if (a.stats.podiumCount > 0)
-                      _buildMetricDetail(
-                        palette: palette,
-                        label: 'Podyum',
-                        value: '${a.stats.podiumCount}',
-                      ),
-                    if (a.stats.standardsPassed > 0)
-                      _buildMetricDetail(
-                        palette: palette,
-                        label: 'Baraj',
-                        value: '${a.stats.standardsPassed}',
-                      )
-                    else if (allPbs.isNotEmpty)
-                      _buildMetricDetail(
-                        palette: palette,
-                        label: 'Kayıtlı PB',
-                        value: '${allPbs.length}',
-                      ),
-                    if (peakRudolphPb != null)
-                      _buildMetricDetail(
-                        palette: palette,
-                        label: 'Rudolph',
-                        value: '${peakRudolphPb.rudolphPoints}/20',
-                      ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
-
-        // 3. Zirve Performans (Yaş Grubu Rudolph & FINA)
-        if (peakRudolphPb != null || peakPb != null) ...[
-          AppSpacing.vLg,
-          SectionHeader(
-            title: 'Zirve Performans',
-            trailingText: peakRudolphPb != null
-                ? '${peakRudolphPb.rudolphPoints}/20 Rudolph'
-                : '${peakPb!.points} FINA',
-          ),
-          AppSpacing.v12,
-          SoftGlassPanel(
-            level: 2,
-            borderRadius: AppRadius.cardRadius,
-            padding: AppSpacing.cardPadding,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (peakRudolphPb != null) ...[
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '${peakRudolphPb.distance}m ${peakRudolphPb.strokeLabel}',
-                          style: TextStyle(
-                            fontFamily: AppTextStyles.fontFamily,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 15,
-                            color: palette.textPrimary,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
-                        ),
-                        margin: const EdgeInsets.only(right: 8),
-                        decoration: BoxDecoration(
-                          color: palette.primary.withValues(alpha: 0.14),
-                          borderRadius: AppRadius.small,
-                        ),
-                        child: Text(
-                          '${peakRudolphPb.rudolphPoints}/20 Rudolph',
-                          style: TextStyle(
-                            fontFamily: AppTextStyles.fontFamily,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: palette.primary,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ),
-                      Text(
-                        SwimTimeFormatter.formatCs(peakRudolphPb.timeCs),
-                        maxLines: 1,
-                        softWrap: false,
-                        style: TextStyle(
-                          fontFamily: AppTextStyles.fontFamily,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 16,
-                          color: palette.textPrimary,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ],
-                  ),
-                  AppSpacing.vXs,
-                  Text(
-                    '${peakRudolphPb.course == 'SC' ? '25m Kısa Kulvar' : '50m Uzun Kulvar'} · ${StringUtils.toTitleCase(peakRudolphPb.meetName)} (${_formatPbDate(peakRudolphPb.date)})',
-                    style: TextStyle(
-                      fontFamily: AppTextStyles.fontFamily,
-                      color: palette.textSecondary,
-                      fontSize: 12,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-                if (peakPb != null &&
-                    (peakRudolphPb == null ||
-                        peakPb.distance != peakRudolphPb.distance ||
-                        peakPb.stroke != peakRudolphPb.stroke ||
-                        peakPb.course != peakRudolphPb.course)) ...[
-                  if (peakRudolphPb != null) ...[
-                    AppSpacing.vMd,
-                    Divider(color: palette.divider, height: 1),
-                    AppSpacing.v12,
-                  ],
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '${peakPb.distance}m ${peakPb.strokeLabel}',
-                          style: TextStyle(
-                            fontFamily: AppTextStyles.fontFamily,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 14.5,
-                            color: palette.textPrimary,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 7,
-                          vertical: 2,
-                        ),
-                        margin: const EdgeInsets.only(right: 8),
-                        decoration: BoxDecoration(
-                          color: palette.accent.withValues(alpha: 0.14),
-                          borderRadius: AppRadius.small,
-                        ),
-                        child: Text(
-                          '${peakPb.points} FINA',
-                          style: TextStyle(
-                            fontFamily: AppTextStyles.fontFamily,
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w700,
-                            color: palette.accent,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ),
-                      Text(
-                        SwimTimeFormatter.formatCs(peakPb.timeCs),
-                        maxLines: 1,
-                        softWrap: false,
-                        style: TextStyle(
-                          fontFamily: AppTextStyles.fontFamily,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 15.5,
-                          color: palette.textPrimary,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ],
-                  ),
-                  AppSpacing.vXs,
-                  Text(
-                    '${peakPb.course == 'SC' ? '25m Kısa Kulvar' : '50m Uzun Kulvar'} · ${StringUtils.toTitleCase(peakPb.meetName)} (${_formatPbDate(peakPb.date)})',
-                    style: TextStyle(
-                      fontFamily: AppTextStyles.fontFamily,
-                      color: palette.textSecondary,
-                      fontSize: 12,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ],
-
-        // 4. Güçlü Stiller & Mesafe Profili
-        if (allPbs.isNotEmpty) ..._buildStrengthProfileSection(palette, allPbs),
-
-        // 5. Hedefe Yakın Branşlar (Sadece pozitif fırsatlar)
+        // Hedefe Yakın Branşlar (Sadece pozitif fırsatlar)
         ..._buildCloseBarajSection(palette),
-
-        // 6. Son Dönem Form & PB Özeti
-        ..._buildRecentFormSection(palette, allPbs),
       ],
     );
   }
 
-  DateTime? _parsePbDateTime(String raw) {
-    final s = raw.trim();
-    if (s.length >= 10 && s[4] == '-' && s[7] == '-') {
-      return DateTime.tryParse(s.substring(0, 10));
-    }
-    final dot = RegExp(r'^(\d{2})\.(\d{2})\.(\d{4})').firstMatch(s);
-    if (dot != null) {
-      final d = int.tryParse(dot.group(1)!);
-      final m = int.tryParse(dot.group(2)!);
-      final y = int.tryParse(dot.group(3)!);
-      if (d != null && m != null && y != null) {
-        return DateTime(y, m, d);
-      }
-    }
-    return null;
-  }
-
-  List<Widget> _buildStrengthProfileSection(
+  /// 5. SEKME: Tahmin (Branş Bazlı Değerlendirme: Seçici + Yaşıt + Etki + Hedef)
+  Widget _buildTahminTab(
+    BuildContext context,
     AppColorPalette palette,
-    List<PersonalBest> allPbs,
+    AthleteDetail a,
   ) {
-    final strokeBestScore = <String, int>{};
-    final hasAnyRudolph = allPbs.any((pb) => pb.rudolphPoints != null);
-    final hasAnyFina =
-        !hasAnyRudolph && allPbs.any((pb) => (pb.points ?? 0) > 0);
-    for (final pb in allPbs) {
-      final key = pb.strokeLabel.isNotEmpty ? pb.strokeLabel : pb.stroke;
-      if (key.isEmpty) continue;
-      if (hasAnyRudolph) {
-        final r = pb.rudolphPoints;
-        if (r != null) {
-          strokeBestScore[key] =
-              strokeBestScore.containsKey(key) && strokeBestScore[key]! > r
-                  ? strokeBestScore[key]!
-                  : r;
-        }
-      } else if (hasAnyFina) {
-        final pts = pb.points ?? 0;
-        if (pts > 0) {
-          strokeBestScore[key] =
-              (strokeBestScore[key] ?? 0) > pts ? strokeBestScore[key]! : pts;
-        }
-      } else {
-        strokeBestScore[key] = (strokeBestScore[key] ?? 0) + 1;
-      }
-    }
-    if (strokeBestScore.isEmpty) return const [];
-
-    final sortedStrokes = strokeBestScore.entries.toList()
-      ..sort((x, y) => y.value.compareTo(x.value));
-    final maxScore = hasAnyRudolph ? 20 : sortedStrokes.first.value;
-
-    // Mesafe profili: Sprint (50-100), Orta (200), Uzun (400+)
-    final tierScores = <String, int>{};
-    for (final pb in allPbs) {
-      final tier = pb.distance <= 100
-          ? 'Sprint (50-100m)'
-          : pb.distance == 200
-              ? 'Orta Mesafe (200m)'
-              : 'Uzun Mesafe (400m+)';
-      final val = hasAnyRudolph
-          ? (pb.rudolphPoints ?? 0)
-          : hasAnyFina
-              ? (pb.points ?? 0)
-              : 1;
-      if ((hasAnyRudolph || hasAnyFina) && val == 0) continue;
-      if (hasAnyRudolph || hasAnyFina) {
-        tierScores[tier] =
-            (tierScores[tier] ?? 0) > val ? tierScores[tier]! : val;
-      } else {
-        tierScores[tier] = (tierScores[tier] ?? 0) + 1;
-      }
-    }
-    final sortedTiers = tierScores.entries.toList()
-      ..sort((x, y) => y.value.compareTo(x.value));
-
-    return [
-      AppSpacing.vLg,
-      SectionHeader(
-        title: 'Branş Güç Profili',
-        trailingText: 'Ana Stil: ${sortedStrokes.first.key}',
+    return ListView(
+      padding: EdgeInsets.fromLTRB(
+        AppSpacing.s20,
+        AppSpacing.sm,
+        AppSpacing.s20,
+        _bottomListPadding(context),
       ),
-      AppSpacing.v12,
-      SoftGlassPanel(
-        level: 2,
-        borderRadius: AppRadius.cardRadius,
-        padding: AppSpacing.cardPadding,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (int i = 0; i < sortedStrokes.length; i++) ...[
-              if (i > 0) const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      sortedStrokes[i].key,
-                      style: TextStyle(
-                        fontFamily: AppTextStyles.fontFamily,
-                        fontSize: 13,
-                        fontWeight: i == 0 ? FontWeight.w700 : FontWeight.w600,
-                        color: palette.textPrimary,
-                      ),
-                    ),
-                  ),
-                  if (i == 0)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 2,
-                      ),
-                      margin: const EdgeInsets.only(right: 8),
-                      decoration: BoxDecoration(
-                        color: palette.primary.withValues(alpha: 0.14),
-                        borderRadius: AppRadius.small,
-                      ),
-                      child: Text(
-                        'En Güçlü',
-                        style: TextStyle(
-                          fontFamily: AppTextStyles.fontFamily,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
-                          color: palette.primary,
-                        ),
-                      ),
-                    ),
-                  Text(
-                    hasAnyRudolph
-                        ? '${sortedStrokes[i].value}/20 Rudolph'
-                        : hasAnyFina
-                            ? '${sortedStrokes[i].value} FINA'
-                            : '${sortedStrokes[i].value} Branş',
-                    style: TextStyle(
-                      fontFamily: AppTextStyles.fontFamily,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: i == 0 ? palette.primary : palette.textSecondary,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 5),
-              ClipRRect(
-                borderRadius: AppRadius.full,
-                child: LinearProgressIndicator(
-                  value: maxScore > 0
-                      ? (sortedStrokes[i].value / maxScore).clamp(0.15, 1.0)
-                      : 0.5,
-                  minHeight: 6,
-                  backgroundColor: palette.progressTrack,
-                  valueColor: AlwaysStoppedAnimation<Color>(
-                    i == 0 ? palette.primary : palette.accent,
-                  ),
-                ),
-              ),
-            ],
-            if (sortedTiers.isNotEmpty) ...[
-              AppSpacing.vMd,
-              Divider(color: palette.divider, height: 1),
-              AppSpacing.v12,
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: sortedTiers.asMap().entries.map((entry) {
-                  final idx = entry.key;
-                  final t = entry.value;
-                  return Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: idx == 0
-                          ? palette.primary.withValues(alpha: 0.12)
-                          : palette.surfaceSecondary,
-                      borderRadius: AppRadius.small,
-                      border: Border.all(
-                        color: idx == 0
-                            ? palette.primary.withValues(alpha: 0.45)
-                            : palette.border,
-                      ),
-                    ),
-                    child: Text(
-                      hasAnyRudolph
-                          ? '${t.key} · ${t.value}/20 R'
-                          : hasAnyFina
-                              ? '${t.key} · ${t.value} FINA'
-                              : '${t.key} (${t.value})',
-                      style: TextStyle(
-                        fontFamily: AppTextStyles.fontFamily,
-                        fontSize: 11.5,
-                        fontWeight: idx == 0 ? FontWeight.w700 : FontWeight.w500,
-                        color: idx == 0 ? palette.primary : palette.textPrimary,
-                      ),
-                    ),
-                  );
-                }).toList(),
-              ),
-            ],
-          ],
+      children: [
+        const SectionHeader(
+          title: 'Branş Analizi & Tahmin',
+          trailingText: '50m Model',
         ),
-      ),
-    ];
+        AppSpacing.v12,
+        AthletePerfCard(
+          card: _profileCard,
+          isLoading: _isPerfCardLoading,
+          errorMessage: _perfCardError,
+          onRetry: () => _loadProfileCard(branch: _selectedPerfBranch),
+          availableBranches: _availablePerfBranches(a),
+          selectedBranch: _selectedPerfBranch,
+          onBranchChanged: (br) => _loadProfileCard(branch: br),
+          mode: AthletePerfCardMode.branch,
+        ),
+      ],
+    );
   }
 
   List<Widget> _buildCloseBarajSection(AppColorPalette palette) {
@@ -2125,161 +1617,6 @@ class _AthleteProfileScreenState extends State<AthleteProfileScreen>
         ),
       ),
     ];
-  }
-
-  List<Widget> _buildRecentFormSection(
-    AppColorPalette palette,
-    List<PersonalBest> allPbs,
-  ) {
-    if (allPbs.isEmpty) return const [];
-    final cutoff = DateTime.now().subtract(const Duration(days: 180));
-    final recentPbs = <PersonalBest>[];
-    PersonalBest? latestPb;
-    DateTime? latestDt;
-
-    for (final pb in allPbs) {
-      final dt = _parsePbDateTime(pb.date);
-      if (dt != null) {
-        if (!dt.isBefore(cutoff)) {
-          recentPbs.add(pb);
-        }
-        if (latestDt == null || dt.isAfter(latestDt)) {
-          latestDt = dt;
-          latestPb = pb;
-        }
-      }
-    }
-
-    final finaPoints =
-        allPbs.map((e) => e.points ?? 0).where((p) => p > 0).toList();
-    final avgFina = finaPoints.isNotEmpty
-        ? (finaPoints.reduce((a, b) => a + b) / finaPoints.length).round()
-        : 0;
-    final rudolphList = allPbs
-        .map((e) => e.rudolphPoints)
-        .whereType<int>()
-        .toList();
-    final avgRudolph = rudolphList.isNotEmpty
-        ? (rudolphList.reduce((a, b) => a + b) / rudolphList.length)
-        : 0.0;
-
-    if (recentPbs.isEmpty &&
-        avgFina == 0 &&
-        rudolphList.isEmpty &&
-        latestPb == null) {
-      return const [];
-    }
-
-    return [
-      AppSpacing.vLg,
-      const SectionHeader(title: 'Son Dönem Form & Gelişim'),
-      AppSpacing.v12,
-      SoftGlassPanel(
-        level: 2,
-        borderRadius: AppRadius.cardRadius,
-        padding: AppSpacing.cardPadding,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                if (recentPbs.isNotEmpty)
-                  _buildMetricDetail(
-                    palette: palette,
-                    label: 'Son 6 Ayda PB',
-                    value: '${recentPbs.length}',
-                  ),
-                if (rudolphList.isNotEmpty)
-                  _buildMetricDetail(
-                    palette: palette,
-                    label: 'Ort. Rudolph',
-                    value: '${avgRudolph.toStringAsFixed(1)}/20',
-                  )
-                else if (avgFina > 0)
-                  _buildMetricDetail(
-                    palette: palette,
-                    label: 'Ort. En İyi FINA',
-                    value: '$avgFina',
-                  ),
-                _buildMetricDetail(
-                  palette: palette,
-                  label: 'Toplam PB Branşı',
-                  value: '${allPbs.length}',
-                ),
-              ],
-            ),
-            if (latestPb != null) ...[
-              AppSpacing.vMd,
-              Divider(color: palette.divider, height: 1),
-              AppSpacing.v12,
-              Row(
-                children: [
-                  Icon(
-                    Icons.history_rounded,
-                    size: 16,
-                    color: palette.primary,
-                  ),
-                  AppSpacing.hSm,
-                  Expanded(
-                    child: Text(
-                      'En Güncel PB: ${latestPb.distance}m ${latestPb.strokeLabel} (${SwimTimeFormatter.formatCs(latestPb.timeCs)})'
-                      '${latestPb.rudolphPoints != null ? ' · Rudolph ${latestPb.rudolphPoints}/20' : ''}'
-                      ' · ${_formatPbDate(latestPb.date)}',
-                      style: TextStyle(
-                        fontFamily: AppTextStyles.fontFamily,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        color: palette.textPrimary,
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ],
-        ),
-      ),
-    ];
-  }
-
-  Widget _buildMetricDetail({
-    required AppColorPalette palette,
-    required String label,
-    required String value,
-  }) {
-    return Expanded(
-      child: Padding(
-        padding: const EdgeInsets.only(right: 6),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              value,
-              style: TextStyle(
-                fontFamily: AppTextStyles.fontFamily,
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-                color: palette.textPrimary,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontFamily: AppTextStyles.fontFamily,
-                fontSize: 12,
-                color: palette.textSecondary,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 }
 

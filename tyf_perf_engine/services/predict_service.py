@@ -141,11 +141,11 @@ FEATURE_TR_LABELS: Dict[str, str] = {
     "last3_vs_pb_spread": "Son 3 yarışın PB'ye göre dalgalanması",
     "last3_pb_gap_trend": "Son 3 yarışta PB farkı değişim yönü",
     "pb_decay_weight": "Zamanla sönümlenen tarihsel PB etkisi",
-    "pb_x_races_since": "Yarış sayısına göre ağırlıklı PB etkisi",
+    "pb_x_races_since": "Tarihsel en iyi derecesi (PB) ve sonrasındaki yarış sıklığı",
     "pb_x_gap_trend": "Son form trendiyle dengelenmiş PB etkisi",
     "pb_x_last3_gap": "Son 3 yarış farkıyla dengelenmiş PB etkisi",
     "same_yr_prev_races": "Bu yıl içindeki önceki yarış sayısı",
-    "days_since_jan1": "Yıl başından (1 Ocak) bu yana geçen gün",
+    "days_since_jan1": "Yıl içi yarış dönemi olgunluğu",
 }
 
 FEATURE_GROUP_MAP: Dict[str, str] = {
@@ -767,12 +767,22 @@ class TyfPredictService:
                             "delta_sum": d_sec,
                             "top_feat": fname,
                             "top_abs": abs(d_sec),
+                            "top_fast_feat": fname if d_sec < 0 else None,
+                            "top_fast_abs": abs(d_sec) if d_sec < 0 else -1.0,
+                            "top_slow_feat": fname if d_sec > 0 else None,
+                            "top_slow_abs": abs(d_sec) if d_sec > 0 else -1.0,
                         }
                     else:
                         entry["delta_sum"] += d_sec
                         if abs(d_sec) > entry["top_abs"]:
                             entry["top_feat"] = fname
                             entry["top_abs"] = abs(d_sec)
+                        if d_sec < 0 and abs(d_sec) > entry["top_fast_abs"]:
+                            entry["top_fast_feat"] = fname
+                            entry["top_fast_abs"] = abs(d_sec)
+                        if d_sec > 0 and abs(d_sec) > entry["top_slow_abs"]:
+                            entry["top_slow_feat"] = fname
+                            entry["top_slow_abs"] = abs(d_sec)
 
                 items: List[Dict[str, Any]] = []
                 for grp_name, info in grouped.items():
@@ -783,7 +793,12 @@ class TyfPredictService:
                         direction = "slower"
                     else:
                         direction = "neutral"
-                    detail_tr = FEATURE_TR_LABELS.get(info["top_feat"], "Performans geçmişi bağlamı")
+                    chosen_feat = info["top_feat"]
+                    if direction == "faster" and info["top_fast_feat"] is not None:
+                        chosen_feat = info["top_fast_feat"]
+                    elif direction == "slower" and info["top_slow_feat"] is not None:
+                        chosen_feat = info["top_slow_feat"]
+                    detail_tr = FEATURE_TR_LABELS.get(chosen_feat, "Performans geçmişi bağlamı")
                     items.append({
                         "label": grp_name,
                         "delta_seconds": d_round,
@@ -1556,12 +1571,80 @@ class TyfPredictService:
                 next_pred["v3_p50_seconds"] = v3_p50
                 next_pred["composite_im_seconds"] = comp_sec
 
+        # Genel Branş Güç Profili (tüm branşlar x mesafeler üzerinde z_adj_age bazlı en iyi branch_percentile)
+        stroke_tr_map = {
+            "free": "Serbest",
+            "medley": "Karışık",
+            "fly": "Kelebek",
+            "breast": "Kurbağalama",
+            "back": "Sırtüstü",
+        }
+        stroke_best_pct: Dict[str, Optional[int]] = {k: None for k in stroke_tr_map}
+        dist_best_pct: Dict[str, Optional[int]] = {"sprint": None, "middle": None, "long": None}
+
+        if not ath_adj.empty and "z_perf_target" in ath_adj.columns:
+            for (st_k, d_k), grp in ath_adj.groupby(["stil", "mesafe"]):
+                st_s = str(st_k).strip().lower()
+                d_i = int(d_k)
+                z_s = pd.to_numeric(grp["z_perf_target"], errors="coerce").dropna()
+                if z_s.empty:
+                    continue
+                pct_v = int(classify_tier_from_z(float(z_s.max()))["percentile"])
+                if st_s in stroke_best_pct:
+                    cur_st = stroke_best_pct[st_s]
+                    if cur_st is None or pct_v < cur_st:
+                        stroke_best_pct[st_s] = pct_v
+                dg_key = "sprint" if d_i <= 100 else ("middle" if d_i == 200 else "long")
+                cur_dg = dist_best_pct[dg_key]
+                if cur_dg is None or pct_v < cur_dg:
+                    dist_best_pct[dg_key] = pct_v
+
+        raced_strokes = [(k, v) for k, v in stroke_best_pct.items() if v is not None]
+        raced_strokes.sort(key=lambda x: x[1])  # type: ignore[arg-type]
+        unraced_strokes = [(k, None) for k, v in stroke_best_pct.items() if v is None]
+        best_stroke_key = raced_strokes[0][0] if raced_strokes else None
+        best_stroke_tr = stroke_tr_map[best_stroke_key] if best_stroke_key else None
+
+        strokes_list = [
+            {
+                "stroke": k,
+                "label": stroke_tr_map[k],
+                "percentile": v,
+                "is_best": (k == best_stroke_key),
+            }
+            for k, v in (raced_strokes + unraced_strokes)
+        ]
+
+        dg_defs = [
+            ("sprint", "Sprint (50–100m)"),
+            ("middle", "Orta Mesafe (200m)"),
+            ("long", "Uzun Mesafe (400m+)"),
+        ]
+        valid_dg = [(k, v) for k, v in dist_best_pct.items() if v is not None]
+        best_dg_key = min(valid_dg, key=lambda x: x[1])[0] if valid_dg else None  # type: ignore[arg-type]
+        dist_groups_list = [
+            {
+                "key": k,
+                "label": lbl,
+                "percentile": dist_best_pct[k],
+                "is_best": (k == best_dg_key),
+            }
+            for k, lbl in dg_defs
+        ]
+
+        branch_power_profile = {
+            "best_stroke": best_stroke_tr,
+            "strokes": strokes_list,
+            "distance_groups": dist_groups_list,
+        }
+
         return {
             "profile": profile_block,
             "current_best_seconds": round(cur_best_sec, 2),
             "branch_analysis": branch_analysis,
             "goal_ladder": goal_ladder,
             "next_race_prediction": next_pred,
+            "branch_power_profile": branch_power_profile,
             "peer_comparison_chart": self._build_peer_comparison_chart(
                 sporcu_id=int(sporcu_id),
                 cinsiyet=cinsiyet,
@@ -1709,8 +1792,8 @@ class TyfPredictService:
                 for i in range(n_steps)
             ]
 
-        # Her aylık nokta için yaşıt P25/P50/P75 (±45 gün; < 5 yarışsa interpolasyon)
-        cell_cache: Dict[int, Optional[Dict[str, np.ndarray]]] = {}
+        # Her aylık nokta için LOCF (o tarihe kadarki son yarış / son 2 yarış medyanı; < 5 yaşıtsa interpolasyon)
+        cell_cache: Dict[int, Optional[pd.DataFrame]] = {}
         raw_band: List[Optional[Tuple[float, float, float]]] = []
         sample_dates: List[str] = []
 
@@ -1730,23 +1813,28 @@ class TyfPredictService:
                 cd_r, sids_r = _get_peer_sids_in_cell(age_r, lo_p, hi_p)
                 if cd_r is not None and len(sids_r) > 0:
                     m_r = np.isin(cd_r["sid"], sids_r)
-                    cell_cache[age_r] = {
+                    cdf_r = pd.DataFrame({
+                        "sid": cd_r["sid"][m_r],
                         "day": cd_r["day"][m_r],
                         "sec": cd_r["sec"][m_r].astype(np.float64),
-                    }
+                    }).sort_values(["sid", "day"])
+                    cell_cache[age_r] = cdf_r
                 else:
                     cell_cache[age_r] = None
 
-            sub_cd = cell_cache[age_r]
-            if sub_cd is None or len(sub_cd["day"]) == 0:
+            sub_df = cell_cache[age_r]
+            if sub_df is None or sub_df.empty:
                 raw_band.append(None)
                 continue
 
-            p_days = sub_cd["day"]
-            p_secs = sub_cd["sec"]
-            win = np.abs(p_days - d_m) <= 45
-            if int(win.sum()) >= 5:
-                q25, q50, q75 = np.percentile(p_secs[win], [25, 50, 75])
+            # LOCF: Her yaşıtın d_m tarihine kadar yüzmüş olduğu en son 2 yarışının medyanı
+            up_to = sub_df[sub_df["day"] <= d_m]
+            if up_to.empty:
+                raw_band.append(None)
+                continue
+            locf_secs = up_to.groupby("sid", sort=False)["sec"].apply(lambda s: float(s.tail(2).median())).to_numpy(dtype=np.float64)
+            if len(locf_secs) >= 5:
+                q25, q50, q75 = np.percentile(locf_secs, [25, 50, 75])
                 raw_band.append((float(q25), float(q50), float(q75)))
             else:
                 raw_band.append(None)
