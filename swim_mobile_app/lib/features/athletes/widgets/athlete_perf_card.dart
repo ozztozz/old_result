@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/tokens/tokens.dart';
@@ -171,6 +173,15 @@ class AthletePerfCard extends StatelessWidget {
           branchAnalysis: data.branchAnalysis,
           pbSec: data.currentBestSeconds > 0 ? data.currentBestSeconds : null,
         ),
+
+        if (data.peerComparisonChart != null &&
+            data.peerComparisonChart!.athleteSeries.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          _buildDarkPeerComparisonCard(
+            palette,
+            chart: data.peerComparisonChart!,
+          ),
+        ],
 
         const SizedBox(height: 10),
         _buildDarkShapAndGoalCard(
@@ -2574,5 +2585,471 @@ class _FormTimelinePainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _FormTimelinePainter oldDelegate) {
     return oldDelegate.points != points || oldDelegate.accentColor != accentColor;
+  }
+}
+
+Widget _buildDarkPeerComparisonCard(
+  AppColorPalette palette, {
+  required PeerComparisonChart chart,
+}) {
+  final navy = palette.surfaceContrast;
+  final secondaryStop = Color.lerp(navy, const Color(0xFF1A3E5C), 0.6)!;
+  final ath = chart.athleteSeries;
+  final band = chart.peerBandSeries;
+  final fc = chart.forecastPoint;
+
+  String shortDate(String iso) {
+    final p = iso.split('-');
+    if (p.length >= 3) return '${p[2]}.${p[1]}.${p[0].substring(2)}';
+    return iso;
+  }
+
+  final nColor =
+      chart.lowSample ? const Color(0xFFFB923C) : const Color(0xFF38BDF8);
+
+  return Container(
+    width: double.infinity,
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(18),
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [navy, secondaryStop],
+      ),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Row(
+              children: [
+                Icon(
+                  Icons.insights_rounded,
+                  size: 18,
+                  color: Color(0xFF38BDF8),
+                ),
+                SizedBox(width: 8),
+                Text(
+                  'Yaşıt Gelişim Kıyaslaması',
+                  style: TextStyle(
+                    fontFamily: AppTextStyles.displayFontFamily,
+                    fontFamilyFallback: AppTextStyles.fontFamilyFallback,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
+              ],
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: nColor.withAlpha(30),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: nColor.withAlpha(110)),
+              ),
+              child: Text(
+                chart.lowSample
+                    ? 'N=${chart.cohortN} (Düşük)'
+                    : 'N=${chart.cohortN} yaşıt',
+                style: TextStyle(
+                  fontFamily: AppTextStyles.monoFontFamily,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                  color: nColor,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Text(
+          chart.cohortLabel,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            fontFamily: AppTextStyles.fontFamily,
+            fontSize: 11,
+            color: Colors.white60,
+          ),
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 118,
+          width: double.infinity,
+          child: CustomPaint(
+            painter: _PeerComparisonPainter(
+              athleteSeries: ath,
+              peerBandSeries: band,
+              forecastPoint: fc,
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              shortDate(ath.first.date),
+              style: const TextStyle(
+                fontFamily: AppTextStyles.monoFontFamily,
+                fontSize: 9.5,
+                color: Colors.white54,
+              ),
+            ),
+            if (ath.length >= 2)
+              Text(
+                shortDate(ath.last.date),
+                style: const TextStyle(
+                  fontFamily: AppTextStyles.monoFontFamily,
+                  fontSize: 9.5,
+                  color: Colors.white54,
+                ),
+              ),
+            const Text(
+              'Tahmin',
+              style: TextStyle(
+                fontFamily: AppTextStyles.fontFamily,
+                fontSize: 9.5,
+                fontWeight: FontWeight.w600,
+                color: Color(0xFF10B981),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        const Wrap(
+          spacing: 12,
+          runSpacing: 4,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.circle, size: 8, color: Color(0xFF10B981)),
+                SizedBox(width: 4),
+                Text(
+                  'Senin Derecelerin',
+                  style: TextStyle(
+                    fontFamily: AppTextStyles.fontFamily,
+                    fontSize: 10,
+                    color: Colors.white70,
+                  ),
+                ),
+              ],
+            ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.square_rounded, size: 9, color: Color(0xFF38BDF8)),
+                SizedBox(width: 4),
+                Text(
+                  'Yaşıt Bandı (P25–P75)',
+                  style: TextStyle(
+                    fontFamily: AppTextStyles.fontFamily,
+                    fontSize: 10,
+                    color: Colors.white70,
+                  ),
+                ),
+              ],
+            ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.auto_awesome, size: 10, color: Color(0xFF10B981)),
+                SizedBox(width: 4),
+                Text(
+                  'Tahmin & CQR',
+                  style: TextStyle(
+                    fontFamily: AppTextStyles.fontFamily,
+                    fontSize: 10,
+                    color: Colors.white70,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+}
+
+class _PeerComparisonPainter extends CustomPainter {
+  final List<PeerAthletePoint> athleteSeries;
+  final List<PeerBandPoint> peerBandSeries;
+  final PeerForecastPoint? forecastPoint;
+
+  _PeerComparisonPainter({
+    required this.athleteSeries,
+    required this.peerBandSeries,
+    required this.forecastPoint,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (athleteSeries.isEmpty) return;
+
+    final allSecs = <double>[];
+    for (final p in athleteSeries) {
+      allSecs.add(p.sec);
+    }
+    for (final b in peerBandSeries) {
+      allSecs.add(b.lowSec);
+      allSecs.add(b.highSec);
+    }
+    if (forecastPoint?.p50Sec != null) allSecs.add(forecastPoint!.p50Sec!);
+    if (forecastPoint?.cqrLowSec != null) {
+      allSecs.add(forecastPoint!.cqrLowSec!);
+    }
+    if (forecastPoint?.cqrHighSec != null) {
+      allSecs.add(forecastPoint!.cqrHighSec!);
+    }
+    if (allSecs.isEmpty) return;
+
+    var minSec = allSecs.reduce((a, b) => a < b ? a : b);
+    var maxSec = allSecs.reduce((a, b) => a > b ? a : b);
+    if ((maxSec - minSec).abs() < 0.5) {
+      minSec -= 0.5;
+      maxSec += 0.5;
+    } else {
+      final pad = (maxSec - minSec) * 0.12;
+      minSec -= pad;
+      maxSec += pad;
+    }
+
+    const leftPad = 44.0;
+    const rightPad = 14.0;
+    const topPad = 8.0;
+    const bottomPad = 8.0;
+    final plotW = (size.width - leftPad - rightPad).clamp(10.0, size.width);
+    final plotH = (size.height - topPad - bottomPad).clamp(10.0, size.height);
+
+    // Yukarı = hızlı (minSec), Aşağı = yavaş (maxSec)
+    double yFor(double sec) {
+      final r = (sec - minSec) / (maxSec - minSec);
+      return topPad + r.clamp(0.0, 1.0) * plotH;
+    }
+
+    final hasForecast = forecastPoint?.p50Sec != null;
+    final histRightFrac = hasForecast ? 0.86 : 1.0;
+
+    // Gerçek zaman ekseni (firstDate .. lastDate)
+    final allDatesMs = <int>[];
+    for (final p in athleteSeries) {
+      final dt = DateTime.tryParse(p.date);
+      if (dt != null) allDatesMs.add(dt.millisecondsSinceEpoch);
+    }
+    for (final b in peerBandSeries) {
+      final dt = DateTime.tryParse(b.date);
+      if (dt != null) allDatesMs.add(dt.millisecondsSinceEpoch);
+    }
+    final minMs =
+        allDatesMs.isNotEmpty ? allDatesMs.reduce((a, b) => a < b ? a : b) : 0;
+    final maxMs =
+        allDatesMs.isNotEmpty ? allDatesMs.reduce((a, b) => a > b ? a : b) : 0;
+    final spanMs = maxMs - minMs;
+
+    double xForDate(String dateStr, int fallbackIdx, int fallbackLen) {
+      final dt = DateTime.tryParse(dateStr);
+      if (dt != null && spanMs > 0) {
+        final t = ((dt.millisecondsSinceEpoch - minMs) / spanMs).clamp(0.0, 1.0);
+        return leftPad + t * plotW * histRightFrac;
+      }
+      if (fallbackLen <= 1) return leftPad + plotW * histRightFrac * 0.5;
+      return leftPad + (fallbackIdx / (fallbackLen - 1)) * plotW * histRightFrac;
+    }
+
+    final gridPaint = Paint()
+      ..color = Colors.white.withAlpha(22)
+      ..strokeWidth = 1.0;
+    for (final frac in [0.0, 0.5, 1.0]) {
+      final y = topPad + frac * plotH;
+      canvas.drawLine(Offset(leftPad, y), Offset(leftPad + plotW, y), gridPaint);
+    }
+
+    void drawSecLabel(double sec, double y, Color c) {
+      final tp = TextPainter(
+        text: TextSpan(
+          text: formatSwimSeconds(sec),
+          style: TextStyle(
+            fontFamily: AppTextStyles.monoFontFamily,
+            fontSize: 9,
+            color: c,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(
+        canvas,
+        Offset(0, (y - tp.height / 2).clamp(0.0, size.height - tp.height)),
+      );
+    }
+
+    drawSecLabel(minSec, topPad, Colors.white54);
+    drawSecLabel((minSec + maxSec) / 2, topPad + plotH * 0.5, Colors.white38);
+    drawSecLabel(maxSec, topPad + plotH, Colors.white54);
+
+    // Yumuşak eğri (Catmull-Rom -> Cubic Bezier, taşma önlemeli)
+    void addSmoothCurve(Path path, List<Offset> pts, {bool moveToFirst = true}) {
+      if (pts.isEmpty) return;
+      if (moveToFirst) path.moveTo(pts.first.dx, pts.first.dy);
+      if (pts.length == 1) return;
+      const smoothness = 0.28;
+      for (var i = 0; i < pts.length - 1; i++) {
+        final p0 = i > 0 ? pts[i - 1] : pts[i];
+        final p1 = pts[i];
+        final p2 = pts[i + 1];
+        final p3 = i + 2 < pts.length ? pts[i + 2] : p2;
+
+        final dx12 = p2.dx - p1.dx;
+        final c1x = p1.dx + dx12 * smoothness;
+        final c2x = p2.dx - dx12 * smoothness;
+
+        final rawC1y = p1.dy + (p2.dy - p0.dy) * (smoothness * 0.5);
+        final rawC2y = p2.dy - (p3.dy - p1.dy) * (smoothness * 0.5);
+        final yMinSeg = math.min(p1.dy, p2.dy);
+        final yMaxSeg = math.max(p1.dy, p2.dy);
+        final c1y = rawC1y.clamp(yMinSeg, yMaxSeg);
+        final c2y = rawC2y.clamp(yMinSeg, yMaxSeg);
+
+        path.cubicTo(c1x, c1y, c2x, c2y, p2.dx, p2.dy);
+      }
+    }
+
+    if (peerBandSeries.length >= 2) {
+      final upperPts = <Offset>[];
+      final lowerPts = <Offset>[];
+      final medPts = <Offset>[];
+      for (var i = 0; i < peerBandSeries.length; i++) {
+        final b = peerBandSeries[i];
+        final x = xForDate(b.date, i, peerBandSeries.length);
+        upperPts.add(Offset(x, yFor(b.lowSec)));
+        lowerPts.add(Offset(x, yFor(b.highSec)));
+        medPts.add(Offset(x, yFor(b.medSec)));
+      }
+      final poly = Path();
+      addSmoothCurve(poly, upperPts, moveToFirst: true);
+      poly.lineTo(lowerPts.last.dx, lowerPts.last.dy);
+      addSmoothCurve(poly, lowerPts.reversed.toList(), moveToFirst: false);
+      poly.close();
+      canvas.drawPath(
+        poly,
+        Paint()..color = const Color(0xFF38BDF8).withAlpha(42),
+      );
+
+      final medPath = Path();
+      addSmoothCurve(medPath, medPts, moveToFirst: true);
+      canvas.drawPath(
+        medPath,
+        Paint()
+          ..color = const Color(0xFF38BDF8).withAlpha(155)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5,
+      );
+    }
+
+    final nPts = athleteSeries.length;
+    final athPts = <Offset>[
+      for (var i = 0; i < nPts; i++)
+        Offset(xForDate(athleteSeries[i].date, i, nPts), yFor(athleteSeries[i].sec)),
+    ];
+    if (athPts.length >= 2) {
+      final athPath = Path()..moveTo(athPts.first.dx, athPts.first.dy);
+      for (var i = 1; i < athPts.length; i++) {
+        athPath.lineTo(athPts[i].dx, athPts[i].dy);
+      }
+      canvas.drawPath(
+        athPath,
+        Paint()
+          ..color = const Color(0xFF10B981)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.2
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round,
+      );
+    }
+
+    for (var i = 0; i < athPts.length; i++) {
+      final pt = athPts[i];
+      final isPb = athleteSeries[i].isPb;
+      canvas.drawCircle(
+        pt,
+        isPb ? 4.2 : 3.2,
+        Paint()..color = isPb ? const Color(0xFFFBBF24) : const Color(0xFF10B981),
+      );
+      canvas.drawCircle(
+        pt,
+        isPb ? 4.2 : 3.2,
+        Paint()
+          ..color = Colors.white
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2,
+      );
+    }
+
+    if (hasForecast) {
+      final fx = leftPad + plotW;
+      final fy = yFor(forecastPoint!.p50Sec!);
+
+      if (athPts.isNotEmpty) {
+        final lastPt = athPts.last;
+        const dash = 4.0;
+        const gap = 3.0;
+        final dx = fx - lastPt.dx;
+        final dy = fy - lastPt.dy;
+        final dist = math.sqrt(dx * dx + dy * dy);
+        if (dist > 0) {
+          var d = 0.0;
+          final dashPaint = Paint()
+            ..color = const Color(0xFF10B981).withAlpha(180)
+            ..strokeWidth = 1.6;
+          while (d < dist) {
+            final dEnd = math.min(d + dash, dist);
+            canvas.drawLine(
+              Offset(lastPt.dx + dx * (d / dist), lastPt.dy + dy * (d / dist)),
+              Offset(lastPt.dx + dx * (dEnd / dist), lastPt.dy + dy * (dEnd / dist)),
+              dashPaint,
+            );
+            d += dash + gap;
+          }
+        }
+      }
+
+      if (forecastPoint!.cqrLowSec != null &&
+          forecastPoint!.cqrHighSec != null) {
+        final yLo = yFor(forecastPoint!.cqrLowSec!);
+        final yHi = yFor(forecastPoint!.cqrHighSec!);
+        final barPaint = Paint()
+          ..color = const Color(0xFF10B981).withAlpha(170)
+          ..strokeWidth = 2.0;
+        canvas.drawLine(Offset(fx, yLo), Offset(fx, yHi), barPaint);
+        canvas.drawLine(Offset(fx - 4, yLo), Offset(fx + 4, yLo), barPaint);
+        canvas.drawLine(Offset(fx - 4, yHi), Offset(fx + 4, yHi), barPaint);
+      }
+
+      canvas.drawCircle(
+        Offset(fx, fy),
+        5.5,
+        Paint()..color = const Color(0xFF10B981),
+      );
+      canvas.drawCircle(
+        Offset(fx, fy),
+        5.5,
+        Paint()
+          ..color = Colors.white
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.8,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _PeerComparisonPainter oldDelegate) {
+    return oldDelegate.athleteSeries != athleteSeries ||
+        oldDelegate.peerBandSeries != peerBandSeries ||
+        oldDelegate.forecastPoint != forecastPoint;
   }
 }

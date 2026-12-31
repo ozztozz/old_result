@@ -22,6 +22,7 @@ class AthleteProfileCard {
   final BranchAnalysis? branchAnalysis;
   final List<GoalStep> goalLadder;
   final RacePrediction nextRacePrediction;
+  final PeerComparisonChart? peerComparisonChart;
 
   const AthleteProfileCard({
     required this.profile,
@@ -29,6 +30,7 @@ class AthleteProfileCard {
     this.branchAnalysis,
     required this.goalLadder,
     required this.nextRacePrediction,
+    this.peerComparisonChart,
   });
 
   factory AthleteProfileCard.fromJson(Map<String, dynamic> json) {
@@ -40,6 +42,7 @@ class AthleteProfileCard {
     rawLadder.sort((a, b) => b.targetSeconds.compareTo(a.targetSeconds));
 
     final rawBranchAnalysis = json['branch_analysis'];
+    final rawPeerChart = json['peer_comparison_chart'];
     return AthleteProfileCard(
       profile: AthleteProfileInfo.fromJson(
         Map<String, dynamic>.from(json['profile'] as Map? ?? const {}),
@@ -57,6 +60,11 @@ class AthleteProfileCard {
           json['next_race_prediction'] as Map? ?? const {},
         ),
       ),
+      peerComparisonChart: rawPeerChart is Map
+          ? PeerComparisonChart.fromJson(
+              Map<String, dynamic>.from(rawPeerChart),
+            )
+          : null,
     );
   }
 
@@ -786,6 +794,121 @@ class BranchAnalysis {
       slopeVal: (json['slope_val'] as num?)?.toDouble(),
       slopeWindow: json['slope_window']?.toString(),
       branchPercentile: (json['branch_percentile'] as num?)?.toInt(),
+    );
+  }
+}
+
+class PeerAthletePoint {
+  final String date;
+  final double sec;
+  final bool isPb;
+
+  const PeerAthletePoint({
+    required this.date,
+    required this.sec,
+    required this.isPb,
+  });
+
+  factory PeerAthletePoint.fromJson(Map<String, dynamic> json) {
+    return PeerAthletePoint(
+      date: json['date']?.toString() ?? '',
+      sec: (json['sec'] as num?)?.toDouble() ?? 0.0,
+      isPb: json['is_pb'] == true,
+    );
+  }
+}
+
+class PeerBandPoint {
+  final String date;
+  final double lowSec;
+  final double medSec;
+  final double highSec;
+
+  const PeerBandPoint({
+    required this.date,
+    required this.lowSec,
+    required this.medSec,
+    required this.highSec,
+  });
+
+  factory PeerBandPoint.fromJson(Map<String, dynamic> json) {
+    return PeerBandPoint(
+      date: json['date']?.toString() ?? '',
+      lowSec: (json['low_sec'] as num?)?.toDouble() ?? 0.0,
+      medSec: (json['med_sec'] as num?)?.toDouble() ?? 0.0,
+      highSec: (json['high_sec'] as num?)?.toDouble() ?? 0.0,
+    );
+  }
+}
+
+class PeerForecastPoint {
+  final double? p50Sec;
+  final double? cqrLowSec;
+  final double? cqrHighSec;
+
+  const PeerForecastPoint({
+    this.p50Sec,
+    this.cqrLowSec,
+    this.cqrHighSec,
+  });
+
+  factory PeerForecastPoint.fromJson(Map<String, dynamic> json) {
+    return PeerForecastPoint(
+      p50Sec: (json['p50_sec'] as num?)?.toDouble(),
+      cqrLowSec: (json['cqr_low_sec'] as num?)?.toDouble(),
+      cqrHighSec: (json['cqr_high_sec'] as num?)?.toDouble(),
+    );
+  }
+}
+
+class PeerComparisonChart {
+  final String branch;
+  final String cohortLabel;
+  final List<int> cohortPctRange;
+  final double usedHalfWidth;
+  final int cohortN;
+  final bool lowSample;
+  final List<PeerAthletePoint> athleteSeries;
+  final List<PeerBandPoint> peerBandSeries;
+  final PeerForecastPoint? forecastPoint;
+
+  const PeerComparisonChart({
+    required this.branch,
+    required this.cohortLabel,
+    required this.cohortPctRange,
+    required this.usedHalfWidth,
+    required this.cohortN,
+    required this.lowSample,
+    required this.athleteSeries,
+    required this.peerBandSeries,
+    this.forecastPoint,
+  });
+
+  factory PeerComparisonChart.fromJson(Map<String, dynamic> json) {
+    final rawRange = (json['cohort_pct_range'] as List<dynamic>? ?? const [])
+        .map((e) => (e as num).toInt())
+        .toList();
+    final rawAth = (json['athlete_series'] as List<dynamic>? ?? const [])
+        .whereType<Map>()
+        .map((e) => PeerAthletePoint.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
+    final rawBand = (json['peer_band_series'] as List<dynamic>? ?? const [])
+        .whereType<Map>()
+        .map((e) => PeerBandPoint.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
+    final rawForecast = json['forecast_point'];
+    return PeerComparisonChart(
+      branch: json['branch']?.toString() ?? '',
+      cohortLabel: json['cohort_label']?.toString() ?? '',
+      cohortPctRange: rawRange,
+      usedHalfWidth: (json['used_half_width'] as num?)?.toDouble() ?? 10.0,
+      cohortN: (json['cohort_n'] as num?)?.toInt() ?? 0,
+      lowSample: json['low_sample'] == true,
+      athleteSeries: rawAth,
+      peerBandSeries: rawBand,
+      forecastPoint: rawForecast is Map
+          ? PeerForecastPoint.fromJson(Map<String, dynamic>.from(rawForecast))
+          : null,
     );
   }
 }
