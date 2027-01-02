@@ -2757,7 +2757,12 @@ def compute_auto_scan_range(
     target_year = year or get_current_tr_time().year
     known_urls = set()
     max_id: Optional[int] = None
-    id_re = re.compile(rf"canli\.tyf\.gov\.tr/live/{target_year}/(\d+)/?", re.IGNORECASE)
+    # Yıl geçişlerinde (ör. 2026 -> 2027) TYF yarış ID'leri sıfırlanmadan devam ettiği için
+    # önceki yılın en yüksek ID'sini de tarama tabanı olarak kabul et.
+    id_re = re.compile(
+        rf"canli\.tyf\.gov\.tr/live/(?:{target_year}|{target_year - 1})/(\d+)/?",
+        re.IGNORECASE,
+    )
 
     for raw_url in CanliYaris.objects.values_list("canli_url", flat=True):
         if not raw_url:
